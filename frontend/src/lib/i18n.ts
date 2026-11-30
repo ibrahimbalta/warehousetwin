@@ -14,6 +14,8 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
   en: {
     "nav.overview": "Overview",
     "nav.digitalTwin": "Digital Twin",
+    "nav.scanner": "Barcode Scanner",
+    "nav.wmsOps": "WMS Operations",
     "nav.warehouses": "Warehouses",
     "nav.inventory": "Inventory",
     "nav.products": "Products",
@@ -54,6 +56,8 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
   tr: {
     "nav.overview": "Genel Bakış",
     "nav.digitalTwin": "Dijital İkiz",
+    "nav.scanner": "El Terminali & Barkod",
+    "nav.wmsOps": "WMS Operasyonları",
     "nav.warehouses": "Depolar",
     "nav.inventory": "Envanter",
     "nav.products": "Ürünler",
@@ -94,6 +98,8 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
   de: {
     "nav.overview": "Übersicht",
     "nav.digitalTwin": "Digitaler Zwilling",
+    "nav.scanner": "Barcode-Scanner",
+    "nav.wmsOps": "WMS-Betrieb",
     "nav.warehouses": "Lager",
     "nav.inventory": "Bestand",
     "nav.products": "Produkte",
@@ -134,6 +140,8 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
   es: {
     "nav.overview": "Resumen",
     "nav.digitalTwin": "Gemelo Digital",
+    "nav.scanner": "Escáner de Códigos",
+    "nav.wmsOps": "Operaciones WMS",
     "nav.warehouses": "Almacenes",
     "nav.inventory": "Inventario",
     "nav.products": "Productos",
@@ -174,6 +182,8 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
   fr: {
     "nav.overview": "Vue d'ensemble",
     "nav.digitalTwin": "Jumeau Numérique",
+    "nav.scanner": "Scanner Code-Barres",
+    "nav.wmsOps": "Opérations WMS",
     "nav.warehouses": "Entrepôts",
     "nav.inventory": "Inventaire",
     "nav.products": "Produits",
