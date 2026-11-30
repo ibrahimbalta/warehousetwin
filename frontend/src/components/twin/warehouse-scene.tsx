@@ -1,10 +1,12 @@
 "use client";
 import React, { useRef, useMemo, useEffect } from "react";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { OrbitControls, PerspectiveCamera, Line } from "@react-three/drei";
+import { OrbitControls, PerspectiveCamera, Line, Text } from "@react-three/drei";
 import * as THREE from "three";
+import { JOURNEY_STAGES, stageWorldPos, type JourneyStage } from "./journey-stages";
 
 export type CameraPreset = "iso" | "top" | "front" | "side";
+export type ViewScope = "exterior" | "interior";
 export type QualityTier = "low" | "medium" | "high";
 export type SceneLayerMode = "capacity" | "heatmap" | "traffic";
 
@@ -86,12 +88,315 @@ const ZONE_COLORS: Record<string, string> = {
   picking: "#22c55e",
 };
 
-function Floor({ length, width }: { length: number; width: number }) {
+/** Architectural Exterior Environment: roads, parking lot, trucks, dock bays, streetlights, building shell & brand sign */
+function WarehouseExterior({
+  length,
+  width,
+  height,
+  showShell,
+}: {
+  length: number;
+  width: number;
+  height: number;
+  showShell: boolean;
+}) {
+  const cx = length / 2;
+  const cz = width / 2;
+  const wallColor = "#1e293b";
+  const trimColor = "#38bdf8";
+
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[length / 2, -0.01, width / 2]} receiveShadow>
-      <planeGeometry args={[length + 4, width + 4]} />
-      <meshStandardMaterial color="#111827" />
-    </mesh>
+    <group>
+      {/* Surrounding campus ground */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.06, cz]} receiveShadow>
+        <planeGeometry args={[length + 46, width + 46]} />
+        <meshStandardMaterial color="#0b1120" roughness={0.95} />
+      </mesh>
+
+      {/* Asphalt road & truck yard in front of docks */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.04, -9]} receiveShadow>
+        <planeGeometry args={[length + 28, 14]} />
+        <meshStandardMaterial color="#182234" roughness={0.85} />
+      </mesh>
+      {/* Parking lot on right side */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[length + 10, -0.04, cz]} receiveShadow>
+        <planeGeometry args={[14, width + 4]} />
+        <meshStandardMaterial color="#162032" roughness={0.85} />
+      </mesh>
+      {/* Parking lane markings */}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[length + 10, -0.02, 5 + i * 5]}>
+          <planeGeometry args={[8, 0.18]} />
+          <meshStandardMaterial color="#475569" />
+        </mesh>
+      ))}
+
+      {/* Warehouse interior concrete floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.01, cz]} receiveShadow>
+        <planeGeometry args={[length + 1, width + 1]} />
+        <meshStandardMaterial color="#111827" roughness={0.75} />
+      </mesh>
+
+      {/* 3 Loading Dock Bays & Parked Freight Trucks */}
+      {[0.16, 0.48, 0.82].map((frac, idx) => {
+        const tx = frac * length;
+        return (
+          <group key={idx} position={[tx, 0, -0.2]}>
+            {/* Dock door frame */}
+            <mesh position={[0, 2.2, 0]}>
+              <boxGeometry args={[3.6, 4.4, 0.4]} />
+              <meshStandardMaterial color="#0f172a" />
+            </mesh>
+            {/* Dock safety yellow stripe */}
+            <mesh position={[0, 0.15, -0.4]}>
+              <boxGeometry args={[4.0, 0.3, 0.6]} />
+              <meshStandardMaterial color="#eab308" />
+            </mesh>
+            {/* Freight Truck (Trailer + Cab) */}
+            <group position={[0, 0, -5.8]}>
+              <mesh position={[0, 2.1, 0]} castShadow receiveShadow>
+                <boxGeometry args={[2.6, 3.0, 7.6]} />
+                <meshStandardMaterial color={idx === 1 ? "#e2e8f0" : "#cbd5e1"} roughness={0.5} />
+              </mesh>
+              <mesh position={[0, 1.5, -5.1]} castShadow>
+                <boxGeometry args={[2.4, 2.3, 2.4]} />
+                <meshStandardMaterial color={idx === 0 ? "#2563eb" : idx === 1 ? "#0ea5e9" : "#334155"} roughness={0.4} metalness={0.3} />
+              </mesh>
+              {/* Wheels */}
+              {[-2.5, 2.2, -5.0].map((wz, wi) => (
+                <mesh key={wi} position={[0, 0.55, wz]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.55, 0.55, 2.8, 12]} />
+                  <meshStandardMaterial color="#0f172a" />
+                </mesh>
+              ))}
+            </group>
+          </group>
+        );
+      })}
+
+      {/* Perimeter Streetlights */}
+      {[-4, length + 4].map((lx, xi) =>
+        [-14, cz, width + 6].map((lz, zi) => (
+          <group key={`${xi}-${zi}`} position={[lx, 0, lz]}>
+            <mesh position={[0, 4.5, 0]}>
+              <cylinderGeometry args={[0.12, 0.18, 9, 8]} />
+              <meshStandardMaterial color="#475569" metalness={0.6} />
+            </mesh>
+            <mesh position={[0, 9.0, 0]}>
+              <sphereGeometry args={[0.35, 10, 10]} />
+              <meshStandardMaterial color="#e0f2fe" emissive="#38bdf8" emissiveIntensity={1.2} />
+            </mesh>
+          </group>
+        ))
+      )}
+
+      {/* Low perimeter curb always visible */}
+      <mesh position={[cx, 0.4, width + 0.3]}>
+        <boxGeometry args={[length + 0.8, 0.8, 0.5]} />
+        <meshStandardMaterial color={wallColor} />
+      </mesh>
+      <mesh position={[-0.3, 0.4, cz]}>
+        <boxGeometry args={[0.5, 0.8, width + 0.8]} />
+        <meshStandardMaterial color={wallColor} />
+      </mesh>
+      <mesh position={[length + 0.3, 0.4, cz]}>
+        <boxGeometry args={[0.5, 0.8, width + 0.8]} />
+        <meshStandardMaterial color={wallColor} />
+      </mesh>
+
+      {/* Full Architectural Building Shell & Brand Signboard (Exterior Mode) */}
+      {showShell && (
+        <group>
+          {/* Back wall */}
+          <mesh position={[cx, height / 2, width + 0.3]} castShadow receiveShadow>
+            <boxGeometry args={[length + 0.6, height, 0.4]} />
+            <meshStandardMaterial color={wallColor} roughness={0.7} />
+          </mesh>
+          {/* Front wall with glass upper band */}
+          <mesh position={[cx, height * 0.72, -0.3]} castShadow>
+            <boxGeometry args={[length + 0.6, height * 0.56, 0.4]} />
+            <meshStandardMaterial color={wallColor} roughness={0.7} />
+          </mesh>
+          {/* Left & right walls */}
+          <mesh position={[-0.3, height / 2, cz]} castShadow receiveShadow>
+            <boxGeometry args={[0.4, height, width + 0.6]} />
+            <meshStandardMaterial color={wallColor} roughness={0.7} />
+          </mesh>
+          <mesh position={[length + 0.3, height / 2, cz]} castShadow receiveShadow>
+            <boxGeometry args={[0.4, height, width + 0.6]} />
+            <meshStandardMaterial color={wallColor} roughness={0.7} />
+          </mesh>
+          {/* Semi-translucent architectural roof */}
+          <mesh position={[cx, height + 0.25, cz]} castShadow receiveShadow>
+            <boxGeometry args={[length + 1.2, 0.45, width + 1.2]} />
+            <meshStandardMaterial color="#0f172a" roughness={0.5} metalness={0.3} transparent opacity={0.92} />
+          </mesh>
+          {/* Electric blue architectural accent trim */}
+          <mesh position={[cx, height + 0.5, -0.55]}>
+            <boxGeometry args={[length + 1.2, 0.25, 0.25]} />
+            <meshStandardMaterial color={trimColor} emissive={trimColor} emissiveIntensity={0.8} />
+          </mesh>
+          {/* Brand Signboard: WAREHOUSE TWIN AI */}
+          <group position={[cx, height + 1.8, -0.5]}>
+            <mesh>
+              <boxGeometry args={[Math.min(26, length * 0.55), 2.4, 0.35]} />
+              <meshStandardMaterial color="#070b14" roughness={0.3} metalness={0.5} />
+            </mesh>
+            <Text
+              position={[0, 0, -0.22]}
+              rotation={[0, Math.PI, 0]}
+              fontSize={1.15}
+              color="#38bdf8"
+              anchorX="center"
+              anchorY="middle"
+              letterSpacing={0.08}
+            >
+              WAREHOUSE TWIN AI
+            </Text>
+            <Text
+              position={[0, 0, 0.22]}
+              fontSize={1.15}
+              color="#38bdf8"
+              anchorX="center"
+              anchorY="middle"
+              letterSpacing={0.08}
+            >
+              WAREHOUSE TWIN AI
+            </Text>
+          </group>
+        </group>
+      )}
+    </group>
+  );
+}
+
+/** Interactive Operational Stations + Conveyor Belt + Ops Office */
+function OperationalStations({
+  length,
+  width,
+  activeStageIndex,
+  onSelectStage,
+}: {
+  length: number;
+  width: number;
+  activeStageIndex: number;
+  onSelectStage: (stage: JourneyStage) => void;
+}) {
+  const stagePts = useMemo(
+    () => JOURNEY_STAGES.map((s) => stageWorldPos(s, length, width)),
+    [length, width]
+  );
+
+  return (
+    <group>
+      {/* Conveyor belt between Consolidation -> Packing -> Outbound */}
+      <Line points={stagePts} color="#38bdf8" lineWidth={1.5} dashed dashSize={0.8} gapSize={0.5} />
+
+      {/* Operations Office Glass Cube */}
+      <mesh position={[length * 0.92, 1.8, width * 0.9]}>
+        <boxGeometry args={[4.5, 3.6, 3.8]} />
+        <meshStandardMaterial color="#1e3a8a" transparent opacity={0.35} roughness={0.2} metalness={0.4} />
+      </mesh>
+
+      {JOURNEY_STAGES.map((stage, idx) => {
+        const [x, , z] = stagePts[idx];
+        const isActive = idx === activeStageIndex;
+        return (
+          <group
+            key={stage.id}
+            position={[x, 0.08, z]}
+            onClick={(e: ThreeEvent<MouseEvent>) => {
+              e.stopPropagation();
+              onSelectStage(stage);
+            }}
+          >
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[1.1, 1.55, 24]} />
+              <meshStandardMaterial
+                color={stage.color}
+                emissive={stage.color}
+                emissiveIntensity={isActive ? 1.1 : 0.35}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+            <mesh position={[0, 0.35, 0]}>
+              <cylinderGeometry args={[0.9, 1.0, 0.5, 16]} />
+              <meshStandardMaterial color={stage.color} transparent opacity={isActive ? 0.55 : 0.22} />
+            </mesh>
+            <Text position={[0, 1.4, 0]} fontSize={0.75} color="#e2e8f0" anchorX="center" anchorY="middle">
+              {`${idx + 1}. ${stage.shortName}`}
+            </Text>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/** Animated Package Journey Parcel moving smoothly between 7 operational stages */
+function PackageJourneyParcel({
+  length,
+  width,
+  stageIndex,
+  playing,
+  speed,
+  onAdvanceStage,
+  parcelPosRef,
+}: {
+  length: number;
+  width: number;
+  stageIndex: number;
+  playing: boolean;
+  speed: number;
+  onAdvanceStage: (nextIndex: number) => void;
+  parcelPosRef: React.MutableRefObject<THREE.Vector3>;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const progressRef = useRef(0);
+
+  const stagePts = useMemo(
+    () => JOURNEY_STAGES.map((s) => new THREE.Vector3(...stageWorldPos(s, length, width))),
+    [length, width]
+  );
+
+  useEffect(() => {
+    progressRef.current = 0;
+  }, [stageIndex]);
+
+  useFrame((_, delta) => {
+    if (!groupRef.current) return;
+    const current = stagePts[stageIndex] || stagePts[0];
+    const nextIdx = (stageIndex + 1) % stagePts.length;
+    const next = stagePts[nextIdx];
+
+    if (playing) {
+      progressRef.current += delta * 0.28 * speed;
+      if (progressRef.current >= 1) {
+        progressRef.current = 0;
+        onAdvanceStage(nextIdx);
+      }
+      groupRef.current.position.lerpVectors(current, next, progressRef.current);
+    } else {
+      groupRef.current.position.lerp(current, Math.min(1, delta * 6));
+    }
+    groupRef.current.rotation.y += delta * 0.8;
+    parcelPosRef.current.copy(groupRef.current.position);
+  });
+
+  const start = stagePts[stageIndex] || stagePts[0];
+
+  return (
+    <group ref={groupRef} position={[start.x, start.y, start.z]}>
+      <mesh castShadow>
+        <boxGeometry args={[1.15, 0.95, 1.15]} />
+        <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={0.45} roughness={0.35} />
+      </mesh>
+      {/* Glowing locator halo */}
+      <mesh position={[0, -0.55, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.85, 1.15, 20]} />
+        <meshStandardMaterial color="#22d3ee" emissive="#22d3ee" emissiveIntensity={1.2} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
   );
 }
 
@@ -115,11 +420,13 @@ function ZoneOverlays({ zones }: { zones: TwinZone[] }) {
 function InstancedRacks({
   racks,
   selectedId,
+  highlightedRackIds,
   onSelectRack,
   layerMode = "capacity",
 }: {
   racks: TwinRack[];
   selectedId: string | null;
+  highlightedRackIds?: Set<string>;
   onSelectRack: (rack: TwinRack) => void;
   layerMode?: SceneLayerMode;
 }) {
@@ -136,10 +443,17 @@ function InstancedRacks({
       tempObj.updateMatrix();
       mesh.setMatrixAt(i, tempObj.matrix);
       let c = rack.color;
-      if (rack.id === selectedId) {
+      if (rack.id === selectedId || highlightedRackIds?.has(rack.id)) {
         c = "#3b82f6";
       } else if (layerMode === "heatmap") {
-        c = rack.utilization_pct >= 75 ? "#f43f5e" : rack.utilization_pct >= 40 ? "#fb923c" : rack.utilization_pct > 0 ? "#fde047" : "#1e293b";
+        c =
+          rack.utilization_pct >= 75
+            ? "#f43f5e"
+            : rack.utilization_pct >= 40
+            ? "#fb923c"
+            : rack.utilization_pct > 0
+            ? "#fde047"
+            : "#1e293b";
       } else if (layerMode === "traffic") {
         c = rack.items.length >= 3 ? "#a855f7" : rack.items.length >= 1 ? "#06b6d4" : "#1e293b";
       }
@@ -148,7 +462,7 @@ function InstancedRacks({
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [racks, selectedId, layerMode, tempObj, tempColor]);
+  }, [racks, selectedId, highlightedRackIds, layerMode, tempObj, tempColor]);
 
   if (racks.length === 0) return null;
 
@@ -165,7 +479,7 @@ function InstancedRacks({
       receiveShadow
     >
       <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial roughness={0.6} metalness={0.2} />
+      <meshStandardMaterial roughness={0.55} metalness={0.22} />
     </instancedMesh>
   );
 }
@@ -218,38 +532,18 @@ function Forklifts({ items }: { items: TwinData["forklifts"] }) {
   );
 }
 
-function CameraPresetRig({
-  preset,
-  wh,
-}: {
-  preset: CameraPreset;
-  wh: { length_m: number; width_m: number; height_m: number };
-}) {
-  const { camera } = useThree();
-  useEffect(() => {
-    const cx = wh.length_m / 2;
-    const cz = wh.width_m / 2;
-    const maxDim = Math.max(wh.length_m, wh.width_m);
-    if (preset === "top") {
-      camera.position.set(cx, maxDim * 1.15, cz + 0.01);
-    } else if (preset === "front") {
-      camera.position.set(cx, wh.height_m * 1.1, wh.width_m + maxDim * 0.65);
-    } else if (preset === "side") {
-      camera.position.set(wh.length_m + maxDim * 0.65, wh.height_m * 1.1, cz);
-    } else {
-      camera.position.set(wh.length_m * 0.9, wh.height_m * 2.5, wh.width_m * 1.4);
-    }
-    camera.lookAt(cx, 0, cz);
-  }, [preset, wh.length_m, wh.width_m, wh.height_m, camera]);
-  return null;
-}
-
 function FleetRobots3D({ robots }: { robots: SimFleetRobot[] }) {
   return (
     <>
       {robots.map((r) => {
         const col =
-          r.state === "faulted" ? "#ef4444" : r.state === "charging" ? "#f59e0b" : r.state === "picking" ? "#22d3ee" : "#22c55e";
+          r.state === "faulted"
+            ? "#ef4444"
+            : r.state === "charging"
+            ? "#f59e0b"
+            : r.state === "picking"
+            ? "#22d3ee"
+            : "#22c55e";
         const pts = r.path && r.path.length > 1 ? r.path.map((p) => [p[0], 0.3, p[1]] as [number, number, number]) : null;
         return (
           <group key={r.id}>
@@ -265,46 +559,190 @@ function FleetRobots3D({ robots }: { robots: SimFleetRobot[] }) {
   );
 }
 
+/** Smooth lerped Camera Rig supporting Exterior, Interior, Presets, Focus Target, and Follow Package */
+function SmoothCameraRig({
+  viewScope,
+  preset,
+  wh,
+  focusTarget,
+  followPackage,
+  parcelPosRef,
+  resetNonce,
+}: {
+  viewScope: ViewScope;
+  preset: CameraPreset;
+  wh: { length_m: number; width_m: number; height_m: number };
+  focusTarget?: [number, number, number] | null;
+  followPackage: boolean;
+  parcelPosRef: React.MutableRefObject<THREE.Vector3>;
+  resetNonce: number;
+}) {
+  const { camera } = useThree();
+  const desiredPos = useRef(new THREE.Vector3());
+  const desiredLook = useRef(new THREE.Vector3());
+  const transitioning = useRef(true);
+
+  useEffect(() => {
+    const cx = wh.length_m / 2;
+    const cz = wh.width_m / 2;
+    const maxDim = Math.max(wh.length_m, wh.width_m);
+
+    if (focusTarget) {
+      desiredLook.current.set(focusTarget[0], focusTarget[1], focusTarget[2]);
+      desiredPos.current.set(focusTarget[0] + 10, Math.max(8, wh.height_m * 0.9), focusTarget[2] + 12);
+    } else if (viewScope === "exterior") {
+      desiredLook.current.set(cx, wh.height_m * 0.25, cz - 2);
+      desiredPos.current.set(cx + maxDim * 0.75, wh.height_m * 2.4, -maxDim * 0.72);
+    } else if (preset === "top") {
+      desiredLook.current.set(cx, 0, cz);
+      desiredPos.current.set(cx, maxDim * 1.15, cz + 0.01);
+    } else if (preset === "front") {
+      desiredLook.current.set(cx, 1, cz);
+      desiredPos.current.set(cx, wh.height_m * 1.1, wh.width_m + maxDim * 0.55);
+    } else if (preset === "side") {
+      desiredLook.current.set(cx, 1, cz);
+      desiredPos.current.set(wh.length_m + maxDim * 0.55, wh.height_m * 1.1, cz);
+    } else {
+      desiredLook.current.set(cx, 1, cz);
+      desiredPos.current.set(wh.length_m * 0.88, wh.height_m * 2.1, wh.width_m * 1.28);
+    }
+    transitioning.current = true;
+  }, [viewScope, preset, wh.length_m, wh.width_m, wh.height_m, focusTarget, resetNonce]);
+
+  useFrame((_, delta) => {
+    if (followPackage) {
+      const p = parcelPosRef.current;
+      desiredPos.current.set(p.x + 9, p.y + 8, p.z + 10);
+      camera.position.lerp(desiredPos.current, Math.min(1, delta * 3.5));
+      camera.lookAt(p.x, p.y, p.z);
+      return;
+    }
+    if (transitioning.current) {
+      camera.position.lerp(desiredPos.current, Math.min(1, delta * 3.2));
+      camera.lookAt(desiredLook.current);
+      if (camera.position.distanceTo(desiredPos.current) < 0.25) {
+        transitioning.current = false;
+      }
+    }
+  });
+
+  return null;
+}
+
 export function WarehouseScene({
   data,
   selectedRackId,
+  highlightedRackIds,
   onSelectRack,
+  onSelectStage,
+  viewScope = "exterior",
   cameraPreset = "iso",
+  autoOrbit = false,
+  focusTarget = null,
+  resetNonce = 0,
   routePath,
   qualityTier = "medium",
   layerMode = "capacity",
   fleetRobots,
+  journeyStageIndex = 0,
+  journeyPlaying = false,
+  journeySpeed = 1,
+  followPackage = false,
+  onAdvanceStage,
 }: {
   data: TwinData;
   selectedRackId: string | null;
+  highlightedRackIds?: Set<string>;
   onSelectRack: (rack: TwinRack) => void;
+  onSelectStage?: (stage: JourneyStage) => void;
+  viewScope?: ViewScope;
   cameraPreset?: CameraPreset;
+  autoOrbit?: boolean;
+  focusTarget?: [number, number, number] | null;
+  resetNonce?: number;
   routePath?: [number, number, number][];
   qualityTier?: QualityTier;
   layerMode?: SceneLayerMode;
   fleetRobots?: SimFleetRobot[];
+  journeyStageIndex?: number;
+  journeyPlaying?: boolean;
+  journeySpeed?: number;
+  followPackage?: boolean;
+  onAdvanceStage?: (next: number) => void;
 }) {
   const wh = data.warehouse;
   const center: [number, number, number] = [wh.length_m / 2, 0, wh.width_m / 2];
   const dpr: [number, number] = qualityTier === "low" ? [0.75, 1] : qualityTier === "high" ? [1, 2] : [1, 1.5];
+  const parcelPosRef = useRef(new THREE.Vector3(wh.length_m * 0.12, 1.1, wh.width_m * 0.14));
 
   return (
-    <Canvas shadows={qualityTier !== "low"} dpr={dpr} style={{ background: "#070b14" }}>
-      <PerspectiveCamera makeDefault position={[wh.length_m * 0.9, wh.height_m * 2.5, wh.width_m * 1.4]} fov={50} />
-      <CameraPresetRig preset={cameraPreset} wh={wh} />
-      <OrbitControls target={center} maxPolarAngle={Math.PI / 2.05} minDistance={5} maxDistance={250} enableDamping dampingFactor={0.05} />
-      <ambientLight intensity={0.5} />
-      <directionalLight position={[wh.length_m, wh.height_m * 3, wh.width_m]} intensity={0.9} castShadow={qualityTier !== "low"} />
-      <pointLight position={[wh.length_m / 2, wh.height_m * 2, wh.width_m / 2]} intensity={0.3} color="#3b82f6" />
-      <Floor length={wh.length_m} width={wh.width_m} />
-      <ZoneOverlays zones={data.zones} />
-      <InstancedRacks racks={data.racks} selectedId={selectedRackId} onSelectRack={onSelectRack} layerMode={layerMode} />
-      <Forklifts items={data.forklifts || []} />
-      {fleetRobots && fleetRobots.length > 0 && <FleetRobots3D robots={fleetRobots} />}
-      {routePath && routePath.length > 1 && <PickingRouteOverlay path={routePath} />}
+    <Canvas shadows={qualityTier !== "low"} dpr={dpr} style={{ background: "#060a14" }}>
+      <PerspectiveCamera makeDefault position={[wh.length_m * 1.15, wh.height_m * 2.5, -wh.width_m * 0.75]} fov={46} />
+      <SmoothCameraRig
+        viewScope={viewScope}
+        preset={cameraPreset}
+        wh={wh}
+        focusTarget={focusTarget}
+        followPackage={followPackage}
+        parcelPosRef={parcelPosRef}
+        resetNonce={resetNonce}
+      />
+      <OrbitControls
+        target={center}
+        maxPolarAngle={Math.PI / 2.06}
+        minDistance={6}
+        maxDistance={260}
+        enableDamping
+        dampingFactor={0.06}
+        autoRotate={autoOrbit}
+        autoRotateSpeed={0.65}
+      />
+      <ambientLight intensity={0.52} />
+      <hemisphereLight args={["#93c5fd", "#0f172a", 0.45]} />
+      <directionalLight position={[wh.length_m * 1.2, wh.height_m * 3.5, -wh.width_m * 0.5]} intensity={1.1} castShadow={qualityTier !== "low"} />
+      <pointLight position={[wh.length_m / 2, wh.height_m * 1.8, wh.width_m / 2]} intensity={0.35} color="#38bdf8" />
+
+      <WarehouseExterior
+        length={wh.length_m}
+        width={wh.width_m}
+        height={wh.height_m}
+        showShell={viewScope === "exterior"}
+      />
+
+      {viewScope === "interior" && (
+        <>
+          <ZoneOverlays zones={data.zones} />
+          <InstancedRacks
+            racks={data.racks}
+            selectedId={selectedRackId}
+            highlightedRackIds={highlightedRackIds}
+            onSelectRack={onSelectRack}
+            layerMode={layerMode}
+          />
+          <OperationalStations
+            length={wh.length_m}
+            width={wh.width_m}
+            activeStageIndex={journeyStageIndex}
+            onSelectStage={(s) => onSelectStage?.(s)}
+          />
+          <PackageJourneyParcel
+            length={wh.length_m}
+            width={wh.width_m}
+            stageIndex={journeyStageIndex}
+            playing={journeyPlaying}
+            speed={journeySpeed}
+            onAdvanceStage={(n) => onAdvanceStage?.(n)}
+            parcelPosRef={parcelPosRef}
+          />
+          <Forklifts items={data.forklifts || []} />
+          {fleetRobots && fleetRobots.length > 0 && <FleetRobots3D robots={fleetRobots} />}
+          {routePath && routePath.length > 1 && <PickingRouteOverlay path={routePath} />}
+        </>
+      )}
+
       <gridHelper
-        args={[Math.max(wh.length_m, wh.width_m) + 10, 20, "#1e293b", "#0f172a"]}
-        position={[wh.length_m / 2, 0, wh.width_m / 2]}
+        args={[Math.max(wh.length_m, wh.width_m) + 30, 30, "#1e293b", "#0f172a"]}
+        position={[wh.length_m / 2, -0.05, wh.width_m / 2]}
       />
     </Canvas>
   );
