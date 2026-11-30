@@ -46,7 +46,7 @@ export default function DigitalTwinPage() {
   const t = useT();
   const [sectorId, setSectorId] = useState<SectorId>("warehousing");
   const [studioMode, setStudioMode] = useState<StudioMode>("explore");
-  const [lightMode, setLightMode] = useState(false);
+  const [lightMode, setLightMode] = useState(true);
   const [selectedFloor, setSelectedFloor] = useState(0);
   const [timeRange, setTimeRange] = useState<"24h" | "7d" | "30d">("24h");
   const [leftTab, setLeftTab] = useState<"hierarchy" | "layers" | "stats">("hierarchy");
@@ -251,57 +251,38 @@ export default function DigitalTwinPage() {
   const freeCap = Math.max(0, totalCap - usedCap);
   const activeRoutePath = showSafety && safety?.evacuation_routes?.[0]?.path ? safety.evacuation_routes[0].path : route?.path;
   const panelCls = lightMode
-    ? "border-slate-300/90 bg-white/88 text-slate-900"
-    : "border-slate-700/75 bg-[#0a0e1a]/86 text-slate-100";
+    ? "border-zinc-200/90 bg-white/95 text-zinc-900 shadow-lg shadow-zinc-900/5"
+    : "border-slate-700/75 bg-[#0a0e1a]/88 text-slate-100 shadow-xl";
+  const subBarCls = lightMode
+    ? "border-zinc-200 bg-zinc-100/90 text-zinc-700"
+    : "border-slate-700/70 bg-slate-900/60 text-slate-300";
+  const activePillCls = lightMode ? "bg-zinc-950 text-white shadow-sm" : "bg-blue-600 text-white";
+  const inactivePillCls = lightMode ? "text-zinc-600 hover:text-zinc-950" : "text-slate-400 hover:text-slate-200";
+  const hoverRowCls = lightMode ? "hover:bg-zinc-100 text-zinc-800" : "hover:bg-slate-800/60 text-slate-200";
+  const mutedTextCls = lightMode ? "text-zinc-500" : "text-slate-400";
+  const borderSubCls = lightMode ? "border-zinc-200" : "border-slate-700/60";
+  const ctrlBtnCls = lightMode
+    ? "border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-100 hover:text-zinc-950"
+    : "";
 
   return (
-    <div className="relative h-[calc(100vh-6rem)] w-full overflow-hidden rounded-2xl border border-slate-800 bg-[#060a14] shadow-2xl">
-      {/* CENTER FULL-SCREEN 3D / 2D CANVAS */}
-      <div className="absolute inset-0">
-        {isLoading ? (
-          <div className="flex h-full items-center justify-center"><div className="h-9 w-9 animate-spin rounded-full border-2 border-cyan-400 border-t-transparent" /></div>
-        ) : twinData ? (
-          viewMode === "2d" ? (
-            <FallbackMap2D data={twinData} selectedRackId={selectedRack?.id ?? null} onSelectRack={handleSelectRack} routePath={activeRoutePath} />
-          ) : (
-            <Suspense fallback={<div className="flex h-full items-center justify-center text-slate-400">{t("twin.loading")}</div>}>
-              <WarehouseScene
-                data={twinData}
-                selectedRackId={selectedRack?.id ?? null}
-                highlightedRackIds={aiHighlightIds}
-                onSelectRack={handleSelectRack}
-                onSelectStage={handleSelectStage}
-                viewScope={viewScope}
-                cameraPreset={cameraPreset}
-                autoOrbit={autoOrbit}
-                focusTarget={focusTarget}
-                resetNonce={resetNonce}
-                routePath={activeRoutePath}
-                qualityTier={qualityTier}
-                layerMode={layerMode}
-                fleetRobots={fleetRobots}
-                journeyStageIndex={journeyStageIdx}
-                journeyPlaying={journeyPlaying}
-                journeySpeed={journeySpeed}
-                followPackage={followPackage}
-                onAdvanceStage={setJourneyStageIdx}
-                accentColor={sector.accentColor}
-                lightMode={lightMode}
-                visibleLayers={visibleLayers}
-              />
-            </Suspense>
-          )
-        ) : (
-          <div className="flex h-full items-center justify-center text-slate-400">{t("twin.noFacility")}</div>
-        )}
-      </div>
-
-      {/* TOP STUDIO NAVIGATION BAR */}
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-center justify-between gap-2">
-        <div className={`pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border px-3 py-1.5 backdrop-blur-md ${panelCls}`}>
+    <div
+      className={`relative flex h-[calc(100vh-5.75rem)] w-full flex-col overflow-hidden rounded-2xl border shadow-xl ${
+        lightMode ? "border-zinc-200 bg-[#f1f5f9]" : "border-slate-800 bg-[#060a14]"
+      }`}
+    >
+      {/* DOCKED SINGLE-ROW TOP STUDIO BAR (Zero Overlap!) */}
+      <div
+        className={`relative z-30 flex items-center justify-between gap-2 overflow-x-auto border-b px-3 py-2 backdrop-blur-md ${
+          lightMode ? "border-zinc-200 bg-white/95 text-zinc-900" : "border-slate-800 bg-[#0a0e1a]/95 text-slate-100"
+        }`}
+      >
+        <div className="flex shrink-0 items-center gap-2">
           {/* Sector Selector (8 Universal Sectors) */}
           <Select value={sectorId} onValueChange={(v) => { setSectorId(v as SectorId); setSelectedFloor(0); }}>
-            <SelectTrigger className="h-8 w-40 text-xs font-medium"><SelectValue /></SelectTrigger>
+            <SelectTrigger className={`h-8 w-36 text-xs font-medium ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               {SECTOR_LIST.map((s) => (
                 <SelectItem key={s.id} value={s.id}>{t(`twin.sector.${s.id}`)}</SelectItem>
@@ -312,13 +293,15 @@ export default function DigitalTwinPage() {
           {/* Facility Selector */}
           {warehouses.length > 0 && (
             <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); }}>
-              <SelectTrigger className="h-8 w-40 text-xs"><SelectValue placeholder={t("sim.warehouse")} /></SelectTrigger>
+              <SelectTrigger className={`h-8 w-44 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+                <SelectValue placeholder={t("sim.warehouse")} />
+              </SelectTrigger>
               <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
             </Select>
           )}
 
           {/* 3 Operating Modes: EXPLORE / OPERATE / SIMULATE */}
-          <div className="flex rounded-lg border border-slate-700/70 p-0.5 text-xs">
+          <div className={`flex rounded-lg border p-0.5 text-xs ${subBarCls}`}>
             {(["explore", "operate", "simulate"] as StudioMode[]).map((m) => (
               <button
                 key={m}
@@ -327,7 +310,7 @@ export default function DigitalTwinPage() {
                   if (m === "operate" || m === "simulate") setViewScope("interior");
                 }}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide transition-colors ${
-                  studioMode === m ? "bg-blue-600 text-white" : "text-slate-400 hover:text-slate-200"
+                  studioMode === m ? activePillCls : inactivePillCls
                 }`}
               >
                 {t(`twin.mode.${m}`)}
@@ -335,297 +318,375 @@ export default function DigitalTwinPage() {
             ))}
           </div>
 
-          {/* Truthful Telemetry Status Badge (NEVER shows LIVE without real connected sensors) */}
+          {/* Truthful Telemetry Status Badge */}
           {studioMode === "simulate" ? (
             <Badge variant="warning" className="text-[10px]"><FlaskConical className="mr-1 h-3 w-3" />{t("twin.telemetry.sim")}</Badge>
           ) : liveSensors.length > 0 ? (
             <Badge variant="success" className="text-[10px]"><Radio className="mr-1 h-3 w-3 animate-pulse" />{t("twin.telemetry.live")} ({liveSensors.length})</Badge>
           ) : (
-            <Badge variant="outline" className="text-[10px]"><Activity className="mr-1 h-3 w-3" />{t("twin.telemetry.none")}</Badge>
+            <Badge variant="outline" className={`text-[10px] ${lightMode ? "border-zinc-300 bg-zinc-50 text-zinc-600" : ""}`}>
+              <Activity className="mr-1 h-3 w-3" />{t("twin.telemetry.none")}
+            </Badge>
           )}
         </div>
 
-        <div className={`pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1.5 backdrop-blur-md ${panelCls}`}>
-          <div className="flex rounded-lg border border-slate-700/70 p-0.5">
-            <Button size="sm" variant={viewScope === "exterior" ? "default" : "ghost"} className="h-7 px-2 text-xs" onClick={() => { setViewScope("exterior"); setFollowPackage(false); setFocusTarget(null); }}>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className={`flex rounded-lg border p-0.5 ${subBarCls}`}>
+            <button
+              type="button"
+              className={`inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium transition ${
+                viewScope === "exterior" ? activePillCls : inactivePillCls
+              }`}
+              onClick={() => { setViewScope("exterior"); setFollowPackage(false); setFocusTarget(null); }}
+            >
               <Building2 className="mr-1 h-3.5 w-3.5" />{t("twin.ext")}
-            </Button>
-            <Button size="sm" variant={viewScope === "interior" ? "default" : "ghost"} className="h-7 px-2 text-xs" onClick={() => { setViewScope("interior"); setFocusTarget(null); }}>
+            </button>
+            <button
+              type="button"
+              className={`inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium transition ${
+                viewScope === "interior" ? activePillCls : inactivePillCls
+              }`}
+              onClick={() => { setViewScope("interior"); setFocusTarget(null); }}
+            >
               <Eye className="mr-1 h-3.5 w-3.5" />{t("twin.int")}
-            </Button>
+            </button>
           </div>
-          <Button size="sm" variant={rightPanel === "ai" ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => setRightPanel(rightPanel === "ai" ? "none" : "ai")}>
-            <Bot className="mr-1 h-3.5 w-3.5 text-cyan-400" />AI
+          <Button size="sm" variant={rightPanel === "ai" ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${rightPanel !== "ai" ? ctrlBtnCls : ""}`} onClick={() => setRightPanel(rightPanel === "ai" ? "none" : "ai")}>
+            <Bot className="mr-1 h-3.5 w-3.5 text-blue-600" />AI
           </Button>
-          <Button size="sm" variant={route ? "default" : "outline"} className="h-7 px-2 text-xs" disabled={!whId} onClick={() => (route ? setRoute(null) : optimizeRoute.mutate())}>
+          <Button size="sm" variant={route ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${!route ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => (route ? setRoute(null) : optimizeRoute.mutate())}>
             <Route className="mr-1 h-3.5 w-3.5" />{t("twin.route")}
           </Button>
-          <Button size="sm" variant={fleetRobots.length > 0 ? "default" : "outline"} className="h-7 px-2 text-xs" disabled={!whId} onClick={() => stepFleet.mutate()}>
+          <Button size="sm" variant={fleetRobots.length > 0 ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${fleetRobots.length === 0 ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => stepFleet.mutate()}>
             <Cpu className="mr-1 h-3.5 w-3.5" />{t("twin.sim")} {fleetTick > 0 ? `T${fleetTick}` : ""}
           </Button>
-          <Button size="sm" variant={showSafety ? "destructive" : "outline"} className="h-7 px-2 text-xs" onClick={() => { setViewScope("interior"); setShowSafety(!showSafety); }}>
+          <Button size="sm" variant={showSafety ? "destructive" : "outline"} className={`h-7 px-2 text-xs ${!showSafety ? ctrlBtnCls : ""}`} onClick={() => { setViewScope("interior"); setShowSafety(!showSafety); }}>
             <ShieldAlert className="h-3.5 w-3.5" />
           </Button>
-          <Button size="sm" variant={rightPanel === "draft" ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "draft" ? "none" : "draft"); }}>
+          <Button size="sm" variant={rightPanel === "draft" ? "default" : "outline"} className={`h-7 px-2 text-xs ${rightPanel !== "draft" ? ctrlBtnCls : ""}`} onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "draft" ? "none" : "draft"); }}>
             <Wrench className="h-3.5 w-3.5" />
           </Button>
-          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setViewMode(viewMode === "3d" ? "2d" : "3d")}>
+          <Button size="sm" variant="outline" className={`h-7 px-2 text-xs ${ctrlBtnCls}`} onClick={() => setViewMode(viewMode === "3d" ? "2d" : "3d")}>
             {viewMode === "3d" ? <MapIcon className="h-3.5 w-3.5" /> : <Box className="h-3.5 w-3.5" />}
           </Button>
-          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setLightMode(!lightMode)} title="Toggle Light/Dark Studio Theme">
+          <Button size="sm" variant="outline" className={`h-7 px-2 text-xs ${ctrlBtnCls}`} onClick={() => setLightMode(!lightMode)} title="Toggle Light/Dark Studio Theme">
             {lightMode ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
           </Button>
         </div>
       </div>
 
-      {/* LEFT SIDEBAR: SCENE HIERARCHY, LAYERS & LIVE STATS */}
-      {twinData && (
-        <aside className={`absolute left-3 top-16 z-20 hidden max-h-[calc(100%-11.5rem)] w-64 flex-col overflow-hidden rounded-xl border text-xs backdrop-blur-md lg:flex ${panelCls}`}>
-          <div className="border-b border-slate-700/60 p-2">
-            <form onSubmit={handleSearchSubmit} className="relative">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={t("twin.searchPlaceholder")} className="h-7 pl-8 text-xs" />
-            </form>
-            <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-slate-900/60 p-0.5 text-[11px]">
-              {(["hierarchy", "layers", "stats"] as const).map((tb) => (
-                <button key={tb} onClick={() => setLeftTab(tb)} className={`rounded py-1 ${leftTab === tb ? "bg-blue-600 text-white" : "text-slate-400"}`}>
-                  {t(`twin.tab.${tb}`)}
+      {/* STUDIO VIEWPORT AREA */}
+      <div className="relative flex-1 overflow-hidden">
+        {/* CENTER FULL-SCREEN 3D / 2D CANVAS */}
+        <div className="absolute inset-0">
+          {isLoading ? (
+            <div className="flex h-full items-center justify-center"><div className="h-9 w-9 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" /></div>
+          ) : twinData ? (
+            viewMode === "2d" ? (
+              <FallbackMap2D data={twinData} selectedRackId={selectedRack?.id ?? null} onSelectRack={handleSelectRack} routePath={activeRoutePath} />
+            ) : (
+              <Suspense fallback={<div className={`flex h-full items-center justify-center ${mutedTextCls}`}>{t("twin.loading")}</div>}>
+                <WarehouseScene
+                  data={twinData}
+                  selectedRackId={selectedRack?.id ?? null}
+                  highlightedRackIds={aiHighlightIds}
+                  onSelectRack={handleSelectRack}
+                  onSelectStage={handleSelectStage}
+                  viewScope={viewScope}
+                  cameraPreset={cameraPreset}
+                  autoOrbit={autoOrbit}
+                  focusTarget={focusTarget}
+                  resetNonce={resetNonce}
+                  routePath={activeRoutePath}
+                  qualityTier={qualityTier}
+                  layerMode={layerMode}
+                  fleetRobots={fleetRobots}
+                  journeyStageIndex={journeyStageIdx}
+                  journeyPlaying={journeyPlaying}
+                  journeySpeed={journeySpeed}
+                  followPackage={followPackage}
+                  onAdvanceStage={setJourneyStageIdx}
+                  accentColor={sector.accentColor}
+                  lightMode={lightMode}
+                  visibleLayers={visibleLayers}
+                />
+              </Suspense>
+            )
+          ) : (
+            <div className={`flex h-full items-center justify-center ${mutedTextCls}`}>{t("twin.noFacility")}</div>
+          )}
+        </div>
+
+        {/* LEFT SIDEBAR: SCENE HIERARCHY, LAYERS & LIVE STATS */}
+        {twinData && (
+          <aside className={`absolute left-3 top-3 z-20 hidden max-h-[calc(100%-8.5rem)] w-64 flex-col overflow-hidden rounded-xl border text-xs backdrop-blur-md lg:flex ${panelCls}`}>
+            <div className={`border-b p-2.5 ${borderSubCls}`}>
+              <form onSubmit={handleSearchSubmit} className="relative">
+                <Search className={`absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t("twin.searchPlaceholder")}
+                  className={`h-8 pl-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900 placeholder:text-zinc-400" : ""}`}
+                />
+              </form>
+              <div className={`mt-2 grid grid-cols-3 gap-1 rounded-lg border p-0.5 text-[11px] font-medium ${subBarCls}`}>
+                {(["hierarchy", "layers", "stats"] as const).map((tb) => (
+                  <button key={tb} onClick={() => setLeftTab(tb)} className={`rounded py-1 transition ${leftTab === tb ? activePillCls : inactivePillCls}`}>
+                    {t(`twin.tab.${tb}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
+              {leftTab === "hierarchy" && (
+                <>
+                  <div className={`text-[10px] font-semibold uppercase tracking-wider ${mutedTextCls}`}>{t("twin.floors")} ({t(`twin.sector.${sectorId}`)})</div>
+                  <div className="flex flex-wrap gap-1">
+                    {sector.floors.map((fl, idx) => (
+                      <button key={fl} onClick={() => { setSelectedFloor(idx); setViewScope("interior"); }}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                          selectedFloor === idx
+                            ? activePillCls
+                            : lightMode
+                              ? "border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100"
+                              : "bg-slate-800/70 text-slate-300"
+                        }`}>
+                        {fl}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className={`pt-1 text-[10px] font-semibold uppercase tracking-wider ${mutedTextCls}`}>{t("twin.zones")} ({twinData.zones.length})</div>
+                  {twinData.zones.map((z) => (
+                    <button key={z.id} onClick={() => { setViewScope("interior"); setFocusTarget([z.x + z.length_m / 2, 1, z.y + z.width_m / 2]); }}
+                      className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition ${hoverRowCls}`}>
+                      <span className="truncate font-medium">{z.name}</span>
+                      <span className={`font-mono text-[10px] ${mutedTextCls}`}>{z.utilization_pct}%</span>
+                    </button>
+                  ))}
+
+                  <div className={`pt-1 text-[10px] font-semibold uppercase tracking-wider ${mutedTextCls}`}>{t("twin.assets")} ({twinData.racks.length})</div>
+                  {twinData.racks.slice(0, 8).map((r) => (
+                    <button key={r.id} onClick={() => { setViewScope("interior"); handleSelectRack(r); setFocusTarget([r.x, r.height_m / 2, r.y]); }}
+                      className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition ${
+                        selectedRack?.id === r.id
+                          ? lightMode ? "bg-blue-50 font-semibold text-blue-700" : "bg-blue-600/20 text-cyan-300"
+                          : hoverRowCls
+                      }`}>
+                      <span className="font-mono">{r.code}</span>
+                      <span className={`font-mono text-[10px] ${mutedTextCls}`}>{r.utilization_pct}%</span>
+                    </button>
+                  ))}
+
+                  <div className={`pt-1 text-[10px] font-semibold uppercase tracking-wider ${mutedTextCls}`}>{t("twin.sensors")} ({devices.length})</div>
+                  {devices.length === 0 ? (
+                    <p className={`text-[11px] ${mutedTextCls}`}>{t("twin.noSensors")}</p>
+                  ) : (
+                    devices.slice(0, 5).map((d) => (
+                      <div key={d.id} className="flex items-center justify-between rounded px-2 py-1">
+                        <span className="truncate font-mono text-[11px]">{d.device_uid}</span>
+                        <Badge variant={d.telemetry_connected ? "success" : "outline"} className="text-[9px]">{d.status}</Badge>
+                      </div>
+                    ))
+                  )}
+                </>
+              )}
+
+              {leftTab === "layers" && (
+                <div className="space-y-2">
+                  <p className={`flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider ${mutedTextCls}`}>
+                    <Layers className="h-3.5 w-3.5" />{t("twin.layersTitle")}
+                  </p>
+                  {(Object.keys(visibleLayers) as (keyof SceneLayerToggles)[]).map((k) => (
+                    <label key={k} className={`flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 capitalize ${lightMode ? "border border-zinc-200 bg-zinc-50 text-zinc-800" : "bg-slate-800/40"}`}>
+                      <span>{k}</span>
+                      <input
+                        type="checkbox"
+                        checked={visibleLayers[k]}
+                        onChange={(e) => setVisibleLayers((prev) => ({ ...prev, [k]: e.target.checked }))}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              {leftTab === "stats" && (
+                <div className="space-y-1.5">
+                  <p className={`font-semibold ${lightMode ? "text-zinc-950" : "text-white"}`}>{twinData.warehouse.name}</p>
+                  <p className={`text-[10px] ${mutedTextCls}`}>{t(`twin.sector.${sectorId}`)}</p>
+                  <div className="flex justify-between"><span>{t("twin.stat.products")}</span><b>{dash?.kpis.total_products ?? 0}</b></div>
+                  <div className="flex justify-between"><span>{t("twin.stat.locations")}</span><b>{twinData.bins.length}</b></div>
+                  <div className="flex justify-between"><span>{t("twin.stat.usedCap")}</span><b className="text-emerald-600">{formatNumber(Math.round(usedCap))}</b></div>
+                  <div className="flex justify-between"><span>{t("twin.stat.freeCap")}</span><b>{formatNumber(Math.round(freeCap))}</b></div>
+                  <div className="flex justify-between"><span>{t("twin.stat.orders")}</span><b className="text-blue-600">{orders.length}</b></div>
+                  <div className="flex justify-between"><span>{t("twin.stat.liveSensors")}</span><b>{liveSensors.length} / {devices.length}</b></div>
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+
+        {/* RIGHT INSPECTOR & AI COPILOT DRAWER */}
+        {rightPanel !== "none" && (
+          <aside className={`absolute right-3 top-3 z-20 max-h-[calc(100%-8.5rem)] w-80 overflow-y-auto rounded-xl border p-3 backdrop-blur-md ${panelCls}`}>
+            <div className={`mb-2 flex items-center justify-between border-b pb-2 ${borderSubCls}`}>
+              <span className={`text-xs font-semibold uppercase tracking-wider ${lightMode ? "text-zinc-900" : "text-cyan-400"}`}>
+                {rightPanel === "rack" ? t("twin.inspector.rack") : rightPanel === "stage" ? t("twin.inspector.stage") : rightPanel === "ai" ? t("twin.inspector.ai") : t("twin.inspector.draft")}
+              </span>
+              <button onClick={() => setRightPanel("none")} className={`${mutedTextCls} hover:text-blue-600`}><X className="h-4 w-4" /></button>
+            </div>
+
+            {rightPanel === "rack" && (
+              <RackInspector rack={selectedRack ? twinData?.racks.find((r) => r.id === selectedRack.id) ?? selectedRack : null} />
+            )}
+
+            {rightPanel === "stage" && (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold">{sector.workflows[selectedStage.index] || selectedStage.name}</h3>
+                  <Badge style={{ backgroundColor: `${sector.accentColor}25`, color: sector.accentColor }}>Stage {selectedStage.index + 1}/7</Badge>
+                </div>
+                <p className={mutedTextCls}>{selectedStage.description}</p>
+                <Link href={selectedStage.wmsHref} className="flex items-center justify-center gap-1.5 rounded-lg bg-zinc-950 px-3 py-2 font-medium text-white hover:bg-zinc-800">
+                  {selectedStage.wmsLabel} <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
+
+            {rightPanel === "ai" && (
+              <div className="space-y-3 text-xs">
+                <div className="flex flex-wrap gap-1">
+                  {sector.aiPrompts.map((q) => (
+                    <button key={q} onClick={() => askAI.mutate(q)} className={`rounded border px-2 py-1 text-left text-[11px] transition ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-400" : "border-slate-700 bg-slate-800/60 text-slate-200 hover:border-cyan-500"}`}>
+                      {q}
+                    </button>
+                  ))}
+                </div>
+                <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (aiInput.trim().length >= 2) { askAI.mutate(aiInput); setAiInput(""); } }}>
+                  <Input value={aiInput} onChange={(e) => setAiInput(e.target.value)} placeholder={t("twin.aiPlaceholder")} className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
+                  <Button size="icon" className="h-8 w-8 shrink-0" type="submit" disabled={askAI.isPending}><Send className="h-3.5 w-3.5" /></Button>
+                </form>
+                {askAI.isPending && <p className={mutedTextCls}>{t("twin.aiRunning")}</p>}
+                {aiReply && (
+                  <div className={`space-y-1.5 rounded-lg p-2.5 ${lightMode ? "border border-zinc-200 bg-zinc-50 text-zinc-800" : "bg-slate-800/70 text-slate-200"}`}>
+                    <Badge variant={aiReply.kind === "SIMULATED" ? "warning" : "success"} className="text-[10px]">
+                      {aiReply.kind === "SIMULATED" ? "SIMULATED SCENARIO" : "VERIFIED LIVE DATA"}
+                    </Badge>
+                    <p className="whitespace-pre-wrap">{aiReply.content}</p>
+                    {aiHighlightIds.size > 0 && <Badge variant="default">{aiHighlightIds.size} rack(s) highlighted in 3D</Badge>}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {rightPanel === "draft" && (
+              <div className="space-y-2 text-xs">
+                <p className={mutedTextCls}>{t("twin.draftNote")}</p>
+                <Input value={draftName} onChange={(e) => setDraftName(e.target.value)} className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
+                {selectedRack ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input type="number" step="0.5" value={editX} onChange={(e) => setEditX(e.target.value)} placeholder="X (m)" className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
+                    <Input type="number" step="0.5" value={editY} onChange={(e) => setEditY(e.target.value)} placeholder="Y (m)" className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
+                  </div>
+                ) : <p className="text-amber-600">{t("twin.clickRack")}</p>}
+                <Button size="sm" className="w-full" disabled={!selectedRack || createDraft.isPending} onClick={() => createDraft.mutate()}>{t("twin.saveDraft")}</Button>
+                {editorMsg && <p className="text-blue-600">{editorMsg}</p>}
+                {drafts.slice(0, 3).map((d) => (
+                  <div key={d.id} className={`flex items-center justify-between rounded p-2 ${lightMode ? "border border-zinc-200 bg-zinc-50" : "bg-slate-800/60"}`}>
+                    <span className="truncate">{d.name}</span>
+                    {d.status === "draft" && d.validation_report?.valid ? (
+                      <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => approveDraft.mutate(d.id)}>{t("twin.approve")}</Button>
+                    ) : <Badge variant={d.status === "approved" ? "success" : "destructive"}>{d.status}</Badge>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* BOTTOM TIMELINE & STUDIO PLAYBACK BAR */}
+        <div className={`absolute inset-x-3 bottom-3 z-20 space-y-2 rounded-xl border p-2.5 backdrop-blur-md ${panelCls}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${lightMode ? "text-zinc-900" : ""}`} style={lightMode ? undefined : { color: sector.accentColor }}>
+                {t(`twin.sector.${sectorId}`)} {t("twin.flow")}
+              </span>
+              <Select value={selectedOrderId} onValueChange={setSelectedOrderId}>
+                <SelectTrigger className={`h-7 w-40 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="demo-journey">{t("twin.simParcel")}</SelectItem>
+                  {orders.map((o) => <SelectItem key={o.id} value={o.id}>{o.order_number}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <div className={`flex rounded border p-0.5 text-[10px] ${subBarCls}`}>
+                {(["24h", "7d", "30d"] as const).map((tr) => (
+                  <button key={tr} onClick={() => setTimeRange(tr)} className={`rounded px-1.5 py-0.5 font-medium ${timeRange === tr ? activePillCls : inactivePillCls}`}>{tr}</button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              {JOURNEY_STAGES.map((st, idx) => (
+                <button
+                  key={st.id}
+                  onClick={() => handleSelectStage(st)}
+                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                    idx === journeyStageIdx
+                      ? activePillCls
+                      : lightMode
+                        ? "border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
+                        : "bg-slate-800/70 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {idx + 1}. {sectorId === "warehousing" ? t(`twin.stage.${idx}`) : (sector.workflows[idx] || st.shortName)}
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
-            {leftTab === "hierarchy" && (
-              <>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t("twin.floors")} ({t(`twin.sector.${sectorId}`)})</div>
-                <div className="flex flex-wrap gap-1">
-                  {sector.floors.map((fl, idx) => (
-                    <button key={fl} onClick={() => { setSelectedFloor(idx); setViewScope("interior"); }}
-                      className={`rounded px-2 py-0.5 text-[11px] ${selectedFloor === idx ? "bg-blue-600 text-white" : "bg-slate-800/70 text-slate-300"}`}>
-                      {fl}
-                    </button>
+          <div className={`flex flex-wrap items-center justify-between gap-2 border-t pt-2 ${borderSubCls}`}>
+            <div className="flex items-center gap-1.5">
+              <Button size="sm" variant="outline" className={`h-7 px-2 ${ctrlBtnCls}`} onClick={() => { setViewScope("interior"); setJourneyStageIdx((i) => (i - 1 + 7) % 7); }}><SkipBack className="h-3.5 w-3.5" /></Button>
+              <Button size="sm" variant={journeyPlaying ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${!journeyPlaying ? ctrlBtnCls : ""}`} onClick={() => { setViewScope("interior"); setJourneyPlaying(!journeyPlaying); }}>
+                {journeyPlaying ? <><Pause className="mr-1 h-3.5 w-3.5" />{t("twin.pause")}</> : <><Play className="mr-1 h-3.5 w-3.5" />{t("twin.play")}</>}
+              </Button>
+              <Button size="sm" variant="outline" className={`h-7 px-2 ${ctrlBtnCls}`} onClick={() => { setViewScope("interior"); setJourneyStageIdx((i) => (i + 1) % 7); }}><SkipForward className="h-3.5 w-3.5" /></Button>
+              <Button size="sm" variant={followPackage ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${!followPackage ? ctrlBtnCls : ""}`} onClick={() => { setViewScope("interior"); setFollowPackage(!followPackage); }}>{t("twin.follow")}</Button>
+              <div className={`flex rounded border p-0.5 text-[11px] ${subBarCls}`}>
+                {[0.5, 1, 2].map((sp) => (
+                  <button key={sp} onClick={() => setJourneySpeed(sp)} className={`rounded px-1.5 py-0.5 font-medium ${journeySpeed === sp ? activePillCls : inactivePillCls}`}>{sp}x</button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" variant={autoOrbit ? "default" : "outline"} className={`h-7 px-2 text-xs ${!autoOrbit ? ctrlBtnCls : ""}`} onClick={() => setAutoOrbit(!autoOrbit)}><Compass className="mr-1 h-3.5 w-3.5" />{t("twin.orbit")}</Button>
+              <Button size="sm" variant="outline" className={`h-7 px-2 text-xs ${ctrlBtnCls}`} onClick={() => { setFocusTarget(null); setFollowPackage(false); setAiHighlightIds(new Set()); setResetNonce((n) => n + 1); }}><RotateCcw className="mr-1 h-3.5 w-3.5" />{t("twin.reset")}</Button>
+              {viewMode === "3d" && viewScope === "interior" && (
+                <>
+                  {(["iso", "top", "front", "side"] as CameraPreset[]).map((p) => (
+                    <Button key={p} size="sm" variant={cameraPreset === p ? "secondary" : "outline"} className={`h-7 px-2 text-[11px] uppercase ${cameraPreset !== p ? ctrlBtnCls : ""}`} onClick={() => { setFocusTarget(null); setCameraPreset(p); }}>{t(`twin.cam.${p}`)}</Button>
                   ))}
-                </div>
-
-                <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t("twin.zones")} ({twinData.zones.length})</div>
-                {twinData.zones.map((z) => (
-                  <button key={z.id} onClick={() => { setViewScope("interior"); setFocusTarget([z.x + z.length_m / 2, 1, z.y + z.width_m / 2]); }}
-                    className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-800/60">
-                    <span className="truncate">{z.name}</span>
-                    <span className="text-[10px] text-slate-400">{z.utilization_pct}%</span>
-                  </button>
-                ))}
-
-                <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t("twin.assets")} ({twinData.racks.length})</div>
-                {twinData.racks.slice(0, 8).map((r) => (
-                  <button key={r.id} onClick={() => { setViewScope("interior"); handleSelectRack(r); setFocusTarget([r.x, r.height_m / 2, r.y]); }}
-                    className={`flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-800/60 ${selectedRack?.id === r.id ? "bg-blue-600/20 text-cyan-300" : ""}`}>
-                    <span className="font-mono">{r.code}</span>
-                    <span className="text-[10px] text-slate-400">{r.utilization_pct}%</span>
-                  </button>
-                ))}
-
-                <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t("twin.sensors")} ({devices.length})</div>
-                {devices.length === 0 ? (
-                  <p className="text-[11px] text-slate-500">{t("twin.noSensors")}</p>
-                ) : (
-                  devices.slice(0, 5).map((d) => (
-                    <div key={d.id} className="flex items-center justify-between rounded px-2 py-1">
-                      <span className="truncate font-mono text-[11px]">{d.device_uid}</span>
-                      <Badge variant={d.telemetry_connected ? "success" : "outline"} className="text-[9px]">{d.status}</Badge>
-                    </div>
-                  ))
-                )}
-              </>
-            )}
-
-            {leftTab === "layers" && (
-              <div className="space-y-2">
-                <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <Layers className="h-3.5 w-3.5" />{t("twin.layersTitle")}
-                </p>
-                {(Object.keys(visibleLayers) as (keyof SceneLayerToggles)[]).map((k) => (
-                  <label key={k} className="flex cursor-pointer items-center justify-between rounded bg-slate-800/40 px-2.5 py-1.5 capitalize">
-                    <span>{k}</span>
-                    <input
-                      type="checkbox"
-                      checked={visibleLayers[k]}
-                      onChange={(e) => setVisibleLayers((prev) => ({ ...prev, [k]: e.target.checked }))}
-                    />
-                  </label>
-                ))}
-              </div>
-            )}
-
-            {leftTab === "stats" && (
-              <div className="space-y-1.5">
-                <p className="font-semibold text-white">{twinData.warehouse.name}</p>
-                <p className="text-[10px] text-slate-400">{t(`twin.sector.${sectorId}`)}</p>
-                <div className="flex justify-between"><span>{t("twin.stat.products")}</span><b>{dash?.kpis.total_products ?? 0}</b></div>
-                <div className="flex justify-between"><span>{t("twin.stat.locations")}</span><b>{twinData.bins.length}</b></div>
-                <div className="flex justify-between"><span>{t("twin.stat.usedCap")}</span><b className="text-emerald-400">{formatNumber(Math.round(usedCap))}</b></div>
-                <div className="flex justify-between"><span>{t("twin.stat.freeCap")}</span><b>{formatNumber(Math.round(freeCap))}</b></div>
-                <div className="flex justify-between"><span>{t("twin.stat.orders")}</span><b className="text-cyan-400">{orders.length}</b></div>
-                <div className="flex justify-between"><span>{t("twin.stat.liveSensors")}</span><b>{liveSensors.length} / {devices.length}</b></div>
-              </div>
-            )}
-          </div>
-        </aside>
-      )}
-
-      {/* RIGHT INSPECTOR & AI COPILOT DRAWER */}
-      {rightPanel !== "none" && (
-        <aside className={`absolute right-3 top-16 z-20 max-h-[calc(100%-11.5rem)] w-80 overflow-y-auto rounded-xl border p-3 backdrop-blur-md ${panelCls}`}>
-          <div className="mb-2 flex items-center justify-between border-b border-slate-700/60 pb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-cyan-400">
-              {rightPanel === "rack" ? t("twin.inspector.rack") : rightPanel === "stage" ? t("twin.inspector.stage") : rightPanel === "ai" ? t("twin.inspector.ai") : t("twin.inspector.draft")}
-            </span>
-            <button onClick={() => setRightPanel("none")} className="text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>
-          </div>
-
-          {rightPanel === "rack" && (
-            <RackInspector rack={selectedRack ? twinData?.racks.find((r) => r.id === selectedRack.id) ?? selectedRack : null} />
-          )}
-
-          {rightPanel === "stage" && (
-            <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold">{sector.workflows[selectedStage.index] || selectedStage.name}</h3>
-                <Badge style={{ backgroundColor: `${sector.accentColor}25`, color: sector.accentColor }}>Stage {selectedStage.index + 1}/7</Badge>
-              </div>
-              <p className="text-slate-400">{selectedStage.description}</p>
-              <Link href={selectedStage.wmsHref} className="flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 font-medium text-white hover:bg-blue-700">
-                {selectedStage.wmsLabel} <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          )}
-
-          {rightPanel === "ai" && (
-            <div className="space-y-3 text-xs">
-              <div className="flex flex-wrap gap-1">
-                {sector.aiPrompts.map((q) => (
-                  <button key={q} onClick={() => askAI.mutate(q)} className="rounded border border-slate-700 bg-slate-800/60 px-2 py-1 text-left text-[11px] text-slate-200 hover:border-cyan-500">
-                    {q}
-                  </button>
-                ))}
-              </div>
-              <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (aiInput.trim().length >= 2) { askAI.mutate(aiInput); setAiInput(""); } }}>
-                <Input value={aiInput} onChange={(e) => setAiInput(e.target.value)} placeholder="Ask or simulate..." className="h-8 text-xs" />
-                <Button size="icon" className="h-8 w-8 shrink-0" type="submit" disabled={askAI.isPending}><Send className="h-3.5 w-3.5" /></Button>
-              </form>
-              {askAI.isPending && <p className="text-slate-400">Running authorized backend analysis...</p>}
-              {aiReply && (
-                <div className="space-y-1.5 rounded-lg bg-slate-800/70 p-2.5 text-slate-200">
-                  <Badge variant={aiReply.kind === "SIMULATED" ? "warning" : "success"} className="text-[10px]">
-                    {aiReply.kind === "SIMULATED" ? "SIMULATED SCENARIO" : "VERIFIED LIVE DATA"}
-                  </Badge>
-                  <p className="whitespace-pre-wrap">{aiReply.content}</p>
-                  {aiHighlightIds.size > 0 && <Badge variant="default">{aiHighlightIds.size} rack(s) highlighted in 3D</Badge>}
-                </div>
+                  <Select value={layerMode} onValueChange={(v) => setLayerMode(v as SceneLayerMode)}>
+                    <SelectTrigger className={`h-7 w-24 text-[11px] ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="capacity">{t("twin.layer.capacity")}</SelectItem>
+                      <SelectItem value="heatmap">{t("twin.layer.heatmap")}</SelectItem>
+                      <SelectItem value="traffic">{t("twin.layer.traffic")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </>
               )}
+              <Select value={qualityTier} onValueChange={(v) => setQualityTier(v as QualityTier)}>
+                <SelectTrigger className={`h-7 w-24 text-[11px] ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="low">{t("twin.gpu.low")}</SelectItem>
+                  <SelectItem value="medium">{t("twin.gpu.medium")}</SelectItem>
+                  <SelectItem value="high">{t("twin.gpu.high")}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-          )}
-
-          {rightPanel === "draft" && (
-            <div className="space-y-2 text-xs">
-              <p className="text-slate-400">Draft changes never alter live coordinates until approved.</p>
-              <Input value={draftName} onChange={(e) => setDraftName(e.target.value)} className="h-8 text-xs" />
-              {selectedRack ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <Input type="number" step="0.5" value={editX} onChange={(e) => setEditX(e.target.value)} placeholder="X (m)" className="h-8 text-xs" />
-                  <Input type="number" step="0.5" value={editY} onChange={(e) => setEditY(e.target.value)} placeholder="Y (m)" className="h-8 text-xs" />
-                </div>
-              ) : <p className="text-amber-400">Click any rack in Interior mode.</p>}
-              <Button size="sm" className="w-full" disabled={!selectedRack || createDraft.isPending} onClick={() => createDraft.mutate()}>Save &amp; Validate Draft</Button>
-              {editorMsg && <p className="text-cyan-400">{editorMsg}</p>}
-              {drafts.slice(0, 3).map((d) => (
-                <div key={d.id} className="flex items-center justify-between rounded bg-slate-800/60 p-2">
-                  <span className="truncate">{d.name}</span>
-                  {d.status === "draft" && d.validation_report?.valid ? (
-                    <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => approveDraft.mutate(d.id)}>Approve</Button>
-                  ) : <Badge variant={d.status === "approved" ? "success" : "destructive"}>{d.status}</Badge>}
-                </div>
-              ))}
-            </div>
-          )}
-        </aside>
-      )}
-
-      {/* BOTTOM TIMELINE & STUDIO PLAYBACK BAR */}
-      <div className={`absolute inset-x-3 bottom-3 z-20 space-y-2 rounded-xl border p-2.5 backdrop-blur-md ${panelCls}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: sector.accentColor }}>{t(`twin.sector.${sectorId}`)} {t("twin.flow")}</span>
-            <Select value={selectedOrderId} onValueChange={setSelectedOrderId}>
-              <SelectTrigger className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="demo-journey">{t("twin.simParcel")}</SelectItem>
-                {orders.map((o) => <SelectItem key={o.id} value={o.id}>{o.order_number}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <div className="flex rounded border border-slate-700/70 p-0.5 text-[10px]">
-              {(["24h", "7d", "30d"] as const).map((tr) => (
-                <button key={tr} onClick={() => setTimeRange(tr)} className={`rounded px-1.5 py-0.5 ${timeRange === tr ? "bg-blue-600 text-white" : "text-slate-400"}`}>{tr}</button>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            {JOURNEY_STAGES.map((st, idx) => (
-              <button
-                key={st.id}
-                onClick={() => handleSelectStage(st)}
-                className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                  idx === journeyStageIdx ? "bg-blue-600 text-white" : "bg-slate-800/70 text-slate-400 hover:text-white"
-                }`}
-              >
-                {idx + 1}. {sectorId === "warehousing" ? t(`twin.stage.${idx}`) : (sector.workflows[idx] || st.shortName)}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-700/60 pt-2">
-          <div className="flex items-center gap-1.5">
-            <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => { setViewScope("interior"); setJourneyStageIdx((i) => (i - 1 + 7) % 7); }}><SkipBack className="h-3.5 w-3.5" /></Button>
-            <Button size="sm" variant={journeyPlaying ? "default" : "outline"} className="h-7 px-2.5 text-xs" onClick={() => { setViewScope("interior"); setJourneyPlaying(!journeyPlaying); }}>
-              {journeyPlaying ? <><Pause className="mr-1 h-3.5 w-3.5" />{t("twin.pause")}</> : <><Play className="mr-1 h-3.5 w-3.5" />{t("twin.play")}</>}
-            </Button>
-            <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => { setViewScope("interior"); setJourneyStageIdx((i) => (i + 1) % 7); }}><SkipForward className="h-3.5 w-3.5" /></Button>
-            <Button size="sm" variant={followPackage ? "default" : "outline"} className="h-7 px-2.5 text-xs" onClick={() => { setViewScope("interior"); setFollowPackage(!followPackage); }}>{t("twin.follow")}</Button>
-            <div className="flex rounded border border-slate-700/70 p-0.5 text-[11px]">
-              {[0.5, 1, 2].map((sp) => (
-                <button key={sp} onClick={() => setJourneySpeed(sp)} className={`rounded px-1.5 py-0.5 ${journeySpeed === sp ? "bg-blue-600 text-white" : "text-slate-400"}`}>{sp}x</button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant={autoOrbit ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => setAutoOrbit(!autoOrbit)}><Compass className="mr-1 h-3.5 w-3.5" />{t("twin.orbit")}</Button>
-            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => { setFocusTarget(null); setFollowPackage(false); setAiHighlightIds(new Set()); setResetNonce((n) => n + 1); }}><RotateCcw className="mr-1 h-3.5 w-3.5" />{t("twin.reset")}</Button>
-            {viewMode === "3d" && viewScope === "interior" && (
-              <>
-                {(["iso", "top", "front", "side"] as CameraPreset[]).map((p) => (
-                  <Button key={p} size="sm" variant={cameraPreset === p ? "secondary" : "outline"} className="h-7 px-2 text-[11px] uppercase" onClick={() => { setFocusTarget(null); setCameraPreset(p); }}>{t(`twin.cam.${p}`)}</Button>
-                ))}
-                <Select value={layerMode} onValueChange={(v) => setLayerMode(v as SceneLayerMode)}>
-                  <SelectTrigger className="h-7 w-24 text-[11px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="capacity">{t("twin.layer.capacity")}</SelectItem>
-                    <SelectItem value="heatmap">{t("twin.layer.heatmap")}</SelectItem>
-                    <SelectItem value="traffic">{t("twin.layer.traffic")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </>
-            )}
-            <Select value={qualityTier} onValueChange={(v) => setQualityTier(v as QualityTier)}>
-              <SelectTrigger className="h-7 w-24 text-[11px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="low">{t("twin.gpu.low")}</SelectItem>
-                <SelectItem value="medium">{t("twin.gpu.medium")}</SelectItem>
-                <SelectItem value="high">{t("twin.gpu.high")}</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
         </div>
       </div>

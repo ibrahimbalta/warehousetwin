@@ -106,39 +106,61 @@ function WarehouseExterior({
 }) {
   const cx = length / 2;
   const cz = width / 2;
-  const wallColor = lightMode ? "#cbd5e1" : "#1e293b";
-  const trimColor = accentColor;
+  const wallColor = lightMode ? "#f8fafc" : "#1e293b";
+  const roofColor = lightMode ? "#475569" : "#0f172a";
+  const groundColor = lightMode ? "#e2e8f0" : "#0b1120";
+  const asphaltColor = lightMode ? "#cbd5e1" : "#182234";
+  const parkingColor = lightMode ? "#d1d9e6" : "#162032";
+  const floorColor = lightMode ? "#f8fafc" : "#111827";
+  const laneColor = lightMode ? "#ffffff" : "#475569";
+  const trimColor = lightMode ? "#2563eb" : accentColor;
 
   return (
     <group>
       {/* Surrounding campus ground */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.06, cz]} receiveShadow>
         <planeGeometry args={[length + 46, width + 46]} />
-        <meshStandardMaterial color="#0b1120" roughness={0.95} />
+        <meshStandardMaterial color={groundColor} roughness={0.95} />
       </mesh>
 
       {/* Asphalt road & truck yard in front of docks */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.04, -9]} receiveShadow>
         <planeGeometry args={[length + 28, 14]} />
-        <meshStandardMaterial color="#182234" roughness={0.85} />
+        <meshStandardMaterial color={asphaltColor} roughness={0.85} />
       </mesh>
       {/* Parking lot on right side */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[length + 10, -0.04, cz]} receiveShadow>
         <planeGeometry args={[14, width + 4]} />
-        <meshStandardMaterial color="#162032" roughness={0.85} />
+        <meshStandardMaterial color={parkingColor} roughness={0.85} />
       </mesh>
       {/* Parking lane markings */}
       {[0, 1, 2, 3, 4].map((i) => (
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[length + 10, -0.02, 5 + i * 5]}>
           <planeGeometry args={[8, 0.18]} />
-          <meshStandardMaterial color="#475569" />
+          <meshStandardMaterial color={laneColor} />
         </mesh>
       ))}
+
+      {/* Minimalist Architectural Landscaping Trees (Daylight Campus Feel) */}
+      {[-6, length + 19].map((tx, ti) =>
+        [-10, width * 0.25, width * 0.65, width + 4].map((tz, tzi) => (
+          <group key={`tree-${ti}-${tzi}`} position={[tx, 0, tz]}>
+            <mesh position={[0, 0.9, 0]} castShadow>
+              <cylinderGeometry args={[0.18, 0.24, 1.8, 8]} />
+              <meshStandardMaterial color={lightMode ? "#78716c" : "#334155"} roughness={0.9} />
+            </mesh>
+            <mesh position={[0, 2.7, 0]} castShadow>
+              <coneGeometry args={[1.3, 3.0, 10]} />
+              <meshStandardMaterial color={lightMode ? "#65a30d" : "#1e3a2f"} roughness={0.85} />
+            </mesh>
+          </group>
+        ))
+      )}
 
       {/* Warehouse interior concrete floor */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.01, cz]} receiveShadow>
         <planeGeometry args={[length + 1, width + 1]} />
-        <meshStandardMaterial color="#111827" roughness={0.75} />
+        <meshStandardMaterial color={floorColor} roughness={0.75} />
       </mesh>
 
       {/* 3 Loading Dock Bays & Parked Freight Trucks */}
@@ -230,27 +252,27 @@ function WarehouseExterior({
             <boxGeometry args={[0.4, height, width + 0.6]} />
             <meshStandardMaterial color={wallColor} roughness={0.7} />
           </mesh>
-          {/* Semi-translucent architectural roof */}
+          {/* Architectural roof */}
           <mesh position={[cx, height + 0.25, cz]} castShadow receiveShadow>
             <boxGeometry args={[length + 1.2, 0.45, width + 1.2]} />
-            <meshStandardMaterial color="#0f172a" roughness={0.5} metalness={0.3} transparent opacity={0.92} />
+            <meshStandardMaterial color={roofColor} roughness={0.55} metalness={0.2} transparent opacity={0.95} />
           </mesh>
-          {/* Electric blue architectural accent trim */}
+          {/* Subtle architectural accent trim */}
           <mesh position={[cx, height + 0.5, -0.55]}>
-            <boxGeometry args={[length + 1.2, 0.25, 0.25]} />
-            <meshStandardMaterial color={trimColor} emissive={trimColor} emissiveIntensity={0.8} />
+            <boxGeometry args={[length + 1.2, 0.22, 0.22]} />
+            <meshStandardMaterial color={trimColor} emissive={trimColor} emissiveIntensity={lightMode ? 0.08 : 0.7} />
           </mesh>
           {/* Brand Signboard: BAYTWIN */}
           <group position={[cx, height + 1.8, -0.5]}>
-            <mesh>
-              <boxGeometry args={[Math.min(26, length * 0.55), 2.4, 0.35]} />
-              <meshStandardMaterial color="#070b14" roughness={0.3} metalness={0.5} />
+            <mesh castShadow>
+              <boxGeometry args={[Math.min(24, length * 0.5), 2.3, 0.35]} />
+              <meshStandardMaterial color={lightMode ? "#0f172a" : "#070b14"} roughness={0.35} metalness={0.4} />
             </mesh>
             <Text
               position={[0, 0, -0.22]}
               rotation={[0, Math.PI, 0]}
               fontSize={1.25}
-              color="#38bdf8"
+              color={lightMode ? "#ffffff" : "#38bdf8"}
               anchorX="center"
               anchorY="middle"
               letterSpacing={0.14}
@@ -260,7 +282,7 @@ function WarehouseExterior({
             <Text
               position={[0, 0, 0.22]}
               fontSize={1.25}
-              color="#38bdf8"
+              color={lightMode ? "#ffffff" : "#38bdf8"}
               anchorX="center"
               anchorY="middle"
               letterSpacing={0.14}
@@ -693,7 +715,7 @@ export function WarehouseScene({
   const parcelPosRef = useRef(new THREE.Vector3(wh.length_m * 0.12, 1.1, wh.width_m * 0.14));
 
   return (
-    <Canvas shadows={qualityTier !== "low"} dpr={dpr} style={{ background: lightMode ? "#e2e8f0" : "#060a14" }}>
+    <Canvas shadows={qualityTier !== "low"} dpr={dpr} style={{ background: lightMode ? "#f1f5f9" : "#060a14" }}>
       <PerspectiveCamera makeDefault position={[wh.length_m * 1.15, wh.height_m * 2.5, -wh.width_m * 0.75]} fov={46} />
       <SmoothCameraRig
         viewScope={viewScope}
