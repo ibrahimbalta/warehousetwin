@@ -3,6 +3,7 @@ import React, { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/lib/auth-store";
+import { useLocaleStore } from "@/lib/i18n";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -12,9 +13,11 @@ const queryClient = new QueryClient({
 
 function AuthHydrator({ children }: { children: React.ReactNode }) {
   const hydrate = useAuthStore((s) => s.hydrate);
+  const hydrateLocale = useLocaleStore((s) => s.hydrate);
   useEffect(() => {
     hydrate();
-  }, [hydrate]);
+    hydrateLocale();
+  }, [hydrate, hydrateLocale]);
   return <>{children}</>;
 }
 

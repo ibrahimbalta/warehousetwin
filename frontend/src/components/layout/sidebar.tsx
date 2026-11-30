@@ -10,35 +10,37 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
+import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
 const NAV_ITEMS = [
-  { label: "Overview", href: "/", icon: LayoutDashboard },
-  { label: "Digital Twin", href: "/digital-twin", icon: Box },
-  { label: "Warehouses", href: "/warehouses", icon: Warehouse },
-  { label: "Inventory", href: "/inventory", icon: Package },
-  { label: "Products", href: "/products", icon: Boxes },
-  { label: "Locations", href: "/locations", icon: MapPin },
-  { label: "Orders", href: "/orders", icon: ShoppingCart },
-  { label: "Inbound", href: "/inbound", icon: ArrowDownToLine },
-  { label: "Outbound", href: "/outbound", icon: ArrowUpFromLine },
-  { label: "Pick & Pack", href: "/pick-pack", icon: PackageCheck },
-  { label: "AI Assistant", href: "/ai-assistant", icon: Bot },
-  { label: "Simulation", href: "/simulation", icon: FlaskConical },
-  { label: "Analytics", href: "/analytics", icon: BarChart3 },
-  { label: "Integrations", href: "/integrations", icon: Plug },
-  { label: "IoT & Devices", href: "/iot", icon: Cpu },
-  { label: "Reports", href: "/reports", icon: FileText },
-  { label: "Team", href: "/team", icon: Users },
-  { label: "Billing", href: "/billing", icon: CreditCard },
-  { label: "Notifications", href: "/notifications", icon: Bell },
-  { label: "Settings", href: "/settings", icon: Settings },
+  { key: "nav.overview", href: "/", icon: LayoutDashboard },
+  { key: "nav.digitalTwin", href: "/digital-twin", icon: Box },
+  { key: "nav.warehouses", href: "/warehouses", icon: Warehouse },
+  { key: "nav.inventory", href: "/inventory", icon: Package },
+  { key: "nav.products", href: "/products", icon: Boxes },
+  { key: "nav.locations", href: "/locations", icon: MapPin },
+  { key: "nav.orders", href: "/orders", icon: ShoppingCart },
+  { key: "nav.inbound", href: "/inbound", icon: ArrowDownToLine },
+  { key: "nav.outbound", href: "/outbound", icon: ArrowUpFromLine },
+  { key: "nav.pickPack", href: "/pick-pack", icon: PackageCheck },
+  { key: "nav.aiAssistant", href: "/ai-assistant", icon: Bot },
+  { key: "nav.simulation", href: "/simulation", icon: FlaskConical },
+  { key: "nav.analytics", href: "/analytics", icon: BarChart3 },
+  { key: "nav.integrations", href: "/integrations", icon: Plug },
+  { key: "nav.iot", href: "/iot", icon: Cpu },
+  { key: "nav.reports", href: "/reports", icon: FileText },
+  { key: "nav.team", href: "/team", icon: Users },
+  { key: "nav.billing", href: "/billing", icon: CreditCard },
+  { key: "nav.notifications", href: "/notifications", icon: Bell },
+  { key: "nav.settings", href: "/settings", icon: Settings },
 ];
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
+  const t = useT();
 
   return (
     <aside
@@ -78,7 +80,7 @@ export function Sidebar() {
               )}
             >
               <item.icon className={cn("h-4 w-4 shrink-0", isActive ? "text-blue-400" : "text-slate-500")} />
-              {!collapsed && <span>{item.label}</span>}
+              {!collapsed && <span>{t(item.key)}</span>}
             </Link>
           );
         })}

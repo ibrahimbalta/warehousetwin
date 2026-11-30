@@ -1,8 +1,10 @@
 "use client";
-import React, { useRef, useMemo } from "react";
-import { Canvas, type ThreeEvent } from "@react-three/fiber";
-import { OrbitControls, PerspectiveCamera } from "@react-three/drei";
+import React, { useRef, useMemo, useEffect } from "react";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { OrbitControls, PerspectiveCamera, Line } from "@react-three/drei";
 import * as THREE from "three";
+
+export type CameraPreset = "iso" | "top" | "front" | "side";
 
 export interface TwinItem {
   product_id: string;
@@ -48,7 +50,15 @@ export interface TwinZone {
 }
 
 export interface TwinData {
-  warehouse: { id: string; code: string; name: string; length_m: number; width_m: number; height_m: number; utilization_pct: number };
+  warehouse: {
+    id: string;
+    code: string;
+    name: string;
+    length_m: number;
+    width_m: number;
+    height_m: number;
+    utilization_pct: number;
+  };
   zones: TwinZone[];
   racks: TwinRack[];
   bins: { id: string; code: string; highlighted: boolean; on_hand: number }[];
@@ -103,7 +113,7 @@ function InstancedRacks({
   const tempObj = useMemo(() => new THREE.Object3D(), []);
   const tempColor = useMemo(() => new THREE.Color(), []);
 
-  React.useEffect(() => {
+  useEffect(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
     racks.forEach((rack, i) => {
@@ -138,6 +148,41 @@ function InstancedRacks({
   );
 }
 
+function PickingRouteOverlay({ path }: { path: [number, number, number][] }) {
+  const markerRef = useRef<THREE.Mesh>(null);
+  const points = useMemo<[number, number, number][]>(
+    () => path.map((p) => [p[0], Math.max(0.35, p[2] || 0.35), p[1]]),
+    [path]
+  );
+
+  useFrame(({ clock }) => {
+    if (!markerRef.current || points.length < 2) return;
+    const t = (clock.getElapsedTime() * 0.12) % 1;
+    const segFloat = t * (points.length - 1);
+    const idx = Math.floor(segFloat);
+    const frac = segFloat - idx;
+    const a = points[idx];
+    const b = points[Math.min(idx + 1, points.length - 1)];
+    markerRef.current.position.set(
+      a[0] + (b[0] - a[0]) * frac,
+      a[1] + 0.35,
+      a[2] + (b[2] - a[2]) * frac
+    );
+  });
+
+  if (points.length < 2) return null;
+
+  return (
+    <>
+      <Line points={points} color="#22d3ee" lineWidth={3} />
+      <mesh ref={markerRef} position={[points[0][0], 0.7, points[0][2]]}>
+        <sphereGeometry args={[0.55, 16, 16]} />
+        <meshStandardMaterial color="#22d3ee" emissive="#22d3ee" emissiveIntensity={0.8} />
+      </mesh>
+    </>
+  );
+}
+
 function Forklifts({ items }: { items: TwinData["forklifts"] }) {
   return (
     <>
@@ -151,14 +196,44 @@ function Forklifts({ items }: { items: TwinData["forklifts"] }) {
   );
 }
 
+function CameraPresetRig({
+  preset,
+  wh,
+}: {
+  preset: CameraPreset;
+  wh: { length_m: number; width_m: number; height_m: number };
+}) {
+  const { camera } = useThree();
+  useEffect(() => {
+    const cx = wh.length_m / 2;
+    const cz = wh.width_m / 2;
+    const maxDim = Math.max(wh.length_m, wh.width_m);
+    if (preset === "top") {
+      camera.position.set(cx, maxDim * 1.15, cz + 0.01);
+    } else if (preset === "front") {
+      camera.position.set(cx, wh.height_m * 1.1, wh.width_m + maxDim * 0.65);
+    } else if (preset === "side") {
+      camera.position.set(wh.length_m + maxDim * 0.65, wh.height_m * 1.1, cz);
+    } else {
+      camera.position.set(wh.length_m * 0.9, wh.height_m * 2.5, wh.width_m * 1.4);
+    }
+    camera.lookAt(cx, 0, cz);
+  }, [preset, wh.length_m, wh.width_m, wh.height_m, camera]);
+  return null;
+}
+
 export function WarehouseScene({
   data,
   selectedRackId,
   onSelectRack,
+  cameraPreset = "iso",
+  routePath,
 }: {
   data: TwinData;
   selectedRackId: string | null;
   onSelectRack: (rack: TwinRack) => void;
+  cameraPreset?: CameraPreset;
+  routePath?: [number, number, number][];
 }) {
   const wh = data.warehouse;
   const center: [number, number, number] = [wh.length_m / 2, 0, wh.width_m / 2];
@@ -166,7 +241,8 @@ export function WarehouseScene({
   return (
     <Canvas shadows style={{ background: "#070b14" }}>
       <PerspectiveCamera makeDefault position={[wh.length_m * 0.9, wh.height_m * 2.5, wh.width_m * 1.4]} fov={50} />
-      <OrbitControls target={center} maxPolarAngle={Math.PI / 2.1} minDistance={5} maxDistance={250} enableDamping dampingFactor={0.05} />
+      <CameraPresetRig preset={cameraPreset} wh={wh} />
+      <OrbitControls target={center} maxPolarAngle={Math.PI / 2.05} minDistance={5} maxDistance={250} enableDamping dampingFactor={0.05} />
       <ambientLight intensity={0.5} />
       <directionalLight position={[wh.length_m, wh.height_m * 3, wh.width_m]} intensity={0.9} castShadow />
       <pointLight position={[wh.length_m / 2, wh.height_m * 2, wh.width_m / 2]} intensity={0.3} color="#3b82f6" />
@@ -174,6 +250,7 @@ export function WarehouseScene({
       <ZoneOverlays zones={data.zones} />
       <InstancedRacks racks={data.racks} selectedId={selectedRackId} onSelectRack={onSelectRack} />
       <Forklifts items={data.forklifts || []} />
+      {routePath && routePath.length > 1 && <PickingRouteOverlay path={routePath} />}
       <gridHelper
         args={[Math.max(wh.length_m, wh.width_m) + 10, 20, "#1e293b", "#0f172a"]}
         position={[wh.length_m / 2, 0, wh.width_m / 2]}
