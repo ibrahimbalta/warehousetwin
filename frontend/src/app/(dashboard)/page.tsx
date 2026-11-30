@@ -9,6 +9,7 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils";
 
 interface DashboardData {
@@ -19,18 +20,18 @@ interface DashboardData {
 }
 
 const KPI_CONFIG = [
-  { key: "total_inventory_units", label: "Inventory Units", icon: Boxes, color: "text-emerald-400" },
-  { key: "available_units", label: "Available Units", icon: CheckCircle2, color: "text-cyan-400" },
-  { key: "reserved_units", label: "Reserved Units", icon: Lock, color: "text-purple-400" },
-  { key: "inventory_value_usd", label: "Inventory Value", icon: DollarSign, color: "text-lime-400", fmt: "usd" },
-  { key: "total_products", label: "Products", icon: Package, color: "text-blue-400" },
-  { key: "warehouse_utilization_pct", label: "Utilization", icon: Gauge, color: "text-amber-400", fmt: "pct" },
-  { key: "total_orders", label: "Orders (30d)", icon: ShoppingCart, color: "text-indigo-400" },
-  { key: "low_stock_alerts", label: "Low Stock Alerts", icon: AlertTriangle, color: "text-red-400" },
-  { key: "slow_moving_skus", label: "Slow-moving SKUs", icon: Snail, color: "text-orange-400" },
-  { key: "inventory_turnover", label: "Turnover", icon: RefreshCw, color: "text-sky-400", fmt: "x" },
-  { key: "inbound_completion_pct", label: "Inbound Completion", icon: CheckCircle2, color: "text-teal-400", fmt: "pct" },
-  { key: "outbound_completion_pct", label: "Outbound Completion", icon: CheckCircle2, color: "text-rose-400", fmt: "pct" },
+  { key: "total_inventory_units", labelKey: "kpi.inventoryUnits", icon: Boxes, color: "text-emerald-400" },
+  { key: "available_units", labelKey: "kpi.availableUnits", icon: CheckCircle2, color: "text-cyan-400" },
+  { key: "reserved_units", labelKey: "kpi.reservedUnits", icon: Lock, color: "text-purple-400" },
+  { key: "inventory_value_usd", labelKey: "kpi.inventoryValue", icon: DollarSign, color: "text-lime-400", fmt: "usd" },
+  { key: "total_products", labelKey: "kpi.products", icon: Package, color: "text-blue-400" },
+  { key: "warehouse_utilization_pct", labelKey: "kpi.utilization", icon: Gauge, color: "text-amber-400", fmt: "pct" },
+  { key: "total_orders", labelKey: "kpi.orders30d", icon: ShoppingCart, color: "text-indigo-400" },
+  { key: "low_stock_alerts", labelKey: "kpi.lowStock", icon: AlertTriangle, color: "text-red-400" },
+  { key: "slow_moving_skus", labelKey: "kpi.slowMoving", icon: Snail, color: "text-orange-400" },
+  { key: "inventory_turnover", labelKey: "kpi.turnover", icon: RefreshCw, color: "text-sky-400", fmt: "x" },
+  { key: "inbound_completion_pct", labelKey: "kpi.inboundComp", icon: CheckCircle2, color: "text-teal-400", fmt: "pct" },
+  { key: "outbound_completion_pct", labelKey: "kpi.outboundComp", icon: CheckCircle2, color: "text-rose-400", fmt: "pct" },
 ] as const;
 
 function fmt(value: number, f?: string) {
@@ -41,6 +42,7 @@ function fmt(value: number, f?: string) {
 }
 
 export default function DashboardPage() {
+  const t = useT();
   const { data, isLoading } = useQuery<DashboardData>({
     queryKey: ["dashboard"],
     queryFn: () => api.get("/analytics/dashboard"),
@@ -49,8 +51,8 @@ export default function DashboardPage() {
   if (isLoading || !data) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-white">Dashboard</h1>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+        <h1 className="text-2xl font-bold text-white">{t("dash.title")}</h1>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: 12 }).map((_, i) => (
             <Card key={i}>
               <CardContent className="h-20 animate-pulse bg-slate-800/50 p-4" />
@@ -66,11 +68,11 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">Dashboard</h1>
-        <p className="text-sm text-slate-400">Live warehouse intelligence · computed from the inventory ledger</p>
+        <h1 className="text-2xl font-bold text-white">{t("dash.title")}</h1>
+        <p className="text-sm text-slate-400">{t("dash.subtitle")}</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {KPI_CONFIG.map((k) => (
           <Card key={k.key}>
             <CardContent className="flex items-center gap-3 p-4">
@@ -78,8 +80,8 @@ export default function DashboardPage() {
                 <k.icon className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <p className="truncate text-xl font-bold text-white">{fmt(kpis[k.key] ?? 0, "fmt" in k ? k.fmt : undefined)}</p>
-                <p className="truncate text-xs text-slate-400">{k.label}</p>
+                <p className="text-xl font-bold text-white">{fmt(kpis[k.key] ?? 0, "fmt" in k ? k.fmt : undefined)}</p>
+                <p className="text-xs text-slate-400">{t(k.labelKey)}</p>
               </div>
             </CardContent>
           </Card>
@@ -91,7 +93,7 @@ export default function DashboardPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Gauge className="h-4 w-4 text-blue-400" />
-              Warehouse Utilization
+              {t("dash.utilChart")}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -120,7 +122,7 @@ export default function DashboardPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Daily Inventory Movements (30d)</CardTitle>
+            <CardTitle>{t("dash.dailyChart")}</CardTitle>
           </CardHeader>
           <CardContent>
             {data.daily_movements.length > 0 ? (

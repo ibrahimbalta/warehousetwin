@@ -46,8 +46,8 @@ export function FallbackMap2D({
               strokeWidth={0.15}
               strokeDasharray="0.5 0.3"
             />
-            <text x={z.x + 0.6} y={z.y + 1.4} fill="#94a3b8" fontSize={1.1}>
-              {z.name}
+            <text x={z.x + 0.5} y={z.y + 1.2} fill="#94a3b8" fontSize={0.85} pointerEvents="none">
+              {z.name.length > 22 ? `${z.name.slice(0, 20)}…` : z.name}
             </text>
           </g>
         ))}

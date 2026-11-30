@@ -25,6 +25,18 @@ const SUGGESTIONS = [
   "Which products are slow moving?",
 ];
 
+function renderFormattedText(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|_[^_]+_)/g).map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={idx} className="font-semibold text-white">{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("_") && part.endsWith("_")) {
+      return <em key={idx} className="italic text-slate-300">{part.slice(1, -1)}</em>;
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export default function AIAssistantPage() {
   const qc = useQueryClient();
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -98,7 +110,7 @@ export default function AIAssistantPage() {
             <div key={i} className={`flex gap-3 ${m.role === "user" ? "justify-end" : ""}`}>
               {m.role !== "user" && <Bot className="mt-1 h-5 w-5 shrink-0 text-cyan-400" />}
               <div className={`max-w-[80%] rounded-xl p-3 text-sm ${m.role === "user" ? "bg-blue-600 text-white" : "bg-slate-800/60 text-slate-200"}`}>
-                <p className="whitespace-pre-wrap">{m.content}</p>
+                <p className="whitespace-pre-wrap">{m.role === "user" ? m.content : renderFormattedText(m.content)}</p>
                 {m.tool_calls && m.tool_calls.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1">
                     {m.tool_calls.map((t, j) => <Badge key={j} variant="outline">{t.tool || t.name || "tool"}</Badge>)}
