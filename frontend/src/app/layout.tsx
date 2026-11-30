@@ -6,9 +6,9 @@ import { Providers } from "./providers";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "WAREHOUSE TWIN AI — Digital Twin & Intelligence Platform",
+  title: "BayTwin — Spatial Operations & 3D Digital Twin Platform",
   description:
-    "Enterprise AI-powered Warehouse Digital Twin and Intelligence Platform. See your warehouse. Predict everything. Optimize every move.",
+    "BayTwin unifies 3D digital twins, real-time inventory ledgers, and predictive operations for logistics, manufacturing, cold storage, and retail facilities.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

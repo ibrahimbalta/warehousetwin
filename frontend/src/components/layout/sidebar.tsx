@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
 import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
+import { BayTwinLogo } from "@/components/brand/baytwin-logo";
 
 const NAV_ITEMS = [
   { key: "nav.overview", href: "/dashboard", icon: LayoutDashboard },
@@ -54,13 +55,8 @@ export function Sidebar() {
     >
       <div className="flex h-16 items-center justify-between border-b border-slate-800 px-4">
         {!collapsed && (
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400">
-              <Warehouse className="h-4 w-4 text-white" />
-            </div>
-            <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-sm font-bold text-transparent">
-              WAREHOUSE TWIN AI
-            </span>
+          <Link href="/dashboard" className="flex items-center">
+            <BayTwinLogo theme="dark" size="sm" />
           </Link>
         )}
         <Button variant="ghost" size="icon" onClick={() => setCollapsed(!collapsed)} className="h-8 w-8 shrink-0">

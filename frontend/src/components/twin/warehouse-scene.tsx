@@ -240,7 +240,7 @@ function WarehouseExterior({
             <boxGeometry args={[length + 1.2, 0.25, 0.25]} />
             <meshStandardMaterial color={trimColor} emissive={trimColor} emissiveIntensity={0.8} />
           </mesh>
-          {/* Brand Signboard: WAREHOUSE TWIN AI */}
+          {/* Brand Signboard: BAYTWIN */}
           <group position={[cx, height + 1.8, -0.5]}>
             <mesh>
               <boxGeometry args={[Math.min(26, length * 0.55), 2.4, 0.35]} />
@@ -249,23 +249,23 @@ function WarehouseExterior({
             <Text
               position={[0, 0, -0.22]}
               rotation={[0, Math.PI, 0]}
-              fontSize={1.15}
+              fontSize={1.25}
               color="#38bdf8"
               anchorX="center"
               anchorY="middle"
-              letterSpacing={0.08}
+              letterSpacing={0.14}
             >
-              WAREHOUSE TWIN AI
+              BAYTWIN
             </Text>
             <Text
               position={[0, 0, 0.22]}
-              fontSize={1.15}
+              fontSize={1.25}
               color="#38bdf8"
               anchorX="center"
               anchorY="middle"
-              letterSpacing={0.08}
+              letterSpacing={0.14}
             >
-              WAREHOUSE TWIN AI
+              BAYTWIN
             </Text>
           </group>
         </group>

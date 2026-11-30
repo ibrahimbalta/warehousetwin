@@ -280,4 +280,4 @@ def setup_mfa(user: User = Depends(get_current_user), db: Session = Depends(get_
     user.mfa_secret_encrypted = encrypt_secret(secret)
     user.mfa_enabled = True
     db.commit()
-    return {"mfa_enabled": True, "provisioning_uri": f"otpauth://totp/WarehouseTwinAI:{user.email}?secret={secret}&issuer=WarehouseTwinAI"}
+    return {"mfa_enabled": True, "provisioning_uri": f"otpauth://totp/BayTwin:{user.email}?secret={secret}&issuer=BayTwin"}

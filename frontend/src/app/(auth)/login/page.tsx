@@ -2,7 +2,8 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Warehouse, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { BayTwinLogo } from "@/components/brand/baytwin-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -44,14 +45,11 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#0a0e1a] p-4">
       <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center gap-3">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-cyan-400 shadow-lg shadow-blue-500/20">
-            <Warehouse className="h-7 w-7 text-white" />
-          </div>
-          <h1 className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-2xl font-bold text-transparent">
-            WAREHOUSE TWIN AI
-          </h1>
-          <p className="text-sm text-slate-400">See Your Warehouse. Predict Everything.</p>
+        <div className="flex flex-col items-center gap-2.5">
+          <Link href="/">
+            <BayTwinLogo theme="dark" size="lg" />
+          </Link>
+          <p className="text-sm text-slate-400">See every bay. Predict every move.</p>
         </div>
 
         <Card>

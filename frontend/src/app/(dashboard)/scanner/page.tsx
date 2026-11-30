@@ -217,7 +217,7 @@ export default function ScannerPage() {
           : "";
 
   const zplString = labelCode
-    ? `^XA\n^FO40,30^A0N,32,32^FDWAREHOUSE TWIN AI^FS\n^FO40,75^A0N,26,26^FD${labelTitle.slice(0, 32)}^FS\n^FO40,120^BY2,2,80^BCN,80,Y,N,N^FD${labelCode}^FS\n^XZ`
+    ? `^XA\n^FO40,30^A0N,32,32^FDBAYTWIN^FS\n^FO40,75^A0N,26,26^FD${labelTitle.slice(0, 32)}^FS\n^FO40,120^BY2,2,80^BCN,80,Y,N,N^FD${labelCode}^FS\n^XZ`
     : "";
 
   const copyZpl = () => {
@@ -236,7 +236,7 @@ export default function ScannerPage() {
         <head><title>Label — ${labelCode}</title></head>
         <body style="font-family:sans-serif;padding:24px;text-align:center;">
           <div style="border:2px solid #0f172a;border-radius:8px;padding:16px;display:inline-block;min-width:300px;">
-            <div style="font-size:11px;letter-spacing:1.5px;color:#475569;font-weight:700;">WAREHOUSE TWIN AI</div>
+            <div style="font-size:11px;letter-spacing:1.5px;color:#475569;font-weight:700;">BAYTWIN</div>
             <div style="font-size:16px;font-weight:700;margin:8px 0 4px;">${labelTitle}</div>
             <div style="font-family:monospace;font-size:22px;font-weight:700;letter-spacing:2px;margin:12px 0;padding:8px;background:#f1f5f9;">${labelCode}</div>
             <div style="font-size:11px;color:#64748b;">Printed ${new Date().toLocaleString()}</div>
@@ -505,7 +505,7 @@ export default function ScannerPage() {
               {labelCode ? (
                 <>
                   <div className="flex flex-col items-center rounded-lg border border-slate-700 bg-slate-950 p-4 text-center">
-                    <span className="text-[10px] font-bold tracking-widest text-slate-400">WAREHOUSE TWIN AI</span>
+                    <span className="text-[10px] font-bold tracking-widest text-slate-400">BAYTWIN</span>
                     <span className="mt-1 mb-3 text-sm font-semibold text-white">{labelTitle}</span>
                     <BarcodeSVG value={labelCode} />
                   </div>
