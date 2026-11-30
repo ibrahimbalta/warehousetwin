@@ -24,6 +24,7 @@ from app.modules.integrations.router import router as integrations_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.iot.router import router as iot_router
 from app.modules.orders.router import router as orders_router
+from app.modules.sectors.router import router as sectors_router
 from app.modules.simulation.router import router as simulation_router
 from app.modules.tenants.models import Membership
 from app.modules.tenants.router import router as tenants_router
@@ -151,5 +152,6 @@ for r in (
     iot_router,
     billing_router,
     wms_v2_router,
+    sectors_router,
 ):
     app.include_router(r, prefix=settings.API_V1_PREFIX)

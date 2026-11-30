@@ -94,16 +94,20 @@ function WarehouseExterior({
   width,
   height,
   showShell,
+  accentColor = "#38bdf8",
+  lightMode = false,
 }: {
   length: number;
   width: number;
   height: number;
   showShell: boolean;
+  accentColor?: string;
+  lightMode?: boolean;
 }) {
   const cx = length / 2;
   const cz = width / 2;
-  const wallColor = "#1e293b";
-  const trimColor = "#38bdf8";
+  const wallColor = lightMode ? "#cbd5e1" : "#1e293b";
+  const trimColor = accentColor;
 
   return (
     <group>
@@ -629,6 +633,13 @@ function SmoothCameraRig({
   return null;
 }
 
+export interface SceneLayerToggles {
+  zones: boolean;
+  racks: boolean;
+  stations: boolean;
+  equipment: boolean;
+}
+
 export function WarehouseScene({
   data,
   selectedRackId,
@@ -649,6 +660,9 @@ export function WarehouseScene({
   journeySpeed = 1,
   followPackage = false,
   onAdvanceStage,
+  accentColor = "#38bdf8",
+  lightMode = false,
+  visibleLayers = { zones: true, racks: true, stations: true, equipment: true },
 }: {
   data: TwinData;
   selectedRackId: string | null;
@@ -669,6 +683,9 @@ export function WarehouseScene({
   journeySpeed?: number;
   followPackage?: boolean;
   onAdvanceStage?: (next: number) => void;
+  accentColor?: string;
+  lightMode?: boolean;
+  visibleLayers?: SceneLayerToggles;
 }) {
   const wh = data.warehouse;
   const center: [number, number, number] = [wh.length_m / 2, 0, wh.width_m / 2];
@@ -676,7 +693,7 @@ export function WarehouseScene({
   const parcelPosRef = useRef(new THREE.Vector3(wh.length_m * 0.12, 1.1, wh.width_m * 0.14));
 
   return (
-    <Canvas shadows={qualityTier !== "low"} dpr={dpr} style={{ background: "#060a14" }}>
+    <Canvas shadows={qualityTier !== "low"} dpr={dpr} style={{ background: lightMode ? "#e2e8f0" : "#060a14" }}>
       <PerspectiveCamera makeDefault position={[wh.length_m * 1.15, wh.height_m * 2.5, -wh.width_m * 0.75]} fov={46} />
       <SmoothCameraRig
         viewScope={viewScope}
@@ -697,51 +714,63 @@ export function WarehouseScene({
         autoRotate={autoOrbit}
         autoRotateSpeed={0.65}
       />
-      <ambientLight intensity={0.52} />
-      <hemisphereLight args={["#93c5fd", "#0f172a", 0.45]} />
+      <ambientLight intensity={lightMode ? 0.85 : 0.52} />
+      <hemisphereLight args={[lightMode ? "#ffffff" : "#93c5fd", lightMode ? "#94a3b8" : "#0f172a", 0.45]} />
       <directionalLight position={[wh.length_m * 1.2, wh.height_m * 3.5, -wh.width_m * 0.5]} intensity={1.1} castShadow={qualityTier !== "low"} />
-      <pointLight position={[wh.length_m / 2, wh.height_m * 1.8, wh.width_m / 2]} intensity={0.35} color="#38bdf8" />
+      <pointLight position={[wh.length_m / 2, wh.height_m * 1.8, wh.width_m / 2]} intensity={0.35} color={accentColor} />
 
       <WarehouseExterior
         length={wh.length_m}
         width={wh.width_m}
         height={wh.height_m}
         showShell={viewScope === "exterior"}
+        accentColor={accentColor}
+        lightMode={lightMode}
       />
 
       {viewScope === "interior" && (
         <>
-          <ZoneOverlays zones={data.zones} />
-          <InstancedRacks
-            racks={data.racks}
-            selectedId={selectedRackId}
-            highlightedRackIds={highlightedRackIds}
-            onSelectRack={onSelectRack}
-            layerMode={layerMode}
-          />
-          <OperationalStations
-            length={wh.length_m}
-            width={wh.width_m}
-            activeStageIndex={journeyStageIndex}
-            onSelectStage={(s) => onSelectStage?.(s)}
-          />
-          <PackageJourneyParcel
-            length={wh.length_m}
-            width={wh.width_m}
-            stageIndex={journeyStageIndex}
-            playing={journeyPlaying}
-            speed={journeySpeed}
-            onAdvanceStage={(n) => onAdvanceStage?.(n)}
-            parcelPosRef={parcelPosRef}
-          />
-          <Forklifts items={data.forklifts || []} />
-          {fleetRobots && fleetRobots.length > 0 && <FleetRobots3D robots={fleetRobots} />}
+          {visibleLayers.zones && <ZoneOverlays zones={data.zones} />}
+          {visibleLayers.racks && (
+            <InstancedRacks
+              racks={data.racks}
+              selectedId={selectedRackId}
+              highlightedRackIds={highlightedRackIds}
+              onSelectRack={onSelectRack}
+              layerMode={layerMode}
+            />
+          )}
+          {visibleLayers.stations && (
+            <>
+              <OperationalStations
+                length={wh.length_m}
+                width={wh.width_m}
+                activeStageIndex={journeyStageIndex}
+                onSelectStage={(s) => onSelectStage?.(s)}
+              />
+              <PackageJourneyParcel
+                length={wh.length_m}
+                width={wh.width_m}
+                stageIndex={journeyStageIndex}
+                playing={journeyPlaying}
+                speed={journeySpeed}
+                onAdvanceStage={(n) => onAdvanceStage?.(n)}
+                parcelPosRef={parcelPosRef}
+              />
+            </>
+          )}
+          {visibleLayers.equipment && (
+            <>
+              <Forklifts items={data.forklifts || []} />
+              {fleetRobots && fleetRobots.length > 0 && <FleetRobots3D robots={fleetRobots} />}
+            </>
+          )}
           {routePath && routePath.length > 1 && <PickingRouteOverlay path={routePath} />}
         </>
       )}
 
       <gridHelper
-        args={[Math.max(wh.length_m, wh.width_m) + 30, 30, "#1e293b", "#0f172a"]}
+        args={[Math.max(wh.length_m, wh.width_m) + 30, 30, lightMode ? "#94a3b8" : "#1e293b", lightMode ? "#cbd5e1" : "#0f172a"]}
         position={[wh.length_m / 2, -0.05, wh.width_m / 2]}
       />
     </Canvas>
