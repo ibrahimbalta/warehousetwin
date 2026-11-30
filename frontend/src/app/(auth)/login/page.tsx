@@ -32,7 +32,7 @@ export default function LoginPage() {
     try {
       const data = await api.post<AuthResponse>("/auth/login", { email, password });
       setAuth(data);
-      router.push("/");
+      router.push("/dashboard");
     } catch (err) {
       if (err instanceof ApiError) setError(err.message);
       else setError("Login failed. Please try again.");

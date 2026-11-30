@@ -14,7 +14,7 @@ import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
 const NAV_ITEMS = [
-  { key: "nav.overview", href: "/", icon: LayoutDashboard },
+  { key: "nav.overview", href: "/dashboard", icon: LayoutDashboard },
   { key: "nav.digitalTwin", href: "/digital-twin", icon: Box },
   { key: "nav.warehouses", href: "/warehouses", icon: Warehouse },
   { key: "nav.inventory", href: "/inventory", icon: Package },
@@ -52,7 +52,7 @@ export function Sidebar() {
     >
       <div className="flex h-16 items-center justify-between border-b border-slate-800 px-4">
         {!collapsed && (
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/dashboard" className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-cyan-400">
               <Warehouse className="h-4 w-4 text-white" />
             </div>

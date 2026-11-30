@@ -31,7 +31,7 @@ export default function RegisterPage() {
     try {
       const data = await api.post<AuthResponse>("/auth/register", form);
       setAuth(data);
-      router.push("/");
+      router.push("/dashboard");
     } catch (err) {
       if (err instanceof ApiError) setError(err.message);
       else setError("Registration failed. Please try again.");
