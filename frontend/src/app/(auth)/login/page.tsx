@@ -43,13 +43,13 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0a0e1a] p-4">
+    <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2.5">
           <Link href="/">
-            <BayTwinLogo theme="dark" size="lg" />
+            <BayTwinLogo theme="light" size="lg" />
           </Link>
-          <p className="text-sm text-slate-400">See every bay. Predict every move.</p>
+          <p className="text-sm text-zinc-500">See every bay. Predict every move.</p>
         </div>
 
         <Card>

@@ -39,8 +39,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (isLoading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#0a0e1a]">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+      <div className="flex h-screen items-center justify-center bg-[#f8fafc]">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-900 border-t-transparent" />
       </div>
     );
   }
@@ -48,11 +48,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (!isAuthenticated) return null;
 
   return (
-    <div className="min-h-screen bg-[#0a0e1a]">
+    <div className="baytwin-light-shell min-h-screen bg-[#f8fafc] text-zinc-900">
       <Sidebar />
       <div className="pl-64">
         <Topbar />
-        <main className="p-6">{children}</main>
+        <main className="p-5">{children}</main>
       </div>
     </div>
   );

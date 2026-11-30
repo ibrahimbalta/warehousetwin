@@ -49,22 +49,22 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-slate-800 bg-[#070b14] transition-all duration-300",
+        "fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-zinc-200 bg-white transition-all duration-300",
         collapsed ? "w-16" : "w-64"
       )}
     >
-      <div className="flex h-16 items-center justify-between border-b border-slate-800 px-4">
+      <div className="flex h-16 items-center justify-between border-b border-zinc-200 px-4">
         {!collapsed && (
           <Link href="/dashboard" className="flex items-center">
-            <BayTwinLogo theme="dark" size="sm" />
+            <BayTwinLogo theme="light" size="sm" />
           </Link>
         )}
-        <Button variant="ghost" size="icon" onClick={() => setCollapsed(!collapsed)} className="h-8 w-8 shrink-0">
+        <Button variant="ghost" size="icon" onClick={() => setCollapsed(!collapsed)} className="h-8 w-8 shrink-0 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900">
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </Button>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto p-2 scrollbar-thin">
+      <nav className="flex-1 space-y-0.5 overflow-y-auto p-2.5 scrollbar-thin">
         {NAV_ITEMS.map((item) => {
           const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
           return (
@@ -72,13 +72,13 @@ export function Sidebar() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] transition-colors",
                 isActive
-                  ? "bg-blue-600/15 font-medium text-blue-400"
-                  : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                  ? "bg-zinc-950 font-medium text-white shadow-sm"
+                  : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
               )}
             >
-              <item.icon className={cn("h-4 w-4 shrink-0", isActive ? "text-blue-400" : "text-slate-500")} />
+              <item.icon className={cn("h-4 w-4 shrink-0", isActive ? "text-white" : "text-zinc-400")} />
               {!collapsed && <span>{t(item.key)}</span>}
             </Link>
           );
@@ -86,16 +86,16 @@ export function Sidebar() {
       </nav>
 
       {user && !collapsed && (
-        <div className="border-t border-slate-800 p-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+        <div className="border-t border-zinc-200 p-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-950 text-xs font-semibold text-white">
               {user.full_name.charAt(0).toUpperCase()}
             </div>
             <div className="flex-1 overflow-hidden">
-              <p className="truncate text-xs font-medium text-slate-200">{user.full_name}</p>
-              <p className="truncate text-xs text-slate-500">{user.email}</p>
+              <p className="truncate text-xs font-semibold text-zinc-900">{user.full_name}</p>
+              <p className="truncate text-[11px] text-zinc-500">{user.email}</p>
             </div>
-            <Button variant="ghost" size="icon" onClick={logout} className="h-7 w-7">
+            <Button variant="ghost" size="icon" onClick={logout} className="h-7 w-7 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900">
               <LogOut className="h-3.5 w-3.5" />
             </Button>
           </div>

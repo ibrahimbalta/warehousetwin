@@ -3,21 +3,59 @@
 @tailwind utilities;
 
 :root {
-  --navy-950: #0a0e1a;
-  --navy-900: #0d1225;
-  --navy-800: #111830;
-  --navy-700: #16203f;
-  --electric-500: #3b82f6;
-  --cyan-500: #06b6d4;
+  --surface-canvas: #f8fafc;
+  --surface-card: #ffffff;
+  --border-subtle: #e4e4e7;
+  --accent-primary: #2563eb;
 }
 
-html, body { @apply bg-navy-950 text-gray-100 antialiased; }
+html, body {
+  @apply bg-[#f8fafc] text-zinc-900 antialiased;
+}
 
-/* scrollbar */
+/* Crisp light-mode scrollbar */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: var(--navy-900); }
-::-webkit-scrollbar-thumb { background: var(--navy-700); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--electric-500); }
+::-webkit-scrollbar-track { background: #f1f5f9; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* Unified light-mode legibility for dashboard pages */
+.baytwin-light-shell h1.text-white,
+.baytwin-light-shell h2.text-white,
+.baytwin-light-shell h3.text-white,
+.baytwin-light-shell p.text-white,
+.baytwin-light-shell td.text-white,
+.baytwin-light-shell b.text-white {
+  color: #09090b;
+}
+
+.baytwin-light-shell .text-slate-200,
+.baytwin-light-shell .text-slate-300 {
+  color: #3f3f46;
+}
+
+.baytwin-light-shell .text-slate-400 {
+  color: #71717a;
+}
+
+.baytwin-light-shell .bg-slate-900,
+.baytwin-light-shell .bg-slate-900\/60,
+.baytwin-light-shell .bg-slate-900\/70,
+.baytwin-light-shell .bg-slate-900\/80,
+.baytwin-light-shell .bg-slate-800\/40,
+.baytwin-light-shell .bg-slate-800\/60 {
+  background-color: #f4f4f5;
+  border-color: #e4e4e7;
+}
+
+.baytwin-light-shell .border-slate-800,
+.baytwin-light-shell .border-slate-700 {
+  border-color: #e4e4e7;
+}
+
+.baytwin-light-shell .text-cyan-400 {
+  color: #1d4ed8;
+}
 
 /* KPI card shimmer */
 @keyframes shimmer {
@@ -25,7 +63,7 @@ html, body { @apply bg-navy-950 text-gray-100 antialiased; }
   100% { background-position: 200% 0; }
 }
 .skeleton {
-  background: linear-gradient(90deg, var(--navy-800) 25%, var(--navy-700) 50%, var(--navy-800) 75%);
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
   border-radius: 0.5rem;
