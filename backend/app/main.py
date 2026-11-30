@@ -19,6 +19,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.billing.router import router as billing_router
 from app.modules.demo.seeder import DEMO_PASSWORD, seed_demo_workspace
 from app.modules.digital_twin.router import router as twin_router
+from app.modules.fleet_sim.router import router as fleet_sim_router
 from app.modules.integrations.router import router as integrations_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.iot.router import router as iot_router
@@ -27,6 +28,7 @@ from app.modules.simulation.router import router as simulation_router
 from app.modules.tenants.models import Membership
 from app.modules.tenants.router import router as tenants_router
 from app.modules.warehouses.router import router as warehouses_router
+from app.modules.wms_v2.router import router as wms_v2_router
 from app.ws.manager import ws_manager
 
 settings = get_settings()
@@ -140,6 +142,7 @@ for r in (
     inventory_router,
     orders_router,
     twin_router,
+    fleet_sim_router,
     integrations_router,
     ai_router,
     ai_intelligence_router,
@@ -147,5 +150,6 @@ for r in (
     analytics_router,
     iot_router,
     billing_router,
+    wms_v2_router,
 ):
     app.include_router(r, prefix=settings.API_V1_PREFIX)

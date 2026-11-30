@@ -155,3 +155,70 @@ def run_simulation(payload: SimulationCreateRequest, ctx: TenantContext = Depend
         "simulated_metrics": simulated,
         "deltas": deltas,
     }
+
+
+class MultiSeedRequest(BaseModel):
+    warehouse_id: str
+    robot_count: int = Field(default=8, ge=2, le=24)
+    ticks: int = Field(default=25, ge=5, le=100)
+    seeds: list[int] = Field(default_factory=lambda: [11, 22, 33, 44, 55], min_length=2, max_length=5)
+    inject_scenario: str | None = Field(default=None, pattern="^(robot_fault|aisle_blockage|demand_burst)$")
+
+
+@router.post("/simulations/multi-seed")
+def run_multi_seed_what_if(
+    payload: MultiSeedRequest,
+    ctx: TenantContext = Depends(require("simulation:run")),
+    db: Session = Depends(get_db),
+):
+    """WareTwin-inspired multi-seed What-If: compare baseline vs injected scenario across N seeds (min/median/max)."""
+    import statistics
+
+    from app.modules.fleet_sim.engine import FleetSimulationState, SimRobot, inject_scenario, step_simulation
+
+    wh = ensure_warehouse_access(db, ctx.org_id, payload.warehouse_id, ctx.warehouse_scope)
+
+    def _run_once(seed: int, scenario: str | None) -> dict:
+        import random
+
+        rng = random.Random(seed)
+        robots = [
+            SimRobot(
+                id=f"AMR-{i + 1:02d}",
+                name=f"AMR #{i + 1:02d}",
+                x=round(2.0 + (i % 4) * max(3.0, (wh.length_m - 6.0) / 4.0), 1),
+                y=round(2.5 + (i // 4) * max(3.0, (wh.width_m - 6.0) / 3.0), 1),
+                battery_pct=round(rng.uniform(75.0, 99.0), 1),
+            )
+            for i in range(payload.robot_count)
+        ]
+        sim = FleetSimulationState(warehouse_id=wh.id, length_m=wh.length_m, width_m=wh.width_m, seed=seed, robots=robots)
+        if scenario:
+            inject_scenario(sim, scenario)
+        res = step_simulation(sim, ticks=payload.ticks)
+        return res["kpis"]
+
+    base_runs = [_run_once(s, None) for s in payload.seeds]
+    scen_runs = [_run_once(s, payload.inject_scenario) for s in payload.seeds] if payload.inject_scenario else base_runs
+
+    def _summarize(runs: list[dict], key: str) -> dict:
+        vals = [float(r[key]) for r in runs]
+        return {"min": round(min(vals), 2), "median": round(statistics.median(vals), 2), "max": round(max(vals), 2)}
+
+    return {
+        "warehouse_id": wh.id,
+        "is_simulated": True,
+        "label": "MULTI-SEED WHAT-IF SIMULATION — INTERNAL MODEL VARIABILITY",
+        "seeds": payload.seeds,
+        "ticks": payload.ticks,
+        "injected_scenario": payload.inject_scenario,
+        "baseline_range": {
+            "completed_tasks": _summarize(base_runs, "completed_tasks"),
+            "avg_battery_pct": _summarize(base_runs, "avg_battery_pct"),
+        },
+        "scenario_range": {
+            "completed_tasks": _summarize(scen_runs, "completed_tasks"),
+            "avg_battery_pct": _summarize(scen_runs, "avg_battery_pct"),
+            "faulted_robots": _summarize(scen_runs, "faulted_robots"),
+        },
+    }

@@ -224,6 +224,16 @@ def chat_with_assistant(payload: ChatRequest, ctx: TenantContext = Depends(requi
         data_timestamp=now,
     )
     db.add(assistant_msg)
+    citations: list[dict[str, str]] = []
+    for tc in tool_calls:
+        out = tc.get("output")
+        if isinstance(out, list):
+            for entry in out[:5]:
+                if isinstance(entry, dict) and entry.get("sku"):
+                    citations.append({"type": "sku", "label": entry["sku"], "href": "/inventory"})
+                elif isinstance(entry, dict) and entry.get("warehouse_code"):
+                    citations.append({"type": "warehouse", "label": entry["warehouse_code"], "href": "/digital-twin"})
+
     db.commit()
     return {
         "conversation_id": conv.id,
@@ -231,5 +241,6 @@ def chat_with_assistant(payload: ChatRequest, ctx: TenantContext = Depends(requi
         "role": "assistant",
         "content": answer,
         "tool_calls": tool_calls,
+        "citations": citations,
         "data_timestamp": now,
     }

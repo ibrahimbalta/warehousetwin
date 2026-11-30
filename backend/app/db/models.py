@@ -37,7 +37,8 @@ from app.modules.tenants.models import (
     RefreshToken,
     User,
 )
-from app.modules.warehouses.models import Aisle, Bin, Rack, Shelf, Warehouse, Zone
+from app.modules.warehouses.models import Aisle, Bin, LayoutDraft, Rack, Shelf, Warehouse, Zone
+from app.modules.wms_v2.models import ApprovalRequest, CycleCountLine, CycleCountSession, InTransitTransfer
 
 __all__ = [
     "Base",
@@ -79,4 +80,9 @@ __all__ = [
     "SimulationScenario",
     "Subscription",
     "BillingInvoice",
+    "LayoutDraft",
+    "CycleCountSession",
+    "CycleCountLine",
+    "InTransitTransfer",
+    "ApprovalRequest",
 ]

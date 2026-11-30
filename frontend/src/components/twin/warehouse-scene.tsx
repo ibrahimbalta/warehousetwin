@@ -5,6 +5,18 @@ import { OrbitControls, PerspectiveCamera, Line } from "@react-three/drei";
 import * as THREE from "three";
 
 export type CameraPreset = "iso" | "top" | "front" | "side";
+export type QualityTier = "low" | "medium" | "high";
+export type SceneLayerMode = "capacity" | "heatmap" | "traffic";
+
+export interface SimFleetRobot {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  battery_pct: number;
+  state: string;
+  path?: number[][];
+}
 
 export interface TwinItem {
   product_id: string;
@@ -104,10 +116,12 @@ function InstancedRacks({
   racks,
   selectedId,
   onSelectRack,
+  layerMode = "capacity",
 }: {
   racks: TwinRack[];
   selectedId: string | null;
   onSelectRack: (rack: TwinRack) => void;
+  layerMode?: SceneLayerMode;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const tempObj = useMemo(() => new THREE.Object3D(), []);
@@ -121,12 +135,20 @@ function InstancedRacks({
       tempObj.scale.set(rack.length_m, rack.height_m, rack.depth_m);
       tempObj.updateMatrix();
       mesh.setMatrixAt(i, tempObj.matrix);
-      tempColor.set(rack.id === selectedId ? "#3b82f6" : rack.color);
+      let c = rack.color;
+      if (rack.id === selectedId) {
+        c = "#3b82f6";
+      } else if (layerMode === "heatmap") {
+        c = rack.utilization_pct >= 75 ? "#f43f5e" : rack.utilization_pct >= 40 ? "#fb923c" : rack.utilization_pct > 0 ? "#fde047" : "#1e293b";
+      } else if (layerMode === "traffic") {
+        c = rack.items.length >= 3 ? "#a855f7" : rack.items.length >= 1 ? "#06b6d4" : "#1e293b";
+      }
+      tempColor.set(c);
       mesh.setColorAt(i, tempColor);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [racks, selectedId, tempObj, tempColor]);
+  }, [racks, selectedId, layerMode, tempObj, tempColor]);
 
   if (racks.length === 0) return null;
 
@@ -222,34 +244,63 @@ function CameraPresetRig({
   return null;
 }
 
+function FleetRobots3D({ robots }: { robots: SimFleetRobot[] }) {
+  return (
+    <>
+      {robots.map((r) => {
+        const col =
+          r.state === "faulted" ? "#ef4444" : r.state === "charging" ? "#f59e0b" : r.state === "picking" ? "#22d3ee" : "#22c55e";
+        const pts = r.path && r.path.length > 1 ? r.path.map((p) => [p[0], 0.3, p[1]] as [number, number, number]) : null;
+        return (
+          <group key={r.id}>
+            <mesh position={[r.x, 0.45, r.y]}>
+              <cylinderGeometry args={[0.65, 0.75, 0.9, 12]} />
+              <meshStandardMaterial color={col} emissive={col} emissiveIntensity={0.35} />
+            </mesh>
+            {pts && <Line points={pts} color={col} lineWidth={2} />}
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
 export function WarehouseScene({
   data,
   selectedRackId,
   onSelectRack,
   cameraPreset = "iso",
   routePath,
+  qualityTier = "medium",
+  layerMode = "capacity",
+  fleetRobots,
 }: {
   data: TwinData;
   selectedRackId: string | null;
   onSelectRack: (rack: TwinRack) => void;
   cameraPreset?: CameraPreset;
   routePath?: [number, number, number][];
+  qualityTier?: QualityTier;
+  layerMode?: SceneLayerMode;
+  fleetRobots?: SimFleetRobot[];
 }) {
   const wh = data.warehouse;
   const center: [number, number, number] = [wh.length_m / 2, 0, wh.width_m / 2];
+  const dpr: [number, number] = qualityTier === "low" ? [0.75, 1] : qualityTier === "high" ? [1, 2] : [1, 1.5];
 
   return (
-    <Canvas shadows style={{ background: "#070b14" }}>
+    <Canvas shadows={qualityTier !== "low"} dpr={dpr} style={{ background: "#070b14" }}>
       <PerspectiveCamera makeDefault position={[wh.length_m * 0.9, wh.height_m * 2.5, wh.width_m * 1.4]} fov={50} />
       <CameraPresetRig preset={cameraPreset} wh={wh} />
       <OrbitControls target={center} maxPolarAngle={Math.PI / 2.05} minDistance={5} maxDistance={250} enableDamping dampingFactor={0.05} />
       <ambientLight intensity={0.5} />
-      <directionalLight position={[wh.length_m, wh.height_m * 3, wh.width_m]} intensity={0.9} castShadow />
+      <directionalLight position={[wh.length_m, wh.height_m * 3, wh.width_m]} intensity={0.9} castShadow={qualityTier !== "low"} />
       <pointLight position={[wh.length_m / 2, wh.height_m * 2, wh.width_m / 2]} intensity={0.3} color="#3b82f6" />
       <Floor length={wh.length_m} width={wh.width_m} />
       <ZoneOverlays zones={data.zones} />
-      <InstancedRacks racks={data.racks} selectedId={selectedRackId} onSelectRack={onSelectRack} />
+      <InstancedRacks racks={data.racks} selectedId={selectedRackId} onSelectRack={onSelectRack} layerMode={layerMode} />
       <Forklifts items={data.forklifts || []} />
+      {fleetRobots && fleetRobots.length > 0 && <FleetRobots3D robots={fleetRobots} />}
       {routePath && routePath.length > 1 && <PickingRouteOverlay path={routePath} />}
       <gridHelper
         args={[Math.max(wh.length_m, wh.width_m) + 10, 20, "#1e293b", "#0f172a"]}

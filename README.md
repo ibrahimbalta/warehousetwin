@@ -68,5 +68,6 @@ Open http://localhost:3000 and sign in (or register a new organization).
 - [Production Readiness, Load & DR Report](docs/PRODUCTION_READINESS_REPORT.md)
 - [Advanced AI Intelligence](docs/AI_INTELLIGENCE.md)
 - [Next-Gen 3D Digital Twin](docs/DIGITAL_TWIN.md)
+- [V2.0 Strategic Reference Architecture](docs/V2_ARCHITECTURE.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Testing](docs/TESTING.md)

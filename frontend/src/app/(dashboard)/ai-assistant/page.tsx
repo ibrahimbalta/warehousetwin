@@ -1,5 +1,6 @@
 "use client";
 import React, { useRef, useState, useEffect } from "react";
+import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bot, Send, User, MessageSquare } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +15,7 @@ interface Msg {
   role: string;
   content: string;
   tool_calls?: { tool?: string; name?: string }[] | null;
+  citations?: { type: string; label: string; href: string }[] | null;
   data_timestamp?: string | null;
 }
 interface Conv { id: string; title: string; updated_at: string }
@@ -54,7 +56,16 @@ export default function AIAssistantPage() {
       api.post<Msg & { conversation_id: string }>("/ai/chat", { message, conversation_id: convId }),
     onSuccess: (res) => {
       setConvId(res.conversation_id);
-      setMessages((m) => [...m, { role: "assistant", content: res.content, tool_calls: res.tool_calls, data_timestamp: res.data_timestamp }]);
+      setMessages((m) => [
+        ...m,
+        {
+          role: "assistant",
+          content: res.content,
+          tool_calls: res.tool_calls,
+          citations: res.citations,
+          data_timestamp: res.data_timestamp,
+        },
+      ]);
       qc.invalidateQueries({ queryKey: ["ai-convs"] });
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : "Assistant request failed"),
@@ -114,6 +125,15 @@ export default function AIAssistantPage() {
                 {m.tool_calls && m.tool_calls.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1">
                     {m.tool_calls.map((t, j) => <Badge key={j} variant="outline">{t.tool || t.name || "tool"}</Badge>)}
+                  </div>
+                )}
+                {m.citations && m.citations.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {m.citations.map((c, k) => (
+                      <Link key={k} href={c.href} className="rounded bg-blue-600/20 px-2 py-0.5 font-mono text-[11px] text-cyan-300 hover:bg-blue-600/40">
+                        ↗ {c.label}
+                      </Link>
+                    ))}
                   </div>
                 )}
                 {m.data_timestamp && <p className="mt-1 text-[10px] text-slate-500">Data as of {formatDate(m.data_timestamp)}</p>}

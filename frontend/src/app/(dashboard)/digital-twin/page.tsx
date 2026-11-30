@@ -10,7 +10,15 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { api, ApiError } from "@/lib/api";
-import { WarehouseScene, type TwinRack, type TwinData, type CameraPreset } from "@/components/twin/warehouse-scene";
+import {
+  WarehouseScene,
+  type TwinRack,
+  type TwinData,
+  type CameraPreset,
+  type QualityTier,
+  type SceneLayerMode,
+  type SimFleetRobot,
+} from "@/components/twin/warehouse-scene";
 import { FallbackMap2D } from "@/components/twin/fallback-map-2d";
 import { RackInspector } from "@/components/twin/rack-inspector";
 
@@ -36,6 +44,10 @@ export default function DigitalTwinPage() {
   const [fullscreen, setFullscreen] = useState(false);
   const [viewMode, setViewMode] = useState<"3d" | "2d">("3d");
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("iso");
+  const [qualityTier, setQualityTier] = useState<QualityTier>("medium");
+  const [layerMode, setLayerMode] = useState<SceneLayerMode>("capacity");
+  const [fleetRobots, setFleetRobots] = useState<SimFleetRobot[]>([]);
+  const [fleetTick, setFleetTick] = useState<number>(0);
   const [route, setRoute] = useState<RouteResponse | null>(null);
   const [showSafety, setShowSafety] = useState(false);
   const [showSimAgents, setShowSimAgents] = useState(false);
@@ -77,6 +89,23 @@ export default function DigitalTwinPage() {
   const optimizeRoute = useMutation({
     mutationFn: () => api.post<RouteResponse>("/routing/optimize", { warehouse_id: whId, persist: false }),
     onSuccess: (res) => setRoute(res),
+  });
+
+  const stepFleet = useMutation({
+    mutationFn: () => api.post<{ tick: number; robots: SimFleetRobot[] }>(`/fleet-sim/${whId}/step`, { ticks: 5 }),
+    onSuccess: (res) => {
+      setFleetRobots(res.robots);
+      setFleetTick(res.tick);
+    },
+  });
+
+  const injectFleet = useMutation({
+    mutationFn: (scenario_type: string) =>
+      api.post<{ tick: number; robots: SimFleetRobot[] }>(`/fleet-sim/${whId}/inject`, { scenario_type }),
+    onSuccess: (res) => {
+      setFleetRobots(res.robots);
+      setFleetTick(res.tick);
+    },
   });
 
   const createDraft = useMutation({
@@ -168,11 +197,38 @@ export default function DigitalTwinPage() {
             <Button size="sm" variant={viewMode === "2d" ? "default" : "ghost"} onClick={() => setViewMode("2d")}><MapIcon className="mr-1 h-3.5 w-3.5" />2D</Button>
           </div>
           {viewMode === "3d" && (
-            <div className="flex gap-1">
-              {PRESETS.map((p) => (
-                <Button key={p.id} size="sm" variant={cameraPreset === p.id ? "secondary" : "outline"} onClick={() => setCameraPreset(p.id)}>{p.label}</Button>
-              ))}
-            </div>
+            <>
+              <div className="flex gap-1">
+                {PRESETS.map((p) => (
+                  <Button key={p.id} size="sm" variant={cameraPreset === p.id ? "secondary" : "outline"} onClick={() => setCameraPreset(p.id)}>{p.label}</Button>
+                ))}
+              </div>
+              <Select value={layerMode} onValueChange={(v) => setLayerMode(v as SceneLayerMode)}>
+                <SelectTrigger className="h-8 w-28 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="capacity">Capacity</SelectItem>
+                  <SelectItem value="heatmap">Heatmap</SelectItem>
+                  <SelectItem value="traffic">Traffic</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={qualityTier} onValueChange={(v) => setQualityTier(v as QualityTier)}>
+                <SelectTrigger className="h-8 w-24 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="low">GPU Low</SelectItem>
+                  <SelectItem value="medium">GPU Med</SelectItem>
+                  <SelectItem value="high">GPU High</SelectItem>
+                </SelectContent>
+              </Select>
+            </>
+          )}
+          <Button variant="outline" size="sm" disabled={!whId || stepFleet.isPending} onClick={() => stepFleet.mutate()}>
+            Step Fleet {fleetTick > 0 ? `(T${fleetTick})` : ""}
+          </Button>
+          {fleetRobots.length > 0 && (
+            <>
+              <Button variant="outline" size="sm" onClick={() => injectFleet.mutate("robot_fault")}>Inject Fault</Button>
+              <Button variant="outline" size="sm" onClick={() => injectFleet.mutate("clear_all")}>Clear Faults</Button>
+            </>
           )}
           <Button variant="outline" size="icon" onClick={() => setFullscreen(!fullscreen)} title="Toggle fullscreen"><Maximize2 className="h-4 w-4" /></Button>
         </div>
@@ -210,7 +266,16 @@ export default function DigitalTwinPage() {
                 <FallbackMap2D data={twinData} selectedRackId={selectedRack?.id ?? null} onSelectRack={handleSelectRack} routePath={activeRoutePath} />
               ) : (
                 <Suspense fallback={<div className="flex h-full items-center justify-center text-slate-400">Loading 3D scene...</div>}>
-                  <WarehouseScene data={twinData} selectedRackId={selectedRack?.id ?? null} onSelectRack={handleSelectRack} cameraPreset={cameraPreset} routePath={activeRoutePath} />
+                  <WarehouseScene
+                    data={twinData}
+                    selectedRackId={selectedRack?.id ?? null}
+                    onSelectRack={handleSelectRack}
+                    cameraPreset={cameraPreset}
+                    routePath={activeRoutePath}
+                    qualityTier={qualityTier}
+                    layerMode={layerMode}
+                    fleetRobots={fleetRobots}
+                  />
                 </Suspense>
               )
             ) : (
