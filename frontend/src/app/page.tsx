@@ -10,12 +10,15 @@ import {
   Check,
   Loader2,
   Play,
-  ScanBarcode,
   ShieldCheck,
-  Layers,
-  GitBranch,
-  Cpu,
-  Terminal,
+  Box,
+  Brain,
+  FlaskConical,
+  Calculator,
+  Clock,
+  DollarSign,
+  TrendingDown,
+  Globe,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BayTwinLogo } from "@/components/brand/baytwin-logo";
@@ -62,16 +65,18 @@ const PRICING = [
     name: "Starter",
     monthly: 149,
     annual: 119,
-    summary: "Single facility, full immutable WMS ledger, and 3D digital twin.",
+    summaryEn: "Single facility, live 3D twin, and immutable WMS ledger.",
+    summaryTr: "Tek tesis, canlı 3D ikiz ve değişmez stok defteri.",
     limits: "1 facility · 10 users · 1,000 AI queries/mo",
-    features: ["Interactive 3D Facility Studio", "RF Barcode Scanner & ZPL Print", "Cycle Counts & FEFO Batches", "CSV / Excel Bulk Import"],
+    features: ["Interactive 3D Facility Twin", "RF Barcode Scanner & ZPL Print", "Cycle Counts & FEFO Batches", "CSV / Excel Bulk Import"],
     highlighted: false,
   },
   {
     name: "Growth",
     monthly: 399,
     annual: 319,
-    summary: "Multi-site operations with OR-Tools routing and ERP connectors.",
+    summaryEn: "Multi-site operations with OR-Tools routing and ERP sync.",
+    summaryTr: "Çoklu tesis, OR-Tools rota optimizasyonu ve ERP bağlantısı.",
     limits: "5 facilities · 35 users · 5,000 AI queries/mo",
     features: ["Everything in Starter", "In-Transit Multi-Site Transfers", "OR-Tools Pick Route Optimization", "SAP, Odoo & REST Connectors"],
     highlighted: false,
@@ -80,7 +85,8 @@ const PRICING = [
     name: "Business",
     monthly: 899,
     annual: 719,
-    summary: "Predictive AI, deterministic fleet simulation, and governance.",
+    summaryEn: "Full AI operations, realistic What-If simulation, and governance.",
+    summaryTr: "Tam AI operasyon yönetimi, gerçekçi What-If simülasyon ve onay akışı.",
     limits: "15 facilities · 100 users · 20,000 AI queries/mo",
     features: ["Everything in Growth", "Multi-Seed What-If Simulation", "Demand Forecast & Anomaly Engine", "Unified Approval Queue & Audit Trail"],
     highlighted: true,
@@ -89,7 +95,8 @@ const PRICING = [
     name: "Enterprise",
     monthly: 1999,
     annual: 1599,
-    summary: "Dedicated cloud or VPC deployment with custom SLAs and SSO.",
+    summaryEn: "Dedicated cloud or VPC deployment with custom SLAs and SSO.",
+    summaryTr: "Özel bulut / VPC kurulumu, kurumsal SSO ve özel SLA.",
     limits: "Unlimited facilities · Custom users · Dedicated SLA",
     features: ["Everything in Business", "SAML 2.0 / OIDC Enterprise SSO", "Dedicated PostGIS & MQTT Cluster", "24/7 Solutions Engineering"],
     highlighted: false,
@@ -100,11 +107,24 @@ export default function HomePage() {
   const router = useRouter();
   const { user, hydrate, setAuth } = useAuthStore();
   const [hydrated, setHydrated] = useState(false);
+  const [lang, setLang] = useState<"tr" | "en">("tr");
   const [demoLoading, setDemoLoading] = useState(false);
   const [demoError, setDemoError] = useState("");
   const [selectedBay, setSelectedBay] = useState<PreviewBay>(PREVIEW_BAYS[1]);
   const [studioMode, setStudioMode] = useState<"explore" | "operate" | "simulate">("explore");
   const [billingAnnual, setBillingAnnual] = useState(true);
+
+  // Interactive ROI Calculator State
+  const [operators, setOperators] = useState(25);
+  const [dailyOrders, setDailyOrders] = useState(600);
+  const [hourlyCost, setHourlyCost] = useState(22);
+
+  // Conservative operational model: ~18% travel/pick time reduction + stockout/error avoidance
+  const hoursSavedPerYear = Math.round(operators * 2000 * 0.14);
+  const laborSavingsUsd = hoursSavedPerYear * hourlyCost;
+  const errorSavingsUsd = Math.round(dailyOrders * 260 * 0.012 * 18);
+  const totalAnnualSavings = laborSavingsUsd + errorSavingsUsd;
+  const paybackMonths = Math.max(1, Math.round((899 * 12) / Math.max(1, totalAnnualSavings) * 12 * 10) / 10);
 
   useEffect(() => {
     hydrate();
@@ -123,10 +143,16 @@ export default function HomePage() {
       setAuth(auth);
       router.push("/digital-twin");
     } catch {
-      setDemoError("Demo backend is currently offline. Sign in with an existing account or start the API server.");
+      setDemoError(
+        lang === "tr"
+          ? "Demo sunucusuna ulaşılamadı. Mevcut hesapla giriş yapın veya backend servisini başlatın."
+          : "Demo backend is currently offline. Sign in with an existing account or start the API server."
+      );
       setDemoLoading(false);
     }
   };
+
+  const isTr = lang === "tr";
 
   return (
     <div className="min-h-screen bg-white text-zinc-950 selection:bg-blue-600 selection:text-white">
@@ -138,26 +164,36 @@ export default function HomePage() {
           </Link>
 
           <nav className="hidden items-center gap-8 text-[13.5px] font-medium text-zinc-600 md:flex">
-            <a href="#platform" className="transition-colors hover:text-zinc-950">Platform</a>
-            <a href="#industries" className="transition-colors hover:text-zinc-950">Industries</a>
-            <a href="#architecture" className="transition-colors hover:text-zinc-950">Architecture</a>
-            <a href="#pricing" className="transition-colors hover:text-zinc-950">Pricing</a>
+            <a href="#pillars" className="transition-colors hover:text-zinc-950">{isTr ? "3 Temel Güç" : "3 Core Pillars"}</a>
+            <a href="#roi" className="transition-colors hover:text-zinc-950">{isTr ? "ROI Hesapla" : "ROI Calculator"}</a>
+            <a href="#industries" className="transition-colors hover:text-zinc-950">{isTr ? "Sektörler" : "Industries"}</a>
+            <a href="#pricing" className="transition-colors hover:text-zinc-950">{isTr ? "Fiyatlandırma" : "Pricing"}</a>
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setLang(isTr ? "en" : "tr")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50"
+              aria-label="Toggle language"
+            >
+              <Globe className="h-3.5 w-3.5 text-zinc-500" />
+              {isTr ? "TR" : "EN"}
+            </button>
+
             {hydrated && user ? (
               <>
                 <Link
                   href="/dashboard"
                   className="rounded-md px-3.5 py-2 text-[13.5px] font-medium text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
                 >
-                  Dashboard
+                  {isTr ? "Panel" : "Dashboard"}
                 </Link>
                 <Link
                   href="/digital-twin"
                   className="inline-flex items-center gap-1.5 rounded-md bg-zinc-950 px-3.5 py-2 text-[13.5px] font-medium text-white transition-colors hover:bg-zinc-800"
                 >
-                  Open Studio
+                  {isTr ? "3D Stüdyo" : "Open Studio"}
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
               </>
@@ -167,13 +203,13 @@ export default function HomePage() {
                   href="/login"
                   className="rounded-md px-3.5 py-2 text-[13.5px] font-medium text-zinc-700 transition-colors hover:bg-zinc-100 hover:text-zinc-950"
                 >
-                  Sign in
+                  {isTr ? "Giriş Yap" : "Sign in"}
                 </Link>
                 <Link
                   href="/register"
                   className="inline-flex items-center gap-1.5 rounded-md bg-zinc-950 px-4 py-2 text-[13.5px] font-medium text-white transition-colors hover:bg-zinc-800"
                 >
-                  Start free trial
+                  {isTr ? "Ücretsiz Başla" : "Start free trial"}
                 </Link>
               </>
             )}
@@ -200,16 +236,21 @@ export default function HomePage() {
           >
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-3 py-1 text-xs font-medium text-zinc-700 shadow-sm">
               <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-              BayTwin 2.0 · Universal 3D Digital Twin &amp; WMS
+              {isTr
+                ? "3D Dijital İkiz · AI Operasyon Yönetimi · Gerçekçi Simülasyon"
+                : "3D Digital Twin · AI Operations Management · Realistic Simulation"}
             </div>
 
-            <h1 className="text-4xl font-semibold tracking-[-0.035em] text-zinc-950 sm:text-6xl sm:leading-[1.05]">
-              Spatial operations for physical facilities.
+            <h1 className="text-4xl font-semibold tracking-[-0.035em] text-zinc-950 sm:text-6xl sm:leading-[1.06]">
+              {isTr
+                ? "Sadece 3D görüntü değil; zaman ve maliyet kazandıran dijital ikiz."
+                : "Not just a 3D model—a digital twin that saves time and capital."}
             </h1>
 
             <p className="mt-6 max-w-2xl text-[17px] leading-relaxed text-zinc-600 sm:text-lg">
-              BayTwin connects your 3D facility twin, immutable inventory ledger, RF barcode floor operations, and
-              deterministic fleet simulation in one system—built for logistics, manufacturing, and cold chain teams.
+              {isTr
+                ? "BayTwin, gerçek dünyadaki tesisinizi, raflarınızı ve operasyonunuzu dijital ortamda birebir temsil eder. Tek sistemde canlı izleyin, yapay zekâ ile darboğazları önleyin ve yatırım kararlarını sahaya inmeden simüle edin."
+                : "BayTwin mirrors your physical facility, racks, and workflows in real time—unifying a 3D digital twin, AI-driven operations management, and realistic What-If simulation so every decision pays back measurably."}
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -220,29 +261,30 @@ export default function HomePage() {
                 className="inline-flex h-11 items-center gap-2 rounded-md bg-zinc-950 px-5 text-sm font-medium text-white shadow-sm transition hover:bg-zinc-800 disabled:opacity-60"
               >
                 {demoLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-3.5 w-3.5 fill-current" />}
-                {demoLoading ? "Preparing live workspace..." : "Launch interactive 3D demo"}
+                {demoLoading
+                  ? isTr ? "Canlı demo hazırlanıyor..." : "Preparing live workspace..."
+                  : isTr ? "Canlı 3D Demoyu Başlat" : "Launch interactive 3D demo"}
               </button>
 
-              <Link
-                href="/register"
+              <a
+                href="#roi"
                 className="inline-flex h-11 items-center gap-2 rounded-md border border-zinc-300 bg-white px-5 text-sm font-medium text-zinc-900 shadow-sm transition hover:bg-zinc-50"
               >
-                Create free workspace
-                <ArrowRight className="h-4 w-4 text-zinc-500" />
-              </Link>
+                <Calculator className="h-4 w-4 text-zinc-500" />
+                {isTr ? "Tasarruf (ROI) Hesapla" : "Calculate ROI"}
+              </a>
             </div>
 
             {demoError && <p className="mt-3 text-xs font-medium text-red-600">{demoError}</p>}
           </motion.div>
 
-          {/* Interactive Product Frame (High-Contrast Dark Studio inside Light Editorial Shell) */}
+          {/* Interactive Product Frame */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.1, ease: "easeOut" }}
             className="mt-14 overflow-hidden rounded-xl border border-zinc-300 bg-[#0b0e14] text-zinc-100 shadow-2xl shadow-zinc-950/15"
           >
-            {/* Window Chrome */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-[#10141d] px-4 py-3">
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5">
@@ -254,37 +296,42 @@ export default function HomePage() {
               </div>
 
               <div className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
-                {(["explore", "operate", "simulate"] as const).map((m) => (
+                {(
+                  [
+                    ["explore", isTr ? "3D İkiz" : "3D Twin"],
+                    ["operate", isTr ? "AI Operasyon" : "AI Operate"],
+                    ["simulate", isTr ? "Simülasyon" : "Simulate"],
+                  ] as const
+                ).map(([m, label]) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => setStudioMode(m)}
-                    className={`rounded px-2.5 py-1 font-medium capitalize transition ${
+                    className={`rounded px-2.5 py-1 font-medium transition ${
                       studioMode === m ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    {m}
+                    {label}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Interactive Bay Grid + Inspector */}
             <div className="grid lg:grid-cols-12">
               <div className="border-b border-zinc-800 p-6 lg:col-span-8 lg:border-b-0 lg:border-r">
                 <div className="mb-4 flex items-center justify-between">
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                      Interactive Facility Floor · Click any bay to inspect
+                      {isTr ? "Etkileşimli Tesis Zemini · İncelemek için herhangi bir rafa tıklayın" : "Interactive Facility Floor · Click any bay to inspect"}
                     </p>
                     <p className="mt-0.5 text-xs text-zinc-500">
-                      {studioMode === "explore" && "3D spatial inspection · Real bin occupancy & rack health"}
-                      {studioMode === "operate" && "Live ledger view · Inbound staging, pick waves & cold-chain thresholds"}
-                      {studioMode === "simulate" && "What-If mode · Deterministic A* fleet routing (+20% peak volume)"}
+                      {studioMode === "explore" && (isTr ? "Birebir fiziksel temsil · Anlık raf doluluğu ve sıcaklık izleme" : "1:1 physical mirror · Live bin occupancy & sensor health")}
+                      {studioMode === "operate" && (isTr ? "AI operasyon yönetimi · OR-Tools toplama rotası, FEFO ve anomali takibi" : "AI operations · OR-Tools pick routing, FEFO & anomaly detection")}
+                      {studioMode === "simulate" && (isTr ? "Gerçekçi What-If simülasyonu · +%20 sipariş artışında mesafe ve maliyet testi" : "Realistic What-If simulation · Distance & cost impact at +20% peak volume")}
                     </p>
                   </div>
                   <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                    12 BAYS · 4,824 UNITS
+                    12 BAY · 4,824 ADET
                   </span>
                 </div>
 
@@ -292,20 +339,14 @@ export default function HomePage() {
                   {PREVIEW_BAYS.map((bay) => {
                     const active = selectedBay.code === bay.code;
                     const barColor =
-                      bay.status === "attention"
-                        ? "bg-amber-500"
-                        : bay.status === "high"
-                          ? "bg-blue-500"
-                          : "bg-emerald-500";
+                      bay.status === "attention" ? "bg-amber-500" : bay.status === "high" ? "bg-blue-500" : "bg-emerald-500";
                     return (
                       <button
                         key={bay.code}
                         type="button"
                         onClick={() => setSelectedBay(bay)}
                         className={`group rounded-lg border p-3 text-left transition ${
-                          active
-                            ? "border-blue-500 bg-blue-500/10"
-                            : "border-zinc-800 bg-zinc-900/70 hover:border-zinc-700 hover:bg-zinc-900"
+                          active ? "border-blue-500 bg-blue-500/10" : "border-zinc-800 bg-zinc-900/70 hover:border-zinc-700 hover:bg-zinc-900"
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -322,12 +363,11 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Right Inspector */}
               <div className="flex flex-col justify-between bg-[#0e121b] p-6 lg:col-span-4">
                 <div>
                   <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
                     <div>
-                      <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">Selected Bay</p>
+                      <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">{isTr ? "Seçili Raf" : "Selected Bay"}</p>
                       <p className="mt-0.5 font-mono text-lg font-semibold text-white">Bay {selectedBay.code}</p>
                     </div>
                     <span
@@ -339,31 +379,20 @@ export default function HomePage() {
                             : "bg-emerald-500/15 text-emerald-300"
                       }`}
                     >
-                      {selectedBay.status === "attention" ? "Temp Alert" : selectedBay.status === "high" ? "Near Capacity" : "Optimal"}
+                      {selectedBay.status === "attention"
+                        ? isTr ? "Sıcaklık Uyarısı" : "Temp Alert"
+                        : selectedBay.status === "high"
+                          ? isTr ? "Kapasiteye Yakın" : "Near Capacity"
+                          : isTr ? "Optimal" : "Optimal"}
                     </span>
                   </div>
 
                   <dl className="mt-4 space-y-3 text-xs">
-                    <div className="flex justify-between">
-                      <dt className="text-zinc-500">Zone</dt>
-                      <dd className="font-medium text-zinc-200">{selectedBay.zone}</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt className="text-zinc-500">Primary SKU</dt>
-                      <dd className="font-mono text-blue-400">{selectedBay.sku}</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt className="text-zinc-500">Item</dt>
-                      <dd className="font-medium text-zinc-200">{selectedBay.item}</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt className="text-zinc-500">On-Hand Ledger</dt>
-                      <dd className="font-mono font-medium text-white">{selectedBay.units} units</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt className="text-zinc-500">Sensor Reading</dt>
-                      <dd className="font-mono text-zinc-200">{selectedBay.temp}</dd>
-                    </div>
+                    <div className="flex justify-between"><dt className="text-zinc-500">{isTr ? "Bölge" : "Zone"}</dt><dd className="font-medium text-zinc-200">{selectedBay.zone}</dd></div>
+                    <div className="flex justify-between"><dt className="text-zinc-500">SKU</dt><dd className="font-mono text-blue-400">{selectedBay.sku}</dd></div>
+                    <div className="flex justify-between"><dt className="text-zinc-500">{isTr ? "Ürün" : "Item"}</dt><dd className="font-medium text-zinc-200">{selectedBay.item}</dd></div>
+                    <div className="flex justify-between"><dt className="text-zinc-500">{isTr ? "Canlı Stok" : "On-Hand Ledger"}</dt><dd className="font-mono font-medium text-white">{selectedBay.units}</dd></div>
+                    <div className="flex justify-between"><dt className="text-zinc-500">{isTr ? "Sensör" : "Sensor"}</dt><dd className="font-mono text-zinc-200">{selectedBay.temp}</dd></div>
                   </dl>
                 </div>
 
@@ -373,7 +402,7 @@ export default function HomePage() {
                     onClick={handleLaunchDemo}
                     className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-blue-500"
                   >
-                    Open full 3D WebGL scene
+                    {isTr ? "Tam 3D WebGL Sahnesini Aç" : "Open full 3D WebGL scene"}
                     <ArrowUpRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -383,137 +412,263 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Architectural Spec Strip */}
-      <section className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto grid max-w-[1200px] grid-cols-2 divide-x divide-y divide-zinc-200 sm:grid-cols-4 sm:divide-y-0">
-          {[
-            { value: "8 Sectors", label: "Pre-configured facility blueprints" },
-            { value: "Append-Only", label: "Optimistically locked stock ledger" },
-            { value: "OR-Tools + A*", label: "Aisle-aware pick & fleet routing" },
-            { value: "ZPL II & RF", label: "Native barcode & thermal printing" },
-          ].map((item) => (
-            <div key={item.value} className="px-6 py-7">
-              <div className="text-lg font-semibold tracking-tight text-zinc-950">{item.value}</div>
-              <div className="mt-1 text-xs text-zinc-500">{item.label}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Core Platform Capabilities (Asymmetric Editorial Grid) */}
-      <section id="platform" className="border-b border-zinc-200 bg-white py-24">
+      {/* THE 3 CORE PILLARS (3D Digital Twin, AI Operations, Realistic Simulation) */}
+      <section id="pillars" className="border-b border-zinc-200 bg-white py-24">
         <div className="mx-auto max-w-[1200px] px-6">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">Platform</p>
+          <div className="max-w-3xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">
+              {isTr ? "Neden BayTwin?" : "Three Core Capabilities"}
+            </p>
             <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-zinc-950 sm:text-4xl">
-              Built for operators who run real floors, not spreadsheets.
+              {isTr
+                ? "Fiziksel tesisinizi yönetilebilir, izlenebilir ve kârlı hâle getiren 3 temel güç."
+                : "Three core pillars that turn physical facilities into measurable profit centers."}
             </h2>
             <p className="mt-3 text-base text-zinc-600">
-              Every module shares one multi-tenant ledger—so a barcode scan on the dock updates the 3D twin, ERP sync,
-              and demand forecast in real time.
+              {isTr
+                ? "İşletmeler yalnızca görsel bir 3D makete değil; darboğazı çözen, yürüyüş süresini kısaltan ve hatalı yatırım kararlarını engelleyen bir sisteme ödeme yapar."
+                : "Enterprises don't pay for pretty 3D visuals alone—they invest in systems that cut travel time, eliminate stockouts, and validate capital decisions before execution."}
             </p>
           </div>
 
-          <div className="mt-12 grid gap-6 lg:grid-cols-12">
-            {/* Large Left Card */}
-            <div className="flex flex-col justify-between rounded-xl border border-zinc-200 bg-[#fafafa] p-7 lg:col-span-7">
+          <div className="mt-14 grid gap-6 lg:grid-cols-3">
+            {/* PILLAR 1: 3D DIGITAL TWIN */}
+            <div className="flex flex-col justify-between rounded-xl border border-zinc-200 bg-[#fafafa] p-7">
               <div>
-                <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-900">
-                  <Layers className="h-4 w-4" />
+                <div className="flex items-center justify-between">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-950">
+                    <Box className="h-5 w-5" />
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-zinc-400">01 / TWIN</span>
                 </div>
-                <h3 className="mt-5 text-xl font-semibold tracking-tight text-zinc-950">
-                  Universal 3D Digital Twin Studio
+                <h3 className="mt-6 text-xl font-semibold tracking-tight text-zinc-950">
+                  {isTr ? "3D Dijital İkiz" : "3D Digital Twin"}
                 </h3>
-                <p className="mt-2 max-w-xl text-sm leading-relaxed text-zinc-600">
-                  Transition seamlessly from exterior yard and loading docks to interior racks, aisles, and heatmaps.
-                  Inspect any bin, track 7-stage package journeys, or test +20% peak volume before committing physical
-                  changes.
+                <p className="mt-2.5 text-sm leading-relaxed text-zinc-600">
+                  {isTr
+                    ? "Gerçek dünyadaki tesisinizi, raf katlarınızı, yükleme kapılarınızı ve stok hareketlerinizi dijital ortamda birebir temsil edin. Kör noktaları sıfırlayın, her lokasyonu anlık izleyin."
+                    : "Mirror your real-world facility, rack levels, loading bays, and stock movements 1:1. Eliminate blind spots with live exterior-to-interior inspection and truthful IoT status."}
                 </p>
               </div>
-              <div className="mt-8 grid grid-cols-3 gap-3 border-t border-zinc-200 pt-5 text-xs">
-                <div>
-                  <span className="font-mono font-semibold text-zinc-950">Exterior ↔ Interior</span>
-                  <p className="mt-0.5 text-zinc-500">Smooth camera choreography</p>
-                </div>
-                <div>
-                  <span className="font-mono font-semibold text-zinc-950">Truthful Telemetry</span>
-                  <p className="mt-0.5 text-zinc-500">Live badges only on real IoT</p>
-                </div>
-                <div>
-                  <span className="font-mono font-semibold text-zinc-950">2D SVG Fallback</span>
-                  <p className="mt-0.5 text-zinc-500">Works on low-power tablets</p>
-                </div>
-              </div>
+              <ul className="mt-6 space-y-2 border-t border-zinc-200 pt-5 text-xs text-zinc-700">
+                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-blue-600" />{isTr ? "Dış mekan ↔ İç mekan akıcı 3D geçiş & 2D yedek harita" : "Exterior ↔ Interior 3D studio + 2D tablet fallback"}</li>
+                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-blue-600" />{isTr ? "Kapasite, ısı haritası ve trafik yoğunluk katmanları" : "Capacity, heatmap & congestion overlay layers"}</li>
+                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-blue-600" />{isTr ? "El terminali barkod tarama ve ZPL etiket çıktısıyla anlık senkron" : "Synced live with RF barcode scanners & ZPL labels"}</li>
+              </ul>
             </div>
 
-            {/* Right Card */}
-            <div className="flex flex-col justify-between rounded-xl border border-zinc-200 bg-white p-7 lg:col-span-5">
+            {/* PILLAR 2: AI-POWERED OPERATIONS */}
+            <div className="flex flex-col justify-between rounded-xl border border-zinc-950 bg-zinc-950 p-7 text-white shadow-xl">
               <div>
-                <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-[#fafafa] text-zinc-900">
-                  <ScanBarcode className="h-4 w-4" />
+                <div className="flex items-center justify-between">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-blue-400">
+                    <Brain className="h-5 w-5" />
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-zinc-500">02 / AI OPS</span>
                 </div>
-                <h3 className="mt-5 text-xl font-semibold tracking-tight text-zinc-950">
-                  Handheld RF Scanner &amp; ZPL Printing
+                <h3 className="mt-6 text-xl font-semibold tracking-tight text-white">
+                  {isTr ? "Yapay Zekâ Destekli Operasyon Yönetimi" : "AI-Powered Operations Management"}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-                  Zero-latency lookup for SKUs, bin codes, and serial numbers using USB or Bluetooth scanners. Post
-                  putaway, pick, and cycle-count variances directly to the ledger and output Zebra ZPL II thermal labels.
+                <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
+                  {isTr
+                    ? "Stok bitmeden uyaran talep tahminleri, Z-score anomali tespiti, OR-Tools ile en kısa toplama rotaları ve yönetici onaylı satın alma önerileriyle operasyonu proaktif yönetin."
+                    : "Run proactive floor operations with backtested demand forecasting, Z-score anomaly detection, OR-Tools aisle-aware pick routing, and human-approved replenishment."}
                 </p>
               </div>
-              <div className="mt-6 rounded-lg border border-zinc-200 bg-zinc-950 p-3.5 font-mono text-[11px] text-zinc-300">
-                <span className="text-zinc-500">^XA</span> · ^FO40,30^FDBAYTWIN^FS · ^BCN,80,Y^FD<span className="text-blue-400">BT-4091</span>^FS ·{" "}
-                <span className="text-zinc-500">^XZ</span>
+              <ul className="mt-6 space-y-2 border-t border-zinc-800 pt-5 text-xs text-zinc-300">
+                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-blue-400" />{isTr ? "OR-Tools ile %18–30 daha kısa toplama mesafesi" : "18–30% shorter pick routes via OR-Tools"}</li>
+                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-blue-400" />{isTr ? "FEFO SKT önceliklendirme, ABC analizi ve ölü stok raporu" : "FEFO expiry control, ABC analysis & dead-stock capital"}</li>
+                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-blue-400" />{isTr ? "Onay kuyruğu ve değişmez stok defteriyle tam denetim" : "Unified approval queue & append-only ledger"}</li>
+              </ul>
+            </div>
+
+            {/* PILLAR 3: REALISTIC SIMULATION */}
+            <div className="flex flex-col justify-between rounded-xl border border-zinc-200 bg-[#fafafa] p-7">
+              <div>
+                <div className="flex items-center justify-between">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-950">
+                    <FlaskConical className="h-5 w-5" />
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-zinc-400">03 / SIMULATE</span>
+                </div>
+                <h3 className="mt-6 text-xl font-semibold tracking-tight text-zinc-950">
+                  {isTr ? "Gerçekçi Simülasyon (What-If)" : "Realistic Simulation (What-If)"}
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-zinc-600">
+                  {isTr
+                    ? "Yeni raf eklemeden, koridor daraltmadan veya sezon pikine girmeden önce senaryoyu dijital ikizde test edin. Gerçek veriyi bozmadan süre, mesafe ve maliyet etkisini önceden görün."
+                    : "Test new racks, narrower aisles, or 2× peak order spikes in the digital twin before spending capital. Measure distance, handling time, and congestion with zero production risk."}
+                </p>
+              </div>
+              <ul className="mt-6 space-y-2 border-t border-zinc-200 pt-5 text-xs text-zinc-700">
+                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-blue-600" />{isTr ? "Deterministik A* filo/robot ve çoklu-tohum (multi-seed) simülasyon" : "Deterministic A* fleet & multi-seed scenario engine"}</li>
+                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-blue-600" />{isTr ? "Mevcut durum vs. Simüle edilen süre & maliyet karşılaştırması" : "Baseline vs. Simulated time, distance & cost delta"}</li>
+                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-blue-600" />{isTr ? "Onaylı yerleşim taslağıyla (Layout Draft) sıfır riskli geçiş" : "Validated Layout Drafts before touching live coordinates"}</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* INTERACTIVE ROI (TIME & COST SAVINGS) CALCULATOR */}
+      <section id="roi" className="border-b border-zinc-200 bg-[#fafafa] py-24">
+        <div className="mx-auto max-w-[1200px] px-6">
+          <div className="grid gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">
+                {isTr ? "Ölçülebilir İş Değeri (ROI)" : "Measurable Business Impact"}
+              </p>
+              <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-zinc-950">
+                {isTr ? "Tesisinizde yılda ne kadar zaman ve maliyet kazanırsınız?" : "Estimate your annual time and cost savings."}
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-zinc-600">
+                {isTr
+                  ? "Rota optimizasyonu, barkod doğrulama ve simülasyon tabanlı yerleşim planlaması ile saha operasyonundaki kayıp yürüyüş ve hata maliyetlerini anında hesaplayın."
+                  : "Adjust your team size and daily order volume to estimate savings from shorter pick paths, fewer mis-picks, and proactive layout optimization."}
+              </p>
+
+              <div className="mt-8 space-y-5 rounded-xl border border-zinc-200 bg-white p-6">
+                <div>
+                  <div className="flex justify-between text-xs font-medium">
+                    <span className="text-zinc-600">{isTr ? "Saha / Depo Operatör Sayısı" : "Floor / Warehouse Operators"}</span>
+                    <span className="font-mono font-semibold text-zinc-950">{operators}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={5}
+                    max={200}
+                    step={5}
+                    value={operators}
+                    onChange={(e) => setOperators(Number(e.target.value))}
+                    className="mt-2 w-full accent-zinc-950"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs font-medium">
+                    <span className="text-zinc-600">{isTr ? "Günlük Sipariş Hacmi" : "Daily Order Volume"}</span>
+                    <span className="font-mono font-semibold text-zinc-950">{dailyOrders.toLocaleString()}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={100}
+                    max={5000}
+                    step={100}
+                    value={dailyOrders}
+                    onChange={(e) => setDailyOrders(Number(e.target.value))}
+                    className="mt-2 w-full accent-zinc-950"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs font-medium">
+                    <span className="text-zinc-600">{isTr ? "Ortalama Saatlik İşgücü Maliyeti ($)" : "Avg. Hourly Labor Cost ($)"}</span>
+                    <span className="font-mono font-semibold text-zinc-950">${hourlyCost}/hr</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={8}
+                    max={60}
+                    step={2}
+                    value={hourlyCost}
+                    onChange={(e) => setHourlyCost(Number(e.target.value))}
+                    className="mt-2 w-full accent-zinc-950"
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Bottom 3 Cards */}
-            <div className="rounded-xl border border-zinc-200 bg-white p-7 lg:col-span-4">
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-[#fafafa] text-zinc-900">
-                <GitBranch className="h-4 w-4" />
-              </div>
-              <h3 className="mt-5 text-base font-semibold text-zinc-950">Enterprise WMS V2.0</h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-                FEFO batch &amp; expiry prioritization, cycle-count reconciliation, inter-warehouse in-transit transfers,
-                ABC classification, and dead-stock capital reports.
-              </p>
-            </div>
+            <div className="flex flex-col justify-between rounded-xl border border-zinc-300 bg-white p-8 shadow-sm lg:col-span-7">
+              <div>
+                <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                    {isTr ? "Tahmini Yıllık Operasyonel Kazanım" : "Estimated Annual Operational Return"}
+                  </span>
+                  <span className="rounded border border-zinc-200 bg-[#fafafa] px-2.5 py-0.5 font-mono text-[11px] text-zinc-600">
+                    {isTr ? "MODEL TAHMİNİ" : "BENCHMARK MODEL"}
+                  </span>
+                </div>
 
-            <div className="rounded-xl border border-zinc-200 bg-white p-7 lg:col-span-4">
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-[#fafafa] text-zinc-900">
-                <Cpu className="h-4 w-4" />
-              </div>
-              <h3 className="mt-5 text-base font-semibold text-zinc-950">AI Intelligence &amp; Governance</h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-                75/25 backtested demand forecasts, Z-score anomaly detection, and human-approved purchase order
-                recommendations routed through a unified approval queue.
-              </p>
-            </div>
+                <div className="mt-6 grid gap-5 sm:grid-cols-3">
+                  <div className="rounded-lg border border-zinc-200 bg-[#fafafa] p-4">
+                    <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+                      <Clock className="h-3.5 w-3.5 text-blue-600" />
+                      {isTr ? "Zaman Kazancı" : "Time Saved"}
+                    </div>
+                    <div className="mt-2 font-mono text-2xl font-semibold text-zinc-950">
+                      {hoursSavedPerYear.toLocaleString()}
+                      <span className="ml-1 text-xs font-normal text-zinc-500">{isTr ? "saat/yıl" : "hrs/yr"}</span>
+                    </div>
+                  </div>
 
-            <div className="rounded-xl border border-zinc-200 bg-white p-7 lg:col-span-4">
-              <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-[#fafafa] text-zinc-900">
-                <Terminal className="h-4 w-4" />
+                  <div className="rounded-lg border border-zinc-200 bg-[#fafafa] p-4">
+                    <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+                      <DollarSign className="h-3.5 w-3.5 text-emerald-600" />
+                      {isTr ? "Yıllık Tasarruf" : "Annual Savings"}
+                    </div>
+                    <div className="mt-2 font-mono text-2xl font-semibold text-emerald-700">
+                      ${totalAnnualSavings.toLocaleString()}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-zinc-200 bg-[#fafafa] p-4">
+                    <div className="flex items-center gap-1.5 text-xs text-zinc-500">
+                      <TrendingDown className="h-3.5 w-3.5 text-zinc-700" />
+                      {isTr ? "Geri Dönüş (Payback)" : "Est. Payback"}
+                    </div>
+                    <div className="mt-2 font-mono text-2xl font-semibold text-zinc-950">
+                      {paybackMonths}
+                      <span className="ml-1 text-xs font-normal text-zinc-500">{isTr ? "ay" : "mo"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6 space-y-2 border-t border-zinc-200 pt-5 text-xs text-zinc-600">
+                  <div className="flex justify-between">
+                    <span>{isTr ? "Toplama & yürüyüş süresi optimizasyonu (~%14 işgücü kazanımı)" : "Pick & travel distance optimization (~14% labor efficiency)"}</span>
+                    <span className="font-mono font-medium text-zinc-900">${laborSavingsUsd.toLocaleString()}/yr</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>{isTr ? "Barkod doğrulama & FEFO ile hatalı sevkiyat / fire azaltımı" : "Mis-pick, stockout & expiry loss reduction"}</span>
+                    <span className="font-mono font-medium text-zinc-900">${errorSavingsUsd.toLocaleString()}/yr</span>
+                  </div>
+                </div>
               </div>
-              <h3 className="mt-5 text-base font-semibold text-zinc-950">ERP, REST &amp; IoT Hub</h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-                Native connector framework for SAP S/4HANA, Odoo JSON-2, Dynamics 365, Oracle SCM, and MQTT/HTTP sensor
-                ingestion with labeled sandbox testing.
-              </p>
+
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-5">
+                <p className="text-[11px] text-zinc-500">
+                  {isTr
+                    ? "Hesaplama muhafazakâr endüstri ortalamalarına dayanır; gerçek sonuçlar tesis düzenine göre değişir."
+                    : "Conservative model based on industry benchmarks; actual results depend on facility layout."}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleLaunchDemo}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-zinc-950 px-4 py-2 text-xs font-medium text-white transition hover:bg-zinc-800"
+                >
+                  {isTr ? "Simülasyonu Canlı Dene" : "Test Live Simulation"}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* 8-Industry Architecture (Radix UI Tabs) */}
-      <section id="industries" className="border-b border-zinc-200 bg-[#fafafa] py-24">
+      <section id="industries" className="border-b border-zinc-200 bg-white py-24">
         <div className="mx-auto max-w-[1200px] px-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">Industries</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">
+              {isTr ? "8 Sektör Şablonu" : "Industries"}
+            </p>
             <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-zinc-950 sm:text-4xl">
-              One spatial engine. Eight industry templates.
+              {isTr ? "Tek dijital ikiz çekirdeği. Sekiz farklı sektör." : "One spatial engine. Eight industry templates."}
             </h2>
             <p className="mt-3 text-base text-zinc-600">
-              Switch facility blueprints without rewriting the 3D kernel—each template adapts zones, KPIs, telemetry
-              sensors, and operational workflows.
+              {isTr
+                ? "Lojistikten üretime, soğuk zincirden perakendeye kadar her tesis türü için hazır bölge, KPI ve iş akışı şablonları."
+                : "Switch facility blueprints without rewriting the 3D kernel—each template adapts zones, KPIs, telemetry sensors, and operational workflows."}
             </p>
           </div>
 
@@ -532,7 +687,7 @@ export default function HomePage() {
 
             {Object.values(SECTOR_TEMPLATES).map((sector) => (
               <TabsContent key={sector.id} value={sector.id} className="mt-6">
-                <div className="grid gap-6 rounded-xl border border-zinc-200 bg-white p-7 lg:grid-cols-12">
+                <div className="grid gap-6 rounded-xl border border-zinc-200 bg-[#fafafa] p-7 lg:grid-cols-12">
                   <div className="lg:col-span-5">
                     <span className="font-mono text-[11px] uppercase tracking-wider text-blue-600">
                       {sector.shortName} Blueprint
@@ -542,13 +697,13 @@ export default function HomePage() {
 
                     <div className="mt-6">
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                        Tracked KPIs &amp; Telemetry
+                        {isTr ? "İzlenen KPI & Telemetri" : "Tracked KPIs & Telemetry"}
                       </p>
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
                         {sector.kpiDefinitions.map((kpi) => (
                           <span
                             key={kpi}
-                            className="rounded border border-zinc-200 bg-[#fafafa] px-2.5 py-1 text-xs font-medium text-zinc-700"
+                            className="rounded border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700"
                           >
                             {kpi}
                           </span>
@@ -559,13 +714,13 @@ export default function HomePage() {
 
                   <div className="border-t border-zinc-200 pt-6 lg:col-span-7 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                      Operational Workflow Stages
+                      {isTr ? "Operasyonel Akış Aşamaları" : "Operational Workflow Stages"}
                     </p>
                     <ol className="mt-4 grid gap-2.5 sm:grid-cols-2">
                       {sector.workflows.map((stage, idx) => (
                         <li
                           key={stage}
-                          className="flex items-center gap-3 rounded-lg border border-zinc-200 bg-[#fafafa] px-3.5 py-2.5 text-sm text-zinc-800"
+                          className="flex items-center gap-3 rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-800"
                         >
                           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-zinc-950 font-mono text-[11px] font-medium text-white">
                             {idx + 1}
@@ -583,29 +738,44 @@ export default function HomePage() {
       </section>
 
       {/* Architecture & Security Spec Sheet */}
-      <section id="architecture" className="border-b border-zinc-200 bg-white py-24">
+      <section id="architecture" className="border-b border-zinc-200 bg-[#fafafa] py-24">
         <div className="mx-auto grid max-w-[1200px] gap-12 px-6 lg:grid-cols-12">
           <div className="lg:col-span-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">Security &amp; Engineering</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">
+              {isTr ? "Güvenlik & Mimari" : "Security & Engineering"}
+            </p>
             <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-zinc-950">
-              Engineered for strict enterprise compliance.
+              {isTr ? "Kurumsal denetim ve yüksek erişilebilirlik için tasarlandı." : "Engineered for strict enterprise compliance."}
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-zinc-600">
-              Tenant context is always derived server-side, stock mutations are idempotent and optimistically locked,
-              and every administrative action is written to an immutable audit log.
+              {isTr
+                ? "Çoklu kiracı (multi-tenant) izolasyonu sunucu tarafında zorlanır, tüm stok hareketleri idempotent ve iyimser kilitlemeli (optimistic lock) deftere yazılır."
+                : "Tenant context is always derived server-side, stock mutations are idempotent and optimistically locked, and every administrative action is written to an immutable audit log."}
             </p>
-            <div className="mt-6 inline-flex items-center gap-2 rounded-md border border-zinc-200 bg-[#fafafa] px-3.5 py-2 text-xs font-medium text-zinc-700">
+            <div className="mt-6 inline-flex items-center gap-2 rounded-md border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700">
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              Verified against 83 automated security, concurrency &amp; integration tests
+              {isTr ? "83 otomatik güvenlik, eşzamanlılık ve entegrasyon testiyle doğrulandı" : "Verified against 83 automated security, concurrency & integration tests"}
             </div>
           </div>
 
-          <div className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 lg:col-span-7">
+          <div className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white lg:col-span-7">
             {[
-              ["Tenant Isolation", "Server-side org scoping, composite tenant-scoped idempotency keys, zero cross-tenant leakage."],
-              ["Authentication & RBAC", "Rotating JWT refresh tokens, TOTP 2FA/MFA, brute-force lockout, 8 roles & 26 permissions."],
-              ["Data Integrity", "Append-only stock ledger with optimistic locking (HTTP 409 conflict guard) and Fernet-encrypted backups."],
-              ["Real-Time Sync", "Authenticated WebSocket FULL/DELTA streaming, live notification counters, and 5-locale i18n (EN/TR/DE/ES/FR)."],
+              [
+                isTr ? "Kiracı İzolasyonu" : "Tenant Isolation",
+                isTr ? "Sunucu taraflı organizasyon ayrımı, kiracı bazlı idempotency anahtarı, sıfır veri sızıntısı." : "Server-side org scoping, composite tenant-scoped idempotency keys, zero cross-tenant leakage.",
+              ],
+              [
+                isTr ? "Kimlik & Yetkilendirme" : "Authentication & RBAC",
+                isTr ? "Dönen JWT refresh token, TOTP 2FA/MFA, kaba kuvvet kilidi, 8 rol ve 26 yetki kapsamı." : "Rotating JWT refresh tokens, TOTP 2FA/MFA, brute-force lockout, 8 roles & 26 permissions.",
+              ],
+              [
+                isTr ? "Veri Bütünlüğü" : "Data Integrity",
+                isTr ? "Değişmez stok defteri (append-only), HTTP 409 çakışma koruması ve Fernet şifreli yedekleme." : "Append-only stock ledger with optimistic locking (HTTP 409 conflict guard) and Fernet-encrypted backups.",
+              ],
+              [
+                isTr ? "Gerçek Zamanlı & Çok Dilli" : "Real-Time & Global",
+                isTr ? "WebSocket FULL/DELTA canlı senkron, gerçek IoT telemetri doğrulaması ve 5 dil (TR/EN/DE/ES/FR)." : "Authenticated WebSocket FULL/DELTA streaming, truthful IoT telemetry, and 5-locale i18n (EN/TR/DE/ES/FR).",
+              ],
             ].map(([title, desc]) => (
               <div key={title} className="grid gap-2 p-5 sm:grid-cols-3">
                 <div className="text-sm font-semibold text-zinc-950">{title}</div>
@@ -617,13 +787,15 @@ export default function HomePage() {
       </section>
 
       {/* Pricing */}
-      <section id="pricing" className="border-b border-zinc-200 bg-[#fafafa] py-24">
+      <section id="pricing" className="border-b border-zinc-200 bg-white py-24">
         <div className="mx-auto max-w-[1200px] px-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">Pricing</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">
+                {isTr ? "Fiyatlandırma" : "Pricing"}
+              </p>
               <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-zinc-950 sm:text-4xl">
-                Transparent plans that scale per facility.
+                {isTr ? "Tesis sayınıza göre ölçeklenen şeffaf planlar." : "Transparent plans that scale per facility."}
               </h2>
             </div>
 
@@ -633,14 +805,14 @@ export default function HomePage() {
                 onClick={() => setBillingAnnual(false)}
                 className={`rounded px-3 py-1.5 transition ${!billingAnnual ? "bg-zinc-950 text-white" : "text-zinc-600"}`}
               >
-                Monthly
+                {isTr ? "Aylık" : "Monthly"}
               </button>
               <button
                 type="button"
                 onClick={() => setBillingAnnual(true)}
                 className={`rounded px-3 py-1.5 transition ${billingAnnual ? "bg-zinc-950 text-white" : "text-zinc-600"}`}
               >
-                Annual (Save 20%)
+                {isTr ? "Yıllık (%20 İndirim)" : "Annual (Save 20%)"}
               </button>
             </div>
           </div>
@@ -652,7 +824,7 @@ export default function HomePage() {
                 className={`flex flex-col justify-between rounded-xl border p-6 ${
                   plan.highlighted
                     ? "border-zinc-950 bg-zinc-950 text-white shadow-xl"
-                    : "border-zinc-200 bg-white text-zinc-950"
+                    : "border-zinc-200 bg-[#fafafa] text-zinc-950"
                 }`}
               >
                 <div>
@@ -660,18 +832,20 @@ export default function HomePage() {
                     <h3 className="text-base font-semibold">{plan.name}</h3>
                     {plan.highlighted && (
                       <span className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
-                        Most Popular
+                        {isTr ? "En Popüler" : "Most Popular"}
                       </span>
                     )}
                   </div>
                   <p className={`mt-2 text-xs leading-relaxed ${plan.highlighted ? "text-zinc-400" : "text-zinc-500"}`}>
-                    {plan.summary}
+                    {isTr ? plan.summaryTr : plan.summaryEn}
                   </p>
                   <div className="mt-5 flex items-baseline gap-1">
                     <span className="text-3xl font-semibold tracking-tight">
                       ${billingAnnual ? plan.annual : plan.monthly}
                     </span>
-                    <span className={`text-xs ${plan.highlighted ? "text-zinc-400" : "text-zinc-500"}`}>/month</span>
+                    <span className={`text-xs ${plan.highlighted ? "text-zinc-400" : "text-zinc-500"}`}>
+                      {isTr ? "/ay" : "/month"}
+                    </span>
                   </div>
                   <p className={`mt-2 font-mono text-[11px] ${plan.highlighted ? "text-zinc-400" : "text-zinc-500"}`}>
                     {plan.limits}
@@ -680,11 +854,7 @@ export default function HomePage() {
                   <ul className="mt-6 space-y-2.5 text-xs">
                     {plan.features.map((f) => (
                       <li key={f} className="flex items-start gap-2">
-                        <Check
-                          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                            plan.highlighted ? "text-blue-400" : "text-zinc-900"
-                          }`}
-                        />
+                        <Check className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${plan.highlighted ? "text-blue-400" : "text-zinc-900"}`} />
                         <span className={plan.highlighted ? "text-zinc-200" : "text-zinc-700"}>{f}</span>
                       </li>
                     ))}
@@ -699,7 +869,7 @@ export default function HomePage() {
                       : "border border-zinc-300 bg-white text-zinc-950 hover:bg-zinc-50"
                   }`}
                 >
-                  Start 14-day free trial
+                  {isTr ? "14 Gün Ücretsiz Dene" : "Start 14-day free trial"}
                 </Link>
               </div>
             ))}
@@ -713,14 +883,16 @@ export default function HomePage() {
           <div>
             <BayTwinLogo theme="dark" size="sm" />
             <p className="mt-2 text-xs text-zinc-500">
-              See every bay. Predict every move. · Spatial operations platform for physical facilities.
+              {isTr
+                ? "3D Dijital İkiz · Yapay Zekâ Destekli Operasyon Yönetimi · Gerçekçi Simülasyon"
+                : "3D Digital Twin · AI Operations Management · Realistic Simulation"}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-6 text-xs">
-            <Link href="/login" className="transition hover:text-white">Sign in</Link>
-            <Link href="/register" className="transition hover:text-white">Create account</Link>
-            <Link href="/digital-twin" className="transition hover:text-white">3D Studio</Link>
-            <Link href="/scanner" className="transition hover:text-white">Barcode Scanner</Link>
+            <Link href="/login" className="transition hover:text-white">{isTr ? "Giriş Yap" : "Sign in"}</Link>
+            <Link href="/register" className="transition hover:text-white">{isTr ? "Hesap Oluştur" : "Create account"}</Link>
+            <Link href="/digital-twin" className="transition hover:text-white">{isTr ? "3D Stüdyo" : "3D Studio"}</Link>
+            <Link href="/scanner" className="transition hover:text-white">{isTr ? "Barkod Terminali" : "Barcode Scanner"}</Link>
             <span className="text-zinc-600">© {new Date().getFullYear()} BayTwin</span>
           </div>
         </div>

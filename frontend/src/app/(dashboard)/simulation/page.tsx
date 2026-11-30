@@ -32,6 +32,12 @@ const ROWS: [string, string, string?][] = [
 
 function ScenarioCard({ s }: { s: Scenario }) {
   const t = useT();
+  const timeDeltaMin = s.deltas.handling_time_delta_min ?? 0;
+  // Assume ~220 operational shifts/waves per month at $24/hr blended labor rate
+  const monthlyHoursSaved = Math.round((-timeDeltaMin * 220) / 60 * 10) / 10;
+  const monthlyCostImpactUsd = Math.round(monthlyHoursSaved * 24);
+  const isPositiveSavings = monthlyHoursSaved >= 0;
+
   return (
     <Card>
       <CardHeader>
@@ -41,7 +47,7 @@ function ScenarioCard({ s }: { s: Scenario }) {
         </CardTitle>
         {s.created_at && <p className="text-xs text-slate-500">{formatDate(s.created_at)}</p>}
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-slate-400">
@@ -67,6 +73,22 @@ function ScenarioCard({ s }: { s: Scenario }) {
             })}
           </tbody>
         </table>
+
+        {/* Estimated Time & Cost ROI Impact */}
+        <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3 text-xs">
+          <div>
+            <span className="text-slate-400">Est. Time Impact / mo</span>
+            <p className={`mt-0.5 font-mono text-sm font-bold ${isPositiveSavings ? "text-emerald-400" : "text-amber-400"}`}>
+              {isPositiveSavings ? `+${monthlyHoursSaved} hrs saved` : `${Math.abs(monthlyHoursSaved)} hrs added`}
+            </p>
+          </div>
+          <div>
+            <span className="text-slate-400">Est. Labor Cost Impact / mo</span>
+            <p className={`mt-0.5 font-mono text-sm font-bold ${isPositiveSavings ? "text-emerald-400" : "text-amber-400"}`}>
+              {isPositiveSavings ? `$${monthlyCostImpactUsd.toLocaleString()} saved` : `+$${Math.abs(monthlyCostImpactUsd).toLocaleString()} cost`}
+            </p>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );
