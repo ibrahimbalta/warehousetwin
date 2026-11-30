@@ -36,3 +36,7 @@ coverage/
 *.log
 docker-compose.override.yml
 backend/backups/
+
+# Firebase Hosting static export output
+frontend/out/
+.firebase/
