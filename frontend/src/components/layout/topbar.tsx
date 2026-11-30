@@ -28,7 +28,11 @@ export function Topbar() {
       <div className="flex items-center gap-4">
         {activeOrg && (
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-slate-200">{activeOrg.name}</span>
+            <span className="text-sm font-medium text-slate-200">
+              {activeOrg.is_demo && activeOrg.name === "Global Logistics Demo Workspace"
+                ? t("topbar.demoWorkspace")
+                : activeOrg.name}
+            </span>
             {activeOrg.is_demo && (
               <span className="rounded bg-amber-600/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-400">
                 DEMO

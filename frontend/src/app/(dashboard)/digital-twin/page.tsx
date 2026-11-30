@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { api, ApiError } from "@/lib/api";
 import { formatNumber } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { SECTOR_LIST, SECTOR_TEMPLATES, type SectorId } from "@/lib/sector-templates";
 import {
   WarehouseScene,
@@ -42,6 +43,7 @@ type RightPanel = "none" | "rack" | "stage" | "ai" | "draft";
 
 export default function DigitalTwinPage() {
   const qc = useQueryClient();
+  const t = useT();
   const [sectorId, setSectorId] = useState<SectorId>("warehousing");
   const [studioMode, setStudioMode] = useState<StudioMode>("explore");
   const [lightMode, setLightMode] = useState(false);
@@ -262,7 +264,7 @@ export default function DigitalTwinPage() {
           viewMode === "2d" ? (
             <FallbackMap2D data={twinData} selectedRackId={selectedRack?.id ?? null} onSelectRack={handleSelectRack} routePath={activeRoutePath} />
           ) : (
-            <Suspense fallback={<div className="flex h-full items-center justify-center text-slate-400">Loading Digital Twin Studio...</div>}>
+            <Suspense fallback={<div className="flex h-full items-center justify-center text-slate-400">{t("twin.loading")}</div>}>
               <WarehouseScene
                 data={twinData}
                 selectedRackId={selectedRack?.id ?? null}
@@ -290,7 +292,7 @@ export default function DigitalTwinPage() {
             </Suspense>
           )
         ) : (
-          <div className="flex h-full items-center justify-center text-slate-400">No facility available</div>
+          <div className="flex h-full items-center justify-center text-slate-400">{t("twin.noFacility")}</div>
         )}
       </div>
 
@@ -302,7 +304,7 @@ export default function DigitalTwinPage() {
             <SelectTrigger className="h-8 w-40 text-xs font-medium"><SelectValue /></SelectTrigger>
             <SelectContent>
               {SECTOR_LIST.map((s) => (
-                <SelectItem key={s.id} value={s.id}>{s.shortName}</SelectItem>
+                <SelectItem key={s.id} value={s.id}>{t(`twin.sector.${s.id}`)}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -310,7 +312,7 @@ export default function DigitalTwinPage() {
           {/* Facility Selector */}
           {warehouses.length > 0 && (
             <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); }}>
-              <SelectTrigger className="h-8 w-40 text-xs"><SelectValue placeholder="Facility" /></SelectTrigger>
+              <SelectTrigger className="h-8 w-40 text-xs"><SelectValue placeholder={t("sim.warehouse")} /></SelectTrigger>
               <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
             </Select>
           )}
@@ -328,38 +330,38 @@ export default function DigitalTwinPage() {
                   studioMode === m ? "bg-blue-600 text-white" : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                {m}
+                {t(`twin.mode.${m}`)}
               </button>
             ))}
           </div>
 
           {/* Truthful Telemetry Status Badge (NEVER shows LIVE without real connected sensors) */}
           {studioMode === "simulate" ? (
-            <Badge variant="warning" className="text-[10px]"><FlaskConical className="mr-1 h-3 w-3" />SIMULATION</Badge>
+            <Badge variant="warning" className="text-[10px]"><FlaskConical className="mr-1 h-3 w-3" />{t("twin.telemetry.sim")}</Badge>
           ) : liveSensors.length > 0 ? (
-            <Badge variant="success" className="text-[10px]"><Radio className="mr-1 h-3 w-3 animate-pulse" />LIVE ({liveSensors.length})</Badge>
+            <Badge variant="success" className="text-[10px]"><Radio className="mr-1 h-3 w-3 animate-pulse" />{t("twin.telemetry.live")} ({liveSensors.length})</Badge>
           ) : (
-            <Badge variant="outline" className="text-[10px]"><Activity className="mr-1 h-3 w-3" />NO LIVE SENSORS</Badge>
+            <Badge variant="outline" className="text-[10px]"><Activity className="mr-1 h-3 w-3" />{t("twin.telemetry.none")}</Badge>
           )}
         </div>
 
         <div className={`pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1.5 backdrop-blur-md ${panelCls}`}>
           <div className="flex rounded-lg border border-slate-700/70 p-0.5">
             <Button size="sm" variant={viewScope === "exterior" ? "default" : "ghost"} className="h-7 px-2 text-xs" onClick={() => { setViewScope("exterior"); setFollowPackage(false); setFocusTarget(null); }}>
-              <Building2 className="mr-1 h-3.5 w-3.5" />Ext
+              <Building2 className="mr-1 h-3.5 w-3.5" />{t("twin.ext")}
             </Button>
             <Button size="sm" variant={viewScope === "interior" ? "default" : "ghost"} className="h-7 px-2 text-xs" onClick={() => { setViewScope("interior"); setFocusTarget(null); }}>
-              <Eye className="mr-1 h-3.5 w-3.5" />Int
+              <Eye className="mr-1 h-3.5 w-3.5" />{t("twin.int")}
             </Button>
           </div>
           <Button size="sm" variant={rightPanel === "ai" ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => setRightPanel(rightPanel === "ai" ? "none" : "ai")}>
             <Bot className="mr-1 h-3.5 w-3.5 text-cyan-400" />AI
           </Button>
           <Button size="sm" variant={route ? "default" : "outline"} className="h-7 px-2 text-xs" disabled={!whId} onClick={() => (route ? setRoute(null) : optimizeRoute.mutate())}>
-            <Route className="mr-1 h-3.5 w-3.5" />Route
+            <Route className="mr-1 h-3.5 w-3.5" />{t("twin.route")}
           </Button>
           <Button size="sm" variant={fleetRobots.length > 0 ? "default" : "outline"} className="h-7 px-2 text-xs" disabled={!whId} onClick={() => stepFleet.mutate()}>
-            <Cpu className="mr-1 h-3.5 w-3.5" />Sim {fleetTick > 0 ? `T${fleetTick}` : ""}
+            <Cpu className="mr-1 h-3.5 w-3.5" />{t("twin.sim")} {fleetTick > 0 ? `T${fleetTick}` : ""}
           </Button>
           <Button size="sm" variant={showSafety ? "destructive" : "outline"} className="h-7 px-2 text-xs" onClick={() => { setViewScope("interior"); setShowSafety(!showSafety); }}>
             <ShieldAlert className="h-3.5 w-3.5" />
@@ -382,12 +384,12 @@ export default function DigitalTwinPage() {
           <div className="border-b border-slate-700/60 p-2">
             <form onSubmit={handleSearchSubmit} className="relative">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search SKU, Rack, Object..." className="h-7 pl-8 text-xs" />
+              <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={t("twin.searchPlaceholder")} className="h-7 pl-8 text-xs" />
             </form>
             <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-slate-900/60 p-0.5 text-[11px]">
               {(["hierarchy", "layers", "stats"] as const).map((tb) => (
-                <button key={tb} onClick={() => setLeftTab(tb)} className={`rounded py-1 capitalize ${leftTab === tb ? "bg-blue-600 text-white" : "text-slate-400"}`}>
-                  {tb}
+                <button key={tb} onClick={() => setLeftTab(tb)} className={`rounded py-1 ${leftTab === tb ? "bg-blue-600 text-white" : "text-slate-400"}`}>
+                  {t(`twin.tab.${tb}`)}
                 </button>
               ))}
             </div>
@@ -396,7 +398,7 @@ export default function DigitalTwinPage() {
           <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
             {leftTab === "hierarchy" && (
               <>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Floors ({sector.shortName})</div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t("twin.floors")} ({t(`twin.sector.${sectorId}`)})</div>
                 <div className="flex flex-wrap gap-1">
                   {sector.floors.map((fl, idx) => (
                     <button key={fl} onClick={() => { setSelectedFloor(idx); setViewScope("interior"); }}
@@ -406,7 +408,7 @@ export default function DigitalTwinPage() {
                   ))}
                 </div>
 
-                <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Zones ({twinData.zones.length})</div>
+                <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t("twin.zones")} ({twinData.zones.length})</div>
                 {twinData.zones.map((z) => (
                   <button key={z.id} onClick={() => { setViewScope("interior"); setFocusTarget([z.x + z.length_m / 2, 1, z.y + z.width_m / 2]); }}
                     className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-800/60">
@@ -415,7 +417,7 @@ export default function DigitalTwinPage() {
                   </button>
                 ))}
 
-                <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Assets / Racks ({twinData.racks.length})</div>
+                <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t("twin.assets")} ({twinData.racks.length})</div>
                 {twinData.racks.slice(0, 8).map((r) => (
                   <button key={r.id} onClick={() => { setViewScope("interior"); handleSelectRack(r); setFocusTarget([r.x, r.height_m / 2, r.y]); }}
                     className={`flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-800/60 ${selectedRack?.id === r.id ? "bg-blue-600/20 text-cyan-300" : ""}`}>
@@ -424,9 +426,9 @@ export default function DigitalTwinPage() {
                   </button>
                 ))}
 
-                <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Sensors ({devices.length})</div>
+                <div className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t("twin.sensors")} ({devices.length})</div>
                 {devices.length === 0 ? (
-                  <p className="text-[11px] text-slate-500">No IoT devices registered.</p>
+                  <p className="text-[11px] text-slate-500">{t("twin.noSensors")}</p>
                 ) : (
                   devices.slice(0, 5).map((d) => (
                     <div key={d.id} className="flex items-center justify-between rounded px-2 py-1">
@@ -441,7 +443,7 @@ export default function DigitalTwinPage() {
             {leftTab === "layers" && (
               <div className="space-y-2">
                 <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <Layers className="h-3.5 w-3.5" />3D Scene Layers
+                  <Layers className="h-3.5 w-3.5" />{t("twin.layersTitle")}
                 </p>
                 {(Object.keys(visibleLayers) as (keyof SceneLayerToggles)[]).map((k) => (
                   <label key={k} className="flex cursor-pointer items-center justify-between rounded bg-slate-800/40 px-2.5 py-1.5 capitalize">
@@ -459,13 +461,13 @@ export default function DigitalTwinPage() {
             {leftTab === "stats" && (
               <div className="space-y-1.5">
                 <p className="font-semibold text-white">{twinData.warehouse.name}</p>
-                <p className="text-[10px] text-slate-400">{sector.name}</p>
-                <div className="flex justify-between"><span>Products</span><b>{dash?.kpis.total_products ?? 0}</b></div>
-                <div className="flex justify-between"><span>Locations</span><b>{twinData.bins.length}</b></div>
-                <div className="flex justify-between"><span>Used Cap</span><b className="text-emerald-400">{formatNumber(Math.round(usedCap))}</b></div>
-                <div className="flex justify-between"><span>Free Cap</span><b>{formatNumber(Math.round(freeCap))}</b></div>
-                <div className="flex justify-between"><span>Orders</span><b className="text-cyan-400">{orders.length}</b></div>
-                <div className="flex justify-between"><span>Live Sensors</span><b>{liveSensors.length} / {devices.length}</b></div>
+                <p className="text-[10px] text-slate-400">{t(`twin.sector.${sectorId}`)}</p>
+                <div className="flex justify-between"><span>{t("twin.stat.products")}</span><b>{dash?.kpis.total_products ?? 0}</b></div>
+                <div className="flex justify-between"><span>{t("twin.stat.locations")}</span><b>{twinData.bins.length}</b></div>
+                <div className="flex justify-between"><span>{t("twin.stat.usedCap")}</span><b className="text-emerald-400">{formatNumber(Math.round(usedCap))}</b></div>
+                <div className="flex justify-between"><span>{t("twin.stat.freeCap")}</span><b>{formatNumber(Math.round(freeCap))}</b></div>
+                <div className="flex justify-between"><span>{t("twin.stat.orders")}</span><b className="text-cyan-400">{orders.length}</b></div>
+                <div className="flex justify-between"><span>{t("twin.stat.liveSensors")}</span><b>{liveSensors.length} / {devices.length}</b></div>
               </div>
             )}
           </div>
@@ -477,7 +479,7 @@ export default function DigitalTwinPage() {
         <aside className={`absolute right-3 top-16 z-20 max-h-[calc(100%-11.5rem)] w-80 overflow-y-auto rounded-xl border p-3 backdrop-blur-md ${panelCls}`}>
           <div className="mb-2 flex items-center justify-between border-b border-slate-700/60 pb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-cyan-400">
-              {rightPanel === "rack" ? "Asset Inspector" : rightPanel === "stage" ? "Operational Zone" : rightPanel === "ai" ? "AI Twin Copilot" : "Layout Draft Editor"}
+              {rightPanel === "rack" ? t("twin.inspector.rack") : rightPanel === "stage" ? t("twin.inspector.stage") : rightPanel === "ai" ? t("twin.inspector.ai") : t("twin.inspector.draft")}
             </span>
             <button onClick={() => setRightPanel("none")} className="text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>
           </div>
@@ -554,11 +556,11 @@ export default function DigitalTwinPage() {
       <div className={`absolute inset-x-3 bottom-3 z-20 space-y-2 rounded-xl border p-2.5 backdrop-blur-md ${panelCls}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: sector.accentColor }}>{sector.shortName} Flow</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: sector.accentColor }}>{t(`twin.sector.${sectorId}`)} {t("twin.flow")}</span>
             <Select value={selectedOrderId} onValueChange={setSelectedOrderId}>
               <SelectTrigger className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="demo-journey">Simulated Parcel #001</SelectItem>
+                <SelectItem value="demo-journey">{t("twin.simParcel")}</SelectItem>
                 {orders.map((o) => <SelectItem key={o.id} value={o.id}>{o.order_number}</SelectItem>)}
               </SelectContent>
             </Select>
@@ -577,7 +579,7 @@ export default function DigitalTwinPage() {
                   idx === journeyStageIdx ? "bg-blue-600 text-white" : "bg-slate-800/70 text-slate-400 hover:text-white"
                 }`}
               >
-                {idx + 1}. {sector.workflows[idx] || st.shortName}
+                {idx + 1}. {sectorId === "warehousing" ? t(`twin.stage.${idx}`) : (sector.workflows[idx] || st.shortName)}
               </button>
             ))}
           </div>
@@ -587,10 +589,10 @@ export default function DigitalTwinPage() {
           <div className="flex items-center gap-1.5">
             <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => { setViewScope("interior"); setJourneyStageIdx((i) => (i - 1 + 7) % 7); }}><SkipBack className="h-3.5 w-3.5" /></Button>
             <Button size="sm" variant={journeyPlaying ? "default" : "outline"} className="h-7 px-2.5 text-xs" onClick={() => { setViewScope("interior"); setJourneyPlaying(!journeyPlaying); }}>
-              {journeyPlaying ? <><Pause className="mr-1 h-3.5 w-3.5" />Pause</> : <><Play className="mr-1 h-3.5 w-3.5" />Play</>}
+              {journeyPlaying ? <><Pause className="mr-1 h-3.5 w-3.5" />{t("twin.pause")}</> : <><Play className="mr-1 h-3.5 w-3.5" />{t("twin.play")}</>}
             </Button>
             <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => { setViewScope("interior"); setJourneyStageIdx((i) => (i + 1) % 7); }}><SkipForward className="h-3.5 w-3.5" /></Button>
-            <Button size="sm" variant={followPackage ? "default" : "outline"} className="h-7 px-2.5 text-xs" onClick={() => { setViewScope("interior"); setFollowPackage(!followPackage); }}>Follow</Button>
+            <Button size="sm" variant={followPackage ? "default" : "outline"} className="h-7 px-2.5 text-xs" onClick={() => { setViewScope("interior"); setFollowPackage(!followPackage); }}>{t("twin.follow")}</Button>
             <div className="flex rounded border border-slate-700/70 p-0.5 text-[11px]">
               {[0.5, 1, 2].map((sp) => (
                 <button key={sp} onClick={() => setJourneySpeed(sp)} className={`rounded px-1.5 py-0.5 ${journeySpeed === sp ? "bg-blue-600 text-white" : "text-slate-400"}`}>{sp}x</button>
@@ -599,19 +601,19 @@ export default function DigitalTwinPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant={autoOrbit ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => setAutoOrbit(!autoOrbit)}><Compass className="mr-1 h-3.5 w-3.5" />Orbit</Button>
-            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => { setFocusTarget(null); setFollowPackage(false); setAiHighlightIds(new Set()); setResetNonce((n) => n + 1); }}><RotateCcw className="mr-1 h-3.5 w-3.5" />Reset</Button>
+            <Button size="sm" variant={autoOrbit ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => setAutoOrbit(!autoOrbit)}><Compass className="mr-1 h-3.5 w-3.5" />{t("twin.orbit")}</Button>
+            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => { setFocusTarget(null); setFollowPackage(false); setAiHighlightIds(new Set()); setResetNonce((n) => n + 1); }}><RotateCcw className="mr-1 h-3.5 w-3.5" />{t("twin.reset")}</Button>
             {viewMode === "3d" && viewScope === "interior" && (
               <>
                 {(["iso", "top", "front", "side"] as CameraPreset[]).map((p) => (
-                  <Button key={p} size="sm" variant={cameraPreset === p ? "secondary" : "outline"} className="h-7 px-2 text-[11px] uppercase" onClick={() => { setFocusTarget(null); setCameraPreset(p); }}>{p}</Button>
+                  <Button key={p} size="sm" variant={cameraPreset === p ? "secondary" : "outline"} className="h-7 px-2 text-[11px] uppercase" onClick={() => { setFocusTarget(null); setCameraPreset(p); }}>{t(`twin.cam.${p}`)}</Button>
                 ))}
                 <Select value={layerMode} onValueChange={(v) => setLayerMode(v as SceneLayerMode)}>
                   <SelectTrigger className="h-7 w-24 text-[11px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="capacity">Capacity</SelectItem>
-                    <SelectItem value="heatmap">Heatmap</SelectItem>
-                    <SelectItem value="traffic">Traffic</SelectItem>
+                    <SelectItem value="capacity">{t("twin.layer.capacity")}</SelectItem>
+                    <SelectItem value="heatmap">{t("twin.layer.heatmap")}</SelectItem>
+                    <SelectItem value="traffic">{t("twin.layer.traffic")}</SelectItem>
                   </SelectContent>
                 </Select>
               </>
@@ -619,9 +621,9 @@ export default function DigitalTwinPage() {
             <Select value={qualityTier} onValueChange={(v) => setQualityTier(v as QualityTier)}>
               <SelectTrigger className="h-7 w-24 text-[11px]"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="low">Low GPU</SelectItem>
-                <SelectItem value="medium">Med GPU</SelectItem>
-                <SelectItem value="high">High GPU</SelectItem>
+                <SelectItem value="low">{t("twin.gpu.low")}</SelectItem>
+                <SelectItem value="medium">{t("twin.gpu.medium")}</SelectItem>
+                <SelectItem value="high">{t("twin.gpu.high")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
