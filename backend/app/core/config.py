@@ -1,0 +1,46 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    APP_NAME: str = "WAREHOUSE TWIN AI"
+    APP_VERSION: str = "1.0.0"
+    ENVIRONMENT: str = "development"
+    API_V1_PREFIX: str = "/api/v1"
+
+    # Database: PostgreSQL+PostGIS in production; SQLite for zero-dependency local dev
+    DATABASE_URL: str = "sqlite:///./warehouse_twin.db"
+
+    # Security
+    SECRET_KEY: str = "dev-warehouse-twin-jwt-secret-change-in-production-32bytes"
+    ENCRYPTION_KEY: str = "dev-warehouse-twin-fernet-key-change-in-production"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14
+
+    # CORS
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    # Optional external services
+    REDIS_URL: str = "redis://localhost:6379/0"
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o-mini"
+    STRIPE_SECRET_KEY: str = ""
+    STRIPE_WEBHOOK_SECRET: str = ""
+    MINIO_ENDPOINT: str = "localhost:9000"
+    MINIO_BUCKET: str = "warehouse-twin-assets"
+
+    # Rate limiting
+    RATE_LIMIT_PER_MINUTE: int = 240
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

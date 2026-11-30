@@ -1,0 +1,143 @@
+import time
+from collections import defaultdict, deque
+from contextlib import asynccontextmanager
+
+import jwt
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.core.security import decode_token
+from app.db.models import Base
+from app.db.session import SessionLocal, engine
+from app.modules.ai_assistant.router import router as ai_router
+from app.modules.analytics.router import router as analytics_router
+from app.modules.auth.router import router as auth_router
+from app.modules.billing.router import router as billing_router
+from app.modules.demo.seeder import DEMO_PASSWORD, seed_demo_workspace
+from app.modules.digital_twin.router import router as twin_router
+from app.modules.integrations.router import router as integrations_router
+from app.modules.inventory.router import router as inventory_router
+from app.modules.iot.router import router as iot_router
+from app.modules.orders.router import router as orders_router
+from app.modules.simulation.router import router as simulation_router
+from app.modules.tenants.models import Membership
+from app.modules.tenants.router import router as tenants_router
+from app.modules.warehouses.router import router as warehouses_router
+from app.ws.manager import ws_manager
+
+settings = get_settings()
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
+    description="Enterprise AI-Powered Warehouse Digital Twin & Intelligence Platform",
+    openapi_url=f"{settings.API_V1_PREFIX}/openapi.json",
+    docs_url="/docs",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Sliding-window IP rate limiter
+_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
+
+@app.middleware("http")
+async def security_and_rate_limit_middleware(request: Request, call_next):
+    if settings.ENVIRONMENT != "test":
+        client_ip = request.client.host if request.client else "unknown"
+        now = time.time()
+        bucket = _rate_buckets[client_ip]
+        while bucket and now - bucket[0] > 60.0:
+            bucket.popleft()
+        if len(bucket) >= settings.RATE_LIMIT_PER_MINUTE:
+            return JSONResponse({"detail": "Rate limit exceeded"}, status_code=429)
+        bucket.append(now)
+
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": settings.APP_NAME, "version": settings.APP_VERSION}
+
+
+@app.post(f"{settings.API_V1_PREFIX}/demo/seed")
+def trigger_demo_seed():
+    db = SessionLocal()
+    try:
+        res = seed_demo_workspace(db)
+        return {**res, "demo_password": DEMO_PASSWORD, "label": "DEMO WORKSPACE"}
+    finally:
+        db.close()
+
+
+@app.websocket("/ws/live")
+async def websocket_live(websocket: WebSocket, token: str, org_id: str):
+    try:
+        claims = decode_token(token)
+        user_id = claims.get("sub")
+        if not user_id:
+            await websocket.close(code=1008)
+            return
+    except jwt.PyJWTError:
+        await websocket.close(code=1008)
+        return
+
+    db = SessionLocal()
+    try:
+        membership = db.scalar(
+            select(Membership).where(
+                Membership.user_id == user_id,
+                Membership.organization_id == org_id,
+                Membership.is_active.is_(True),
+            )
+        )
+        if membership is None:
+            await websocket.close(code=1008)
+            return
+    finally:
+        db.close()
+
+    await ws_manager.connect(org_id, websocket)
+    try:
+        while True:
+            _ = await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect(org_id, websocket)
+
+
+for r in (
+    auth_router,
+    tenants_router,
+    warehouses_router,
+    inventory_router,
+    orders_router,
+    twin_router,
+    integrations_router,
+    ai_router,
+    simulation_router,
+    analytics_router,
+    iot_router,
+    billing_router,
+):
+    app.include_router(r, prefix=settings.API_V1_PREFIX)

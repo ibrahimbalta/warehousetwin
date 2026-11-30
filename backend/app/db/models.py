@@ -1,0 +1,82 @@
+"""Central import of all SQLAlchemy models for Alembic autogenerate and create_all."""
+
+from app.db.base import Base
+from app.modules.billing.models import (
+    AIConversation,
+    AIMessage,
+    BillingInvoice,
+    SimulationScenario,
+    Subscription,
+)
+from app.modules.integrations.models import (
+    AlertEvent,
+    AlertRule,
+    Device,
+    ExternalRecordLink,
+    IntegrationConnection,
+    SyncConflict,
+    SyncJob,
+    TelemetryReading,
+    WebhookEvent,
+)
+from app.modules.inventory.models import (
+    Batch,
+    ImportJob,
+    InventoryBalance,
+    InventoryMovement,
+    Product,
+    ProductCategory,
+    SerialNumber,
+)
+from app.modules.orders.models import Order, OrderLine, PickList, Receipt, Shipment
+from app.modules.tenants.models import (
+    AuditLog,
+    Membership,
+    Notification,
+    Organization,
+    RefreshToken,
+    User,
+)
+from app.modules.warehouses.models import Aisle, Bin, Rack, Shelf, Warehouse, Zone
+
+__all__ = [
+    "Base",
+    "Organization",
+    "User",
+    "Membership",
+    "RefreshToken",
+    "AuditLog",
+    "Notification",
+    "Warehouse",
+    "Zone",
+    "Aisle",
+    "Rack",
+    "Shelf",
+    "Bin",
+    "ProductCategory",
+    "Product",
+    "Batch",
+    "SerialNumber",
+    "InventoryBalance",
+    "InventoryMovement",
+    "ImportJob",
+    "Order",
+    "OrderLine",
+    "PickList",
+    "Shipment",
+    "Receipt",
+    "IntegrationConnection",
+    "SyncJob",
+    "ExternalRecordLink",
+    "SyncConflict",
+    "WebhookEvent",
+    "Device",
+    "TelemetryReading",
+    "AlertRule",
+    "AlertEvent",
+    "AIConversation",
+    "AIMessage",
+    "SimulationScenario",
+    "Subscription",
+    "BillingInvoice",
+]
