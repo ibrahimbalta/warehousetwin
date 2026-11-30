@@ -1,13 +1,35 @@
 "use client";
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { useAuthStore } from "@/lib/auth-store";
+import { useWebSocket } from "@/lib/use-websocket";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const qc = useQueryClient();
   const { isAuthenticated, isLoading } = useAuthStore();
+
+  const onWsEvent = useCallback(
+    (event: string) => {
+      if (event.startsWith("inventory.")) {
+        qc.invalidateQueries({ queryKey: ["dashboard"] });
+        qc.invalidateQueries({ queryKey: ["inventory-balances"] });
+        qc.invalidateQueries({ queryKey: ["inventory-movements"] });
+        qc.invalidateQueries({ queryKey: ["digital-twin"] });
+        qc.invalidateQueries({ queryKey: ["notifications"] });
+      } else if (event.startsWith("iot.")) {
+        qc.invalidateQueries({ queryKey: ["devices"] });
+        qc.invalidateQueries({ queryKey: ["alerts"] });
+        qc.invalidateQueries({ queryKey: ["notifications"] });
+      }
+    },
+    [qc]
+  );
+
+  useWebSocket(isAuthenticated ? onWsEvent : undefined);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {

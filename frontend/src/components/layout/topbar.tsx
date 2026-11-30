@@ -1,18 +1,27 @@
 "use client";
 import React from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { Bell, Globe, Search } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { useLocaleStore, useT, LOCALE_LABELS, type Locale } from "@/lib/i18n";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export function Topbar() {
-  const { organizations, activeOrgId } = useAuthStore();
+  const { organizations, activeOrgId, isAuthenticated } = useAuthStore();
   const { locale, setLocale } = useLocaleStore();
   const t = useT();
   const activeOrg = organizations.find((o) => o.id === activeOrgId);
+
+  const { data: unread = [] } = useQuery<{ id: string }[]>({
+    queryKey: ["notifications", "unread"],
+    queryFn: () => api.get("/notifications", { unread_only: "true" }),
+    enabled: isAuthenticated && !!activeOrgId,
+    refetchInterval: 30_000,
+  });
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-800 bg-[#0a0e1a]/90 px-6 backdrop-blur-sm">
@@ -48,8 +57,13 @@ export function Topbar() {
           </SelectContent>
         </Select>
         <Link href="/notifications">
-          <Button variant="ghost" size="icon" className="relative">
+          <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
             <Bell className="h-4 w-4 text-slate-400" />
+            {unread.length > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold text-white">
+                {unread.length > 9 ? "9+" : unread.length}
+              </span>
+            )}
           </Button>
         </Link>
       </div>
