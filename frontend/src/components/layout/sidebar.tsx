@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Box, Warehouse, Package, MapPin, ShoppingCart,
-  ArrowDownToLine, ArrowUpFromLine, PackageCheck, Bot, FlaskConical,
+  ArrowDownToLine, ArrowUpFromLine, PackageCheck, Bot, Brain, FlaskConical,
   BarChart3, Plug, Cpu, FileText, Users, CreditCard, Bell, Settings,
   ChevronLeft, ChevronRight, Boxes, LogOut,
 } from "lucide-react";
@@ -25,6 +25,7 @@ const NAV_ITEMS = [
   { key: "nav.outbound", href: "/outbound", icon: ArrowUpFromLine },
   { key: "nav.pickPack", href: "/pick-pack", icon: PackageCheck },
   { key: "nav.aiAssistant", href: "/ai-assistant", icon: Bot },
+  { key: "nav.aiIntelligence", href: "/ai-intelligence", icon: Brain },
   { key: "nav.simulation", href: "/simulation", icon: FlaskConical },
   { key: "nav.analytics", href: "/analytics", icon: BarChart3 },
   { key: "nav.integrations", href: "/integrations", icon: Plug },

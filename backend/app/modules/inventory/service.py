@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from openpyxl import load_workbook
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.core.security import utc_now
 from app.modules.inventory.models import (
@@ -42,7 +43,12 @@ def apply_stock_movement(
 ) -> InventoryMovement:
     """Atomically update InventoryBalance and append an immutable InventoryMovement entry."""
     if idempotency_key:
-        existing = db.scalar(select(InventoryMovement).where(InventoryMovement.idempotency_key == idempotency_key))
+        existing = db.scalar(
+            select(InventoryMovement).where(
+                InventoryMovement.organization_id == org_id,
+                InventoryMovement.idempotency_key == idempotency_key,
+            )
+        )
         if existing is not None:
             return existing
 
@@ -130,7 +136,14 @@ def apply_stock_movement(
         source_system=source_system,
     )
     db.add(movement)
-    db.flush()
+    try:
+        db.flush()
+    except StaleDataError as exc:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Concurrent stock update conflict for SKU {product.sku} in bin {bin_row.code}; please retry",
+        ) from exc
 
     # Check low stock threshold across org for notification
     total_sku_qty = db.scalar(

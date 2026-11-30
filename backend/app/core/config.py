@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
+    def validate_production_secrets(self) -> None:
+        if self.ENVIRONMENT.lower() == "production":
+            if self.SECRET_KEY.startswith("dev-") or len(self.SECRET_KEY) < 32:
+                raise RuntimeError("SECRET_KEY must be a strong 32+ char secret in production")
+            if self.ENCRYPTION_KEY.startswith("dev-") or len(self.ENCRYPTION_KEY) < 24:
+                raise RuntimeError("ENCRYPTION_KEY must be a strong secret in production")
+
 
 @lru_cache
 def get_settings() -> Settings:

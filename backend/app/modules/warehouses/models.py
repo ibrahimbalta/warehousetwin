@@ -115,3 +115,17 @@ class Bin(UUIDMixin, TimestampMixin, TenantMixin, ExternalRefMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     shelf: Mapped[Shelf | None] = relationship(back_populates="bins")
+
+
+class LayoutDraft(UUIDMixin, TimestampMixin, TenantMixin, Base):
+    """Draft warehouse layout changes — validated and approved before touching live layout."""
+
+    __tablename__ = "layout_drafts"
+
+    warehouse_id: Mapped[str] = mapped_column(String(36), ForeignKey("warehouses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="draft", nullable=False)  # draft | approved | rejected
+    changes: Mapped[dict] = mapped_column(JSON, nullable=False)
+    validation_report: Mapped[dict | None] = mapped_column(JSON)
+    created_by: Mapped[str | None] = mapped_column(String(36))
+    approved_by: Mapped[str | None] = mapped_column(String(36))

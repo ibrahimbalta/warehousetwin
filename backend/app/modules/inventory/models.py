@@ -99,6 +99,9 @@ class InventoryMovement(UUIDMixin, TenantMixin, Base):
     """Immutable ledger entry. Updates and deletes are blocked at ORM level and by API design."""
 
     __tablename__ = "inventory_movements"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "idempotency_key", name="uq_movement_org_idempotency"),
+    )
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     warehouse_id: Mapped[str] = mapped_column(String(36), ForeignKey("warehouses.id", ondelete="CASCADE"), index=True)
@@ -113,7 +116,7 @@ class InventoryMovement(UUIDMixin, TenantMixin, Base):
     reference_id: Mapped[str | None] = mapped_column(String(64))
     reason: Mapped[str | None] = mapped_column(String(300))
     user_id: Mapped[str | None] = mapped_column(String(36))
-    idempotency_key: Mapped[str | None] = mapped_column(String(120), unique=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(120), index=True)
     source_system: Mapped[str | None] = mapped_column(String(64))
 
 

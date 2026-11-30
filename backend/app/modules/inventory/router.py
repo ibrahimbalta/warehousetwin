@@ -352,13 +352,22 @@ async def import_csv_or_excel(
         mapping = json.loads(field_mapping_json) if field_mapping_json else {}
     except json.JSONDecodeError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid field_mapping_json") from exc
-    raw = await file.read()
+    filename = (file.filename or "upload.csv").strip()
+    allowed_exts = (".csv", ".xlsx")
+    if not filename.lower().endswith(allowed_exts):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Only .csv and .xlsx files are allowed")
+    max_bytes = 10 * 1024 * 1024  # 10 MB upload cap
+    raw = await file.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "File exceeds 10 MB limit")
+    if not raw:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Uploaded file is empty")
     job = run_import(
         db,
         org_id=ctx.org_id,
         user_id=ctx.user.id,
         entity=entity,
-        filename=file.filename or "upload.csv",
+        filename=filename,
         raw_bytes=raw,
         field_mapping=mapping,
         warehouse_id=warehouse_id,

@@ -3,7 +3,7 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
 import jwt
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -13,6 +13,7 @@ from app.core.security import decode_token
 from app.db.models import Base
 from app.db.session import SessionLocal, engine
 from app.modules.ai_assistant.router import router as ai_router
+from app.modules.ai_intelligence.router import router as ai_intelligence_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.auth.router import router as auth_router
 from app.modules.billing.router import router as billing_router
@@ -32,6 +33,7 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    settings.validate_production_secrets()
     Base.metadata.create_all(bind=engine)
     yield
 
@@ -60,7 +62,8 @@ _rate_buckets: dict[str, deque[float]] = defaultdict(deque)
 @app.middleware("http")
 async def security_and_rate_limit_middleware(request: Request, call_next):
     if settings.ENVIRONMENT != "test":
-        client_ip = request.client.host if request.client else "unknown"
+        fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        client_ip = fwd or (request.client.host if request.client else "unknown")
         now = time.time()
         bucket = _rate_buckets[client_ip]
         while bucket and now - bucket[0] > 60.0:
@@ -73,6 +76,8 @@ async def security_and_rate_limit_middleware(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 
@@ -83,6 +88,8 @@ def health():
 
 @app.post(f"{settings.API_V1_PREFIX}/demo/seed")
 def trigger_demo_seed():
+    if settings.ENVIRONMENT.lower() == "production":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Demo seeding is disabled in production")
     db = SessionLocal()
     try:
         res = seed_demo_workspace(db)
@@ -96,7 +103,7 @@ async def websocket_live(websocket: WebSocket, token: str, org_id: str):
     try:
         claims = decode_token(token)
         user_id = claims.get("sub")
-        if not user_id:
+        if not user_id or claims.get("type") != "access":
             await websocket.close(code=1008)
             return
     except jwt.PyJWTError:
@@ -135,6 +142,7 @@ for r in (
     twin_router,
     integrations_router,
     ai_router,
+    ai_intelligence_router,
     simulation_router,
     analytics_router,
     iot_router,

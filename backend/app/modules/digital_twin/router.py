@@ -1,15 +1,62 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.audit import record_audit
 from app.core.deps import TenantContext, require
 from app.db.session import get_db
 from app.modules.integrations.models import Device
 from app.modules.inventory.models import InventoryBalance, Product
-from app.modules.warehouses.models import Aisle, Bin, Rack, Shelf, Zone
+from app.modules.warehouses.models import Aisle, Bin, LayoutDraft, Rack, Shelf, Warehouse, Zone
 from app.modules.warehouses.service import ensure_warehouse_access
 
 router = APIRouter(prefix="/digital-twin", tags=["3D Digital Twin"])
+
+
+class LayoutDraftCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    changes: dict = Field(default_factory=dict)
+
+
+@router.get("/multi-warehouse/summary")
+def multi_warehouse_twin_summary(
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    whs = db.scalars(select(Warehouse).where(Warehouse.organization_id == ctx.org_id, Warehouse.is_active.is_(True))).all()
+    items = []
+    total_cap_all = 0.0
+    total_qty_all = 0.0
+    for wh in whs:
+        if not ctx.can_access_warehouse(wh.id):
+            continue
+        cap = float(db.scalar(select(func.coalesce(func.sum(Bin.max_capacity_units), 0.0)).where(Bin.warehouse_id == wh.id)) or 0.0)
+        qty = float(db.scalar(select(func.coalesce(func.sum(InventoryBalance.quantity_on_hand), 0.0)).where(InventoryBalance.warehouse_id == wh.id)) or 0.0)
+        racks = int(db.scalar(select(func.count(Rack.id)).where(Rack.warehouse_id == wh.id)) or 0)
+        bins = int(db.scalar(select(func.count(Bin.id)).where(Bin.warehouse_id == wh.id)) or 0)
+        total_cap_all += cap
+        total_qty_all += qty
+        items.append(
+            {
+                "id": wh.id,
+                "code": wh.code,
+                "name": wh.name,
+                "dimensions_m": [wh.length_m, wh.width_m, wh.height_m],
+                "rack_count": racks,
+                "bin_count": bins,
+                "on_hand": round(qty, 1),
+                "capacity": round(cap, 1),
+                "utilization_pct": round((qty / cap * 100.0) if cap > 0 else 0.0, 1),
+            }
+        )
+    return {
+        "warehouse_count": len(items),
+        "network_capacity": round(total_cap_all, 1),
+        "network_on_hand": round(total_qty_all, 1),
+        "network_utilization_pct": round((total_qty_all / total_cap_all * 100.0) if total_cap_all > 0 else 0.0, 1),
+        "warehouses": items,
+    }
 
 
 def _capacity_status(util_pct: float, on_hand: float) -> tuple[str, str]:
@@ -206,3 +253,182 @@ def get_digital_twin_scene(
         "forklifts": forklifts,
         "matched_bin_ids": sorted(matching_bin_ids),
     }
+
+
+@router.get("/{warehouse_id}/safety-evacuation")
+def get_safety_evacuation_plan(
+    warehouse_id: str,
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    aisles = db.scalars(select(Aisle).where(Aisle.warehouse_id == wh.id)).all()
+
+    exits = [
+        {"id": "EXIT-NW", "label": "North-West Emergency Exit", "x": 1.0, "y": 1.0},
+        {"id": "EXIT-NE", "label": "North-East Emergency Exit", "x": round(wh.length_m - 1.0, 1), "y": 1.0},
+        {"id": "EXIT-SW", "label": "South-West Emergency Exit", "x": 1.0, "y": round(wh.width_m - 1.0, 1)},
+        {"id": "EXIT-SE", "label": "South-East Emergency Exit", "x": round(wh.length_m - 1.0, 1), "y": round(wh.width_m - 1.0, 1)},
+    ]
+
+    blocked_aisles = [
+        {"aisle_code": a.code, "width_m": a.width_m, "reason": "Aisle width below 2.2m minimum safe evacuation clearance"}
+        for a in aisles
+        if a.width_m < 2.2
+    ]
+
+    evac_routes = []
+    for a in aisles:
+        mid_y = round((a.y_start + a.y_end) / 2.0, 2)
+        target_exit = exits[0] if a.x <= wh.length_m / 2 else exits[1]
+        evac_routes.append(
+            {
+                "aisle_code": a.code,
+                "exit_id": target_exit["id"],
+                "path": [
+                    [round(a.x, 2), mid_y, 0.35],
+                    [round(a.x, 2), 1.5, 0.35],
+                    [target_exit["x"], target_exit["y"], 0.35],
+                ],
+            }
+        )
+
+    return {
+        "warehouse_id": wh.id,
+        "is_simulated": True,
+        "disclaimer": "Safety evacuation visualization for planning only — must be certified by licensed fire/safety engineers.",
+        "exits": exits,
+        "blocked_aisles": blocked_aisles,
+        "evacuation_routes": evac_routes,
+    }
+
+
+@router.get("/{warehouse_id}/simulated-agents")
+def get_simulated_agents(
+    warehouse_id: str,
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    aisles = db.scalars(select(Aisle).where(Aisle.warehouse_id == wh.id)).all()
+    agents = []
+    for idx, a in enumerate(aisles[:4]):
+        agents.append(
+            {
+                "id": f"SIM-FLT-{idx + 1}",
+                "kind": "forklift" if idx % 2 == 0 else "operator",
+                "label": f"{'Forklift' if idx % 2 == 0 else 'Picker'} #{idx + 1} (SIMULATED)",
+                "task": "Inbound Putaway" if idx % 2 == 0 else "Order Picking",
+                "x": round(a.x, 2),
+                "y": round((a.y_start + a.y_end) / 2.0, 2),
+                "route": [[round(a.x, 2), round(a.y_start, 2)], [round(a.x, 2), round(a.y_end, 2)]],
+                "is_simulated": True,
+            }
+        )
+    return {
+        "warehouse_id": wh.id,
+        "is_simulated": True,
+        "label": "SIMULATED — NO LIVE RTLS/IOT TELEMETRY",
+        "agents": agents,
+    }
+
+
+@router.get("/{warehouse_id}/layout-drafts")
+def list_layout_drafts(
+    warehouse_id: str,
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    rows = db.scalars(
+        select(LayoutDraft)
+        .where(LayoutDraft.organization_id == ctx.org_id, LayoutDraft.warehouse_id == warehouse_id)
+        .order_by(LayoutDraft.created_at.desc())
+    ).all()
+    return [
+        {
+            "id": d.id,
+            "name": d.name,
+            "status": d.status,
+            "changes": d.changes,
+            "validation_report": d.validation_report,
+            "created_at": d.created_at,
+        }
+        for d in rows
+    ]
+
+
+@router.post("/{warehouse_id}/layout-drafts", status_code=status.HTTP_201_CREATED)
+def create_layout_draft(
+    warehouse_id: str,
+    payload: LayoutDraftCreate,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    moved_racks = payload.changes.get("moved_racks", [])
+    warnings = []
+    for mr in moved_racks:
+        rx, ry = float(mr.get("x", 0)), float(mr.get("y", 0))
+        if rx < 0 or ry < 0 or rx > wh.length_m or ry > wh.width_m:
+            warnings.append(f"Rack {mr.get('code', mr.get('id'))} position ({rx}, {ry}) exceeds warehouse bounds")
+    validation = {"valid": len(warnings) == 0, "warnings": warnings, "moved_rack_count": len(moved_racks)}
+
+    draft = LayoutDraft(
+        organization_id=ctx.org_id,
+        warehouse_id=wh.id,
+        name=payload.name,
+        status="draft",
+        changes=payload.changes,
+        validation_report=validation,
+        created_by=ctx.user.id,
+    )
+    db.add(draft)
+    record_audit(
+        db,
+        action="layout_draft.created",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="layout_draft",
+        entity_id=draft.id,
+        details={"warehouse_id": wh.id, "valid": validation["valid"]},
+    )
+    db.commit()
+    return {"id": draft.id, "name": draft.name, "status": draft.status, "validation_report": validation}
+
+
+@router.post("/layout-drafts/{draft_id}/approve")
+def approve_layout_draft(
+    draft_id: str,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    draft = db.scalar(select(LayoutDraft).where(LayoutDraft.id == draft_id, LayoutDraft.organization_id == ctx.org_id))
+    if not draft:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Layout draft not found")
+    if draft.validation_report and not draft.validation_report.get("valid", True):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cannot approve draft with validation errors")
+
+    applied = 0
+    for mr in draft.changes.get("moved_racks", []):
+        rk = db.scalar(select(Rack).where(Rack.id == mr.get("id"), Rack.organization_id == ctx.org_id))
+        if rk:
+            if "x" in mr:
+                rk.x = float(mr["x"])
+            if "y" in mr:
+                rk.y = float(mr["y"])
+            applied += 1
+
+    draft.status = "approved"
+    draft.approved_by = ctx.user.id
+    record_audit(
+        db,
+        action="layout_draft.approved",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="layout_draft",
+        entity_id=draft.id,
+        details={"applied_rack_moves": applied},
+    )
+    db.commit()
+    return {"id": draft.id, "status": draft.status, "applied_rack_moves": applied}

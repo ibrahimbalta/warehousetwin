@@ -35,3 +35,4 @@ htmlcov/
 coverage/
 *.log
 docker-compose.override.yml
+backend/backups/
