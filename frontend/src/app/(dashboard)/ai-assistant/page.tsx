@@ -64,7 +64,7 @@ export default function AIAssistantPage() {
 
   const send = useMutation({
     mutationFn: (message: string) =>
-      api.post<Msg & { conversation_id: string }>("/ai/chat", { message, conversation_id: convId }),
+      api.post<Msg & { conversation_id: string }>("/ai/chat", { message, conversation_id: convId, locale: isTr ? "tr" : "en" }),
     onSuccess: (res) => {
       setConvId(res.conversation_id);
       setMessages((m) => [

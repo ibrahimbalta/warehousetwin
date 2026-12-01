@@ -165,10 +165,13 @@ export default function DigitalTwinPage() {
         setStudioMode("simulate");
         return {
           kind: "SIMULATED" as const,
-          content: `${sim.label}\n• Capacity delta: +${sim.deltas.capacity_delta_units} units\n• Utilization delta: ${sim.deltas.utilization_delta_pct}%\n• Picking distance delta: ${sim.deltas.picking_distance_delta_m} m`,
+          content:
+            locale === "tr"
+              ? `${sim.label}\n• Kapasite farkı: +${sim.deltas.capacity_delta_units} birim\n• Doluluk farkı: %${sim.deltas.utilization_delta_pct}\n• Toplama mesafesi farkı: ${sim.deltas.picking_distance_delta_m} m`
+              : `${sim.label}\n• Capacity delta: +${sim.deltas.capacity_delta_units} units\n• Utilization delta: ${sim.deltas.utilization_delta_pct}%\n• Picking distance delta: ${sim.deltas.picking_distance_delta_m} m`,
         };
       }
-      const res = await api.post<{ content: string }>("/ai/chat", { message, warehouse_id: whId });
+      const res = await api.post<{ content: string }>("/ai/chat", { message, warehouse_id: whId, locale });
       return { kind: "ACTUAL" as const, content: res.content };
     },
     onSuccess: (res, message) => {
@@ -617,7 +620,15 @@ export default function DigitalTwinPage() {
             {rightPanel === "ai" && (
               <div className="space-y-3 text-xs">
                 <div className="flex flex-wrap gap-1">
-                  {sector.aiPrompts.map((q) => (
+                  {(locale === "tr"
+                    ? [
+                        "Minimum stoğun altındaki ürünler hangileri?",
+                        "En kısa toplama rotası nedir?",
+                        "Depo doluluk oranı nedir?",
+                        "Gecikme riski olan siparişler hangileri?",
+                      ]
+                    : sector.aiPrompts
+                  ).map((q) => (
                     <button key={q} onClick={() => askAI.mutate(q)} className={`rounded border px-2 py-1 text-left text-[11px] transition ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-400" : "border-slate-700 bg-slate-800/60 text-slate-200 hover:border-cyan-500"}`}>
                       {q}
                     </button>
@@ -631,10 +642,28 @@ export default function DigitalTwinPage() {
                 {aiReply && (
                   <div className={`space-y-1.5 rounded-lg p-2.5 ${lightMode ? "border border-zinc-200 bg-zinc-50 text-zinc-800" : "bg-slate-800/70 text-slate-200"}`}>
                     <Badge variant={aiReply.kind === "SIMULATED" ? "warning" : "success"} className="text-[10px]">
-                      {aiReply.kind === "SIMULATED" ? "SIMULATED SCENARIO" : "VERIFIED LIVE DATA"}
+                      {aiReply.kind === "SIMULATED"
+                        ? locale === "tr" ? "SİMÜLASYON SENARYOSU" : "SIMULATED SCENARIO"
+                        : locale === "tr" ? "DOĞRULANMIŞ CANLI VERİ" : "VERIFIED LIVE DATA"}
                     </Badge>
-                    <p className="whitespace-pre-wrap">{aiReply.content}</p>
-                    {aiHighlightIds.size > 0 && <Badge variant="default">{aiHighlightIds.size} rack(s) highlighted in 3D</Badge>}
+                    <p className="whitespace-pre-wrap">
+                      {aiReply.content.split(/(\*\*[^*]+\*\*|_[^_]+_)/g).map((part, idx) => {
+                        if (part.startsWith("**") && part.endsWith("**")) {
+                          return <strong key={idx} className="font-semibold">{part.slice(2, -2)}</strong>;
+                        }
+                        if (part.startsWith("_") && part.endsWith("_")) {
+                          return <em key={idx} className="italic opacity-75">{part.slice(1, -1)}</em>;
+                        }
+                        return <React.Fragment key={idx}>{part}</React.Fragment>;
+                      })}
+                    </p>
+                    {aiHighlightIds.size > 0 && (
+                      <Badge variant="default">
+                        {locale === "tr"
+                          ? `3D sahnede ${aiHighlightIds.size} raf vurgulandı`
+                          : `${aiHighlightIds.size} rack(s) highlighted in 3D`}
+                      </Badge>
+                    )}
                   </div>
                 )}
               </div>
