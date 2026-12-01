@@ -14,7 +14,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.security import utc_now
+from app.modules.digital_twin.models import DigitalObject
 from app.modules.inventory.models import InventoryBalance, InventoryMovement, Product
+from app.modules.operations.models import DowntimeEvent, WorkOrder
+from app.modules.orders.models import Order, OrderLine
 from app.modules.simulation.routing import optimize_warehouse_route
 from app.modules.warehouses.models import Bin, Warehouse, Zone
 
@@ -206,3 +209,182 @@ def tool_shortest_picking_route(db: Session, org_id: str, warehouse_id: str | No
     res = optimize_warehouse_route(db, org_id=org_id, warehouse=wh, bin_stops=[{"bin_id": b} for b in active_bins], persist=False)
     res["data_timestamp"] = utc_now().isoformat()
     return res
+
+
+def tool_order_delay_risk(db: Session, org_id: str) -> dict[str, Any]:
+    """Identify open outbound orders facing stock shortage or aging >24h."""
+    open_orders = db.scalars(
+        select(Order).where(
+            Order.organization_id == org_id,
+            Order.order_type == "outbound",
+            Order.status.in_(["open", "new", "pending", "allocated"]),
+        )
+    ).all()
+    if not open_orders:
+        return {"data_timestamp": utc_now().isoformat(), "source": "orders+inventory_balances", "at_risk_count": 0, "orders": []}
+
+    avail_by_prod = dict(
+        db.execute(
+            select(
+                InventoryBalance.product_id,
+                func.coalesce(func.sum(InventoryBalance.quantity_on_hand - InventoryBalance.quantity_reserved), 0.0),
+            )
+            .where(InventoryBalance.organization_id == org_id)
+            .group_by(InventoryBalance.product_id)
+        ).all()
+    )
+    now = utc_now()
+    at_risk = []
+    for o in open_orders:
+        lines = db.scalars(select(OrderLine).where(OrderLine.order_id == o.id)).all()
+        shortage_skus = []
+        for ln in lines:
+            avail = float(avail_by_prod.get(ln.product_id, 0.0))
+            if avail < ln.quantity and o.status != "allocated":
+                shortage_skus.append({"product_id": ln.product_id, "needed": ln.quantity, "available": round(avail, 2)})
+        age_hours = round((now - o.created_at.replace(tzinfo=now.tzinfo)).total_seconds() / 3600.0, 1) if o.created_at else 0.0
+        if shortage_skus or age_hours >= 24.0:
+            at_risk.append(
+                {
+                    "order_number": o.order_number,
+                    "status": o.status,
+                    "age_hours": age_hours,
+                    "shortage_lines": len(shortage_skus),
+                    "reason": "Stock shortage" if shortage_skus else f"Unshipped for {age_hours}h",
+                }
+            )
+    return {
+        "data_timestamp": now.isoformat(),
+        "source": "orders+inventory_balances",
+        "at_risk_count": len(at_risk),
+        "orders": at_risk[:10],
+    }
+
+
+def tool_inventory_cost_drivers(db: Session, org_id: str, window_days: int = 30) -> dict[str, Any]:
+    """Explain top inventory cost drivers from actual on-hand valuation and recent inbound receipts."""
+    since = utc_now() - timedelta(days=window_days)
+    bal_rows = db.execute(
+        select(Product.sku, Product.name, Product.unit_cost, func.coalesce(func.sum(InventoryBalance.quantity_on_hand), 0.0))
+        .join(InventoryBalance, InventoryBalance.product_id == Product.id)
+        .where(InventoryBalance.organization_id == org_id)
+        .group_by(Product.id)
+    ).all()
+    valued = []
+    total_val = 0.0
+    for sku, name, cost, qty in bal_rows:
+        val = float(qty) * float(cost or 0.0)
+        total_val += val
+        valued.append({"sku": sku, "name": name, "on_hand": round(float(qty), 2), "value_usd": round(val, 2)})
+    valued.sort(key=lambda x: x["value_usd"], reverse=True)
+
+    inbound_val = float(
+        db.scalar(
+            select(func.coalesce(func.sum(InventoryMovement.quantity_delta * Product.unit_cost), 0.0))
+            .join(Product, Product.id == InventoryMovement.product_id)
+            .where(
+                InventoryMovement.organization_id == org_id,
+                InventoryMovement.created_at >= since,
+                InventoryMovement.quantity_delta > 0,
+            )
+        )
+        or 0.0
+    )
+    return {
+        "data_timestamp": utc_now().isoformat(),
+        "source": "inventory_balances+inventory_movements",
+        "window_days": window_days,
+        "total_inventory_value_usd": round(total_val, 2),
+        "recent_inbound_value_usd": round(inbound_val, 2),
+        "top_cost_drivers": valued[:5],
+    }
+
+
+def tool_asset_downtime_oee(db: Session, org_id: str, warehouse_id: str | None = None) -> dict[str, Any]:
+    """Identify assets with highest downtime and compute grounded OEE from WorkOrders and DowntimeEvents."""
+    dt_stmt = select(DowntimeEvent).where(DowntimeEvent.organization_id == org_id)
+    wo_stmt = select(WorkOrder).where(WorkOrder.organization_id == org_id, WorkOrder.status != "cancelled")
+    if warehouse_id:
+        dt_stmt = dt_stmt.where(DowntimeEvent.warehouse_id == warehouse_id)
+        wo_stmt = wo_stmt.where(WorkOrder.warehouse_id == warehouse_id)
+
+    dts = db.scalars(dt_stmt).all()
+    wos = db.scalars(wo_stmt).all()
+    objs = {o.id: o for o in db.scalars(select(DigitalObject).where(DigitalObject.organization_id == org_id)).all()}
+
+    by_asset: dict[str, float] = {}
+    for d in dts:
+        label = objs[d.digital_object_id].code if d.digital_object_id and d.digital_object_id in objs else "Unassigned Facility"
+        by_asset[label] = by_asset.get(label, 0.0) + d.duration_minutes
+
+    ranked = sorted(
+        [{"asset_code": k, "downtime_minutes": round(v, 1)} for k, v in by_asset.items()],
+        key=lambda x: x["downtime_minutes"],
+        reverse=True,
+    )
+    total_planned = sum(w.planned_units for w in wos)
+    total_completed = sum(w.completed_units for w in wos)
+    total_defects = sum(w.defect_units for w in wos)
+    total_dt = sum(d.duration_minutes for d in dts)
+    oee_pct = None
+    if total_planned > 0:
+        planned_min = max(480.0, len(wos) * 480.0)
+        avail = max(0.0, min(1.0, (planned_min - total_dt) / planned_min))
+        perf = max(0.0, min(1.0, total_completed / total_planned))
+        qual = max(0.0, min(1.0, (total_completed - total_defects) / total_completed)) if total_completed > 0 else 1.0
+        oee_pct = round(avail * perf * qual * 100.0, 1)
+
+    return {
+        "data_timestamp": utc_now().isoformat(),
+        "source": "work_orders+downtime_events+digital_objects",
+        "total_downtime_minutes": round(total_dt, 1),
+        "oee_pct": oee_pct,
+        "top_downtime_assets": ranked[:5],
+    }
+
+
+def tool_slotting_optimization(db: Session, org_id: str, warehouse_id: str | None = None) -> dict[str, Any]:
+    """Identify fast-moving outbound SKUs stored far from staging (high x+y travel distance)."""
+    since = utc_now() - timedelta(days=30)
+    vel_rows = db.execute(
+        select(InventoryMovement.product_id, func.coalesce(func.sum(func.abs(InventoryMovement.quantity_delta)), 0.0))
+        .where(
+            InventoryMovement.organization_id == org_id,
+            InventoryMovement.created_at >= since,
+            InventoryMovement.quantity_delta < 0,
+        )
+        .group_by(InventoryMovement.product_id)
+    ).all()
+    vel_map = {pid: float(v) for pid, v in vel_rows}
+
+    bal_stmt = (
+        select(InventoryBalance, Product, Bin)
+        .join(Product, Product.id == InventoryBalance.product_id)
+        .join(Bin, Bin.id == InventoryBalance.bin_id)
+        .where(InventoryBalance.organization_id == org_id, InventoryBalance.quantity_on_hand > 0)
+    )
+    if warehouse_id:
+        bal_stmt = bal_stmt.where(InventoryBalance.warehouse_id == warehouse_id)
+
+    candidates = []
+    for _bal, prod, bn in db.execute(bal_stmt).all():
+        vel = vel_map.get(prod.id, 0.0)
+        dist = round(float(bn.x) + float(bn.y), 1)
+        if vel > 0 and dist > 15.0:
+            candidates.append(
+                {
+                    "sku": prod.sku,
+                    "product_name": prod.name,
+                    "current_bin": bn.code,
+                    "travel_distance_m": dist,
+                    "outbound_30d_units": round(vel, 1),
+                    "priority_score": round(vel * dist, 1),
+                }
+            )
+    candidates.sort(key=lambda x: x["priority_score"], reverse=True)
+    return {
+        "data_timestamp": utc_now().isoformat(),
+        "source": "inventory_movements+bins",
+        "window_days": 30,
+        "candidates": candidates[:5],
+    }

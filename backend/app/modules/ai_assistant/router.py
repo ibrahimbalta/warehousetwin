@@ -13,12 +13,16 @@ from app.core.deps import TenantContext, require
 from app.core.security import utc_now
 from app.db.session import get_db
 from app.modules.ai_assistant.tools import (
+    tool_asset_downtime_oee,
     tool_detect_anomalies,
     tool_forecast_demand,
+    tool_inventory_cost_drivers,
     tool_low_stock,
+    tool_order_delay_risk,
     tool_overloaded_zones,
     tool_recommend_storage,
     tool_shortest_picking_route,
+    tool_slotting_optimization,
     tool_slow_moving_products,
     tool_warehouse_utilization,
 )
@@ -115,6 +119,41 @@ def _dispatch_tools(db: Session, org_id: str, question: str, warehouse_id: str |
         else:
             sections.append("No statistical movement anomalies detected.")
 
+    if any(k in q for k in ("delay", "late", "risk", "gecik", "sipariş")):
+        res = tool_order_delay_risk(db, org_id)
+        calls.append({"tool": "analyze_order_delay_risk", "result": res})
+        if res["at_risk_count"] == 0:
+            sections.append("**Order Delay Risk:** No open outbound orders currently face stock shortages or >24h aging.")
+        else:
+            o_txt = ", ".join(f"{o['order_number']} ({o['reason']})" for o in res["orders"][:5])
+            sections.append(f"**Orders at Risk of Delay ({res['at_risk_count']}):** {o_txt}.")
+
+    if any(k in q for k in ("cost", "expensive", "capital", "maliyet", "değer")):
+        res = tool_inventory_cost_drivers(db, org_id)
+        calls.append({"tool": "analyze_inventory_cost_drivers", "result": res})
+        top_c = ", ".join(f"{c['sku']} (${c['value_usd']})" for c in res["top_cost_drivers"][:4]) or "None"
+        sections.append(
+            f"**Inventory Cost Analysis (30d):** Total valuation **${res['total_inventory_value_usd']}**; recent 30d inbound receipts **${res['recent_inbound_value_usd']}**. Top capital drivers: {top_c}."
+        )
+
+    if any(k in q for k in ("downtime", "oee", "machine", "makine", "duruş", "arıza")):
+        res = tool_asset_downtime_oee(db, org_id, warehouse_id)
+        calls.append({"tool": "analyze_asset_downtime_oee", "result": res})
+        top_d = ", ".join(f"{a['asset_code']} ({a['downtime_minutes']} min)" for a in res["top_downtime_assets"][:4]) or "None"
+        oee_str = f"**{res['oee_pct']}%**" if res["oee_pct"] is not None else "Insufficient work orders"
+        sections.append(
+            f"**Asset Downtime & OEE:** Total downtime **{res['total_downtime_minutes']} min** | Grounded OEE: {oee_str}. Highest downtime assets: {top_d}."
+        )
+
+    if any(k in q for k in ("closer", "move", "relocate", "yakın", "taşı")):
+        res = tool_slotting_optimization(db, org_id, warehouse_id)
+        calls.append({"tool": "optimize_slotting_proximity", "result": res})
+        if res["candidates"]:
+            c_txt = ", ".join(f"{c['sku']} (bin {c['current_bin']}, {c['travel_distance_m']}m, {c['outbound_30d_units']} out/30d)" for c in res["candidates"][:4])
+            sections.append(f"**Recommended Slotting Moves (Closer to Picking/Staging):** {c_txt}.")
+        else:
+            sections.append("**Slotting Optimization:** No high-velocity SKUs are currently stored far (>15m) from staging.")
+
     if not calls:
         # Operational summary across core tools
         u = tool_warehouse_utilization(db, org_id)
@@ -202,8 +241,8 @@ def chat_with_assistant(payload: ChatRequest, ctx: TenantContext = Depends(requi
                     {
                         "role": "system",
                         "content": (
-                            "You are WAREHOUSE TWIN AI Assistant. Answer concisely using ONLY the structured tool JSON below. "
-                            "Never fabricate inventory quantities or metrics. Always preserve data timestamps and flag missing data."
+                            "You are BayTwin AI Operations Engine. Answer concisely using ONLY the structured tool JSON below. "
+                            "Never fabricate inventory quantities, OEE, or metrics. Always preserve data timestamps and flag missing data."
                         ),
                     },
                     {"role": "user", "content": f"Question: {payload.message}\n\nVerified Tool Outputs:\n{json.dumps(tool_calls, default=str)}"},
@@ -234,6 +273,9 @@ def chat_with_assistant(payload: ChatRequest, ctx: TenantContext = Depends(requi
                 elif isinstance(entry, dict) and entry.get("warehouse_code"):
                     citations.append({"type": "warehouse", "label": entry["warehouse_code"], "href": "/digital-twin"})
 
+    sources = sorted({str(tc.get("result", {}).get("source", tc.get("tool", "database"))) for tc in tool_calls})
+    is_forecast = any(tc.get("tool") == "forecast_next_month_demand" for tc in tool_calls)
+
     db.commit()
     return {
         "conversation_id": conv.id,
@@ -242,5 +284,11 @@ def chat_with_assistant(payload: ChatRequest, ctx: TenantContext = Depends(requi
         "content": answer,
         "tool_calls": tool_calls,
         "citations": citations,
+        "provenance": {
+            "classification": "FORECAST" if is_forecast else "ACTUAL",
+            "data_sources": sources,
+            "grounded_tools_count": len(tool_calls),
+            "verified_at": now.isoformat(),
+        },
         "data_timestamp": now,
     }

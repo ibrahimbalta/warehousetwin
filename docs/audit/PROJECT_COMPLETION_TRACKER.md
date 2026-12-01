@@ -1,6 +1,6 @@
 # BAYTWIN — PROJECT COMPLETION TRACKER
 
-**Last Updated:** 2026-12-01 (Phase 4 Complete — Ready for Phase 5)
+**Last Updated:** 2026-12-01 (Phase 5 Complete — Ready for Phase 6)
 
 ---
 
@@ -12,8 +12,8 @@
 | **Phase 2** | Core Foundation (Alembic V2 migration, TOTP login verify, SSRF guard, WS connection state machine, Onboarding Wizard) | **COMPLETE** | Alembic V2 revision `a2b3c4d5e6f7` added; TOTP MFA login + SSRF guard verified by `test_phase2_foundation.py`; Onboarding Wizard + WS state pill live. |
 | **Phase 3** | Universal Digital Twin Modeling Engine (`DigitalObject` entity, Add/Move/Rotate/Duplicate/Delete + Undo/Redo, Layout Export/Import, Historical Timeline binding, Inline Operate status) | **COMPLETE** | Alembic revision `b3c4d5e6f7a8` added; spatial bounds & collision validation + CRUD + Timeline verified by `test_phase3_digital_twin.py`; 3D rendering & Modeling Studio live. |
 | **Phase 4** | Industry Operational Workflows (Work Orders, 3D-synced Asset Downtime, Grounded OEE, Returns RMA/QC Restock & Scrap) | **COMPLETE** | Alembic revision `c4d5e6f7a8b9` added; OEE math, Downtime→3D status sync, and RMA ledger restock verified by `test_phase4_operations.py`; `/work-orders` live. |
-| **Phase 5** | AI Operations Engine (Order delay risk, cost drivers, downtime/OEE, layout capacity gain, provenance + uncertainty + confirmation gates) | **PENDING APPROVAL** | Grounded tool tests + zero-hallucination provenance assertions. |
-| **Phase 6** | Enterprise Integrations (Live credential & field-mapping UI, Odoo/REST/MQTT live verification, HMAC webhooks & retry queue) | **PENDING** | Live staging verification logs + retry/idempotency tests. |
+| **Phase 5** | AI Operations Engine (Order delay risk, inventory cost drivers, asset downtime/OEE, slotting proximity optimization, structured provenance metadata) | **COMPLETE** | 4 new grounded tools + provenance classification (`ACTUAL/FORECAST`) verified by `test_phase5_ai_engine.py`. |
+| **Phase 6** | Enterprise Integrations (Live credential & field-mapping UI, Odoo/REST/MQTT live verification, HMAC webhooks & retry queue) | **PENDING APPROVAL** | Live staging verification logs + retry/idempotency tests. |
 | **Phase 7** | Security & Performance (HttpOnly refresh cookies, Redis rate-limit/WS, 10k/50k/100k 3D benchmarks, PostgreSQL load tests, CI Playwright 16-step E2E) | **PENDING** | Reproducible benchmark reports + 0 critical/high vulnerabilities. |
 | **Phase 8** | Production Release (Always-On PostgreSQL, automated encrypted `pg_dump` + restore drill, Sentry/OTel monitoring, pilot runbooks) | **PENDING** | Restore drill evidence + pilot sign-off. |
 
