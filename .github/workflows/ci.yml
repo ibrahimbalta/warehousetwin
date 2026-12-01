@@ -24,6 +24,40 @@ jobs:
         working-directory: backend
         run: pytest tests/ -v --tb=short
 
+  backend-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: baytwin
+          POSTGRES_PASSWORD: baytwin_ci_password
+          POSTGRES_DB: baytwin_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://baytwin:baytwin_ci_password@localhost:5432/baytwin_ci
+      ENVIRONMENT: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Verify Alembic Migrations on PostgreSQL 16
+        working-directory: backend
+        run: alembic upgrade head
+      - name: Run Phase 7 E2E & Security Tests on PostgreSQL 16
+        working-directory: backend
+        run: pytest tests/test_phase7_e2e_16steps.py tests/test_phase2_foundation.py tests/test_phase6_integrations.py -v --tb=short
+
   frontend:
     runs-on: ubuntu-latest
     steps:

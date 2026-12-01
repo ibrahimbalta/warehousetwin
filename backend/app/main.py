@@ -1,4 +1,5 @@
 import time
+import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
@@ -76,12 +77,17 @@ async def security_and_rate_limit_middleware(request: Request, call_next):
             return JSONResponse({"detail": "Rate limit exceeded"}, status_code=429)
         bucket.append(now)
 
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
     response = await call_next(request)
+    response.headers["X-Request-Id"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if request.url.path.startswith(f"{settings.API_V1_PREFIX}/auth"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
     return response
 
 
