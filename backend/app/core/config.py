@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 14
 
     # CORS
-    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000,https://warehouse-a92fa.web.app,https://warehouse-a92fa.firebaseapp.com"
 
     # Optional external services
     REDIS_URL: str = "redis://localhost:6379/0"

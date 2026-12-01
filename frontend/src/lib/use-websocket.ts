@@ -11,9 +11,15 @@ export function useWebSocket(onMessage?: EventHandler) {
     const token = localStorage.getItem("wt_access_token");
     if (!token || !activeOrgId) return null;
 
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const host = window.location.host;
-    const url = `${protocol}//${host}/ws/live?token=${encodeURIComponent(token)}&org_id=${encodeURIComponent(activeOrgId)}`;
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+    let wsBase: string;
+    if (apiBase) {
+      wsBase = apiBase.replace(/^https:\/\//, "wss://").replace(/^http:\/\//, "ws://");
+    } else {
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      wsBase = `${protocol}//${window.location.host}`;
+    }
+    const url = `${wsBase}/ws/live?token=${encodeURIComponent(token)}&org_id=${encodeURIComponent(activeOrgId)}`;
 
     const ws = new WebSocket(url);
     wsRef.current = ws;

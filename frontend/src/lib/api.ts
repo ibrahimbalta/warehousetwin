@@ -21,10 +21,12 @@ export class ApiError extends Error {
   }
 }
 
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+
 async function request<T = unknown>(path: string, opts: FetchOptions = {}): Promise<T> {
   const { method = "GET", body, headers: extraHeaders = {}, params } = opts;
 
-  let url = path.startsWith("http") ? path : `/api/v1${path}`;
+  let url = path.startsWith("http") ? path : `${API_BASE}/api/v1${path}`;
   if (params) {
     const sp = new URLSearchParams(params);
     url += `?${sp.toString()}`;

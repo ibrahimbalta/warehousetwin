@@ -1,0 +1,31 @@
+# Render.com 1-Click Blueprint for BayTwin Backend + PostgreSQL
+# Connect repo https://github.com/ibrahimbalta/warehousetwin on https://dashboard.render.com/blueprints
+services:
+  - type: web
+    name: baytwin-api
+    runtime: docker
+    dockerfilePath: ./infra/backend.Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: WORKERS
+        value: "1"
+      - key: CORS_ORIGINS
+        value: "https://warehouse-a92fa.web.app,https://warehouse-a92fa.firebaseapp.com,http://localhost:3000"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: baytwin-db
+          property: connectionString
+
+databases:
+  - name: baytwin-db
+    plan: free
+    databaseName: baytwin
+    user: baytwin
