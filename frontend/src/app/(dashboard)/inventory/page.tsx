@@ -1,7 +1,7 @@
 ﻿"use client";
 import React, { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Package, Upload, ArrowRightLeft, Search, Download, Plus, AlertTriangle, FileSpreadsheet } from "lucide-react";
+import { Package, Upload, ArrowRightLeft, Search, Download, Plus, AlertTriangle, FileSpreadsheet, ShoppingBag, CheckCircle2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +42,26 @@ interface MovementItem {
 interface WarehouseItem { id: string; code: string; name: string }
 interface ProductItem { id: string; sku: string; name: string; unit: string }
 interface BinItem { id: string; code: string }
+interface ReplenishmentItem {
+  product_id: string;
+  sku: string;
+  product_name: string;
+  unit: string;
+  available_qty: number;
+  min_stock: number;
+  reorder_point: number;
+  suggested_order_qty: number;
+  uom_hint?: string | null;
+  unit_cost: number;
+  estimated_cost: number;
+  urgency: "CRITICAL" | "WARNING";
+}
+interface ReplenishmentPlan {
+  total_items: number;
+  critical_count: number;
+  total_estimated_cost: number;
+  items: ReplenishmentItem[];
+}
 
 export default function InventoryPage() {
   const isTr = useLocaleStore((s) => s.locale) === "tr";
@@ -100,6 +120,37 @@ export default function InventoryPage() {
   const { data: products = [] } = useQuery<ProductItem[]>({
     queryKey: ["products"],
     queryFn: () => api.get("/products"),
+  });
+
+  const { data: replenishmentPlan, isLoading: repLoading } = useQuery<ReplenishmentPlan>({
+    queryKey: ["replenishment-plan"],
+    queryFn: () => api.get("/inventory/replenishment-plan"),
+  });
+
+  const [poCreatedMsg, setPoCreatedMsg] = useState("");
+  const createPoMutation = useMutation({
+    mutationFn: () => {
+      const targetWh = activeWhId || warehouses[0]?.id;
+      if (!targetWh || !replenishmentPlan || replenishmentPlan.items.length === 0) {
+        throw new Error(tr("Sipariş oluşturulacak kritik ürün veya depo bulunamadı.", "No critical items or warehouse found."));
+      }
+      return api.post<{ order_number: string; line_count: number }>("/inventory/replenishment-plan/create-po", {
+        warehouse_id: targetWh,
+        supplier_name: isTr ? "Otomatik İkmal Tedarikçisi" : "Auto Replenishment Supplier",
+        lines: replenishmentPlan.items.slice(0, 50).map((it) => ({
+          product_id: it.product_id,
+          quantity: it.suggested_order_qty,
+        })),
+      });
+    },
+    onSuccess: (res) => {
+      setPoCreatedMsg(
+        isTr
+          ? `Tedarik siparişi oluşturuldu: ${res.order_number} (${res.line_count} kalem). Siparişler ekranından takip edebilirsiniz.`
+          : `Purchase order created: ${res.order_number} (${res.line_count} lines). Track it under Orders.`
+      );
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
   });
 
   const activeWhId = quickForm.warehouse_id || warehouses[0]?.id || "";
@@ -309,7 +360,24 @@ export default function InventoryPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-slate-600">{tr("Açıklama / Neden", "Reason / Note")}</label>
+                  <label className="text-xs font-medium text-slate-600">{tr("Açıklama / Neden (Hızlı Seçim)", "Reason / Quick Tag")}</label>
+                  <div className="mb-1.5 mt-1 flex flex-wrap gap-1">
+                    {[
+                      { tr: "Kırık / Hasarlı (Fire)", en: "Damaged / Scrap", type: "issue" as const },
+                      { tr: "Müşteri İadesi (Satılabilir)", en: "Customer Return (RMA)", type: "receipt" as const },
+                      { tr: "SKT Geçti / İmha", en: "Expired / Disposal", type: "issue" as const },
+                      { tr: "Tedarikçi Mal Kabulü", en: "Supplier Receipt", type: "receipt" as const },
+                    ].map((tag) => (
+                      <button
+                        key={tag.en}
+                        type="button"
+                        onClick={() => setQuickForm({ ...quickForm, movement_type: tag.type, reason: isTr ? tag.tr : tag.en })}
+                        className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:border-blue-400 hover:bg-blue-50"
+                      >
+                        {isTr ? tag.tr : tag.en}
+                      </button>
+                    ))}
+                  </div>
                   <Input value={quickForm.reason} onChange={(e) => setQuickForm({ ...quickForm, reason: e.target.value })} placeholder={tr("örn. Tedarikçi teslimatı veya satış çıkışı", "e.g. Supplier delivery or customer dispatch")} />
                 </div>
 
@@ -336,6 +404,15 @@ export default function InventoryPage() {
             <TabsTrigger value="import">
               <Upload className="mr-2 h-4 w-4" />
               {tr("CSV / Excel İçe Aktarma", "CSV / Excel Import")}
+            </TabsTrigger>
+            <TabsTrigger value="replenishment">
+              <ShoppingBag className="mr-2 h-4 w-4" />
+              {tr("Satın Alma & İkmal", "Auto Replenishment")}
+              {replenishmentPlan && replenishmentPlan.total_items > 0 && (
+                <Badge variant="destructive" className="ml-1.5 text-[10px]">
+                  {replenishmentPlan.total_items}
+                </Badge>
+              )}
             </TabsTrigger>
           </TabsList>
 
@@ -490,6 +567,87 @@ export default function InventoryPage() {
                     {tr("Başarısız", "Failed")}: {importResult.failed_count}
                   </span>
                 </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="replenishment">
+          <Card>
+            <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-3">
+              <div>
+                <CardTitle>{tr("Otomatik İkmal & Satın Alma Önerisi", "Auto-Replenishment & Purchase Order Plan")}</CardTitle>
+                <p className="mt-1 text-xs text-slate-500">
+                  {tr(
+                    "Minimum stok veya yeniden sipariş eşiğinin altına düşen tüm ürünler canlı bakiyelerden otomatik hesaplanır.",
+                    "Automatically calculated from live balances vs. min stock & reorder points across all active products."
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {replenishmentPlan && replenishmentPlan.total_items > 0 && (
+                  <Button onClick={() => createPoMutation.mutate()} disabled={createPoMutation.isPending}>
+                    <ShoppingBag className="mr-2 h-4 w-4" />
+                    {createPoMutation.isPending
+                      ? tr("Sipariş Oluşturuluyor...", "Creating PO...")
+                      : tr(`Tek Tıkla Tedarik Siparişi Oluştur (${replenishmentPlan.total_items})`, `Create Purchase Order (${replenishmentPlan.total_items})`)}
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {poCreatedMsg && (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  {poCreatedMsg}
+                </div>
+              )}
+              {repLoading ? (
+                <div className="p-8 text-center text-slate-500">{tr("İkmal planı hesaplanıyor...", "Calculating replenishment plan...")}</div>
+              ) : !replenishmentPlan || replenishmentPlan.items.length === 0 ? (
+                <div className="p-10 text-center text-sm text-emerald-700">
+                  {tr("Harika! Şu an kritik veya yeniden sipariş seviyesinin altında ürün bulunmuyor.", "All active products are above reorder thresholds.")}
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{tr("Aciliyet", "Urgency")}</TableHead>
+                      <TableHead>SKU</TableHead>
+                      <TableHead>{tr("Ürün", "Product")}</TableHead>
+                      <TableHead>{tr("Mevcut / Eşik", "Avail / Threshold")}</TableHead>
+                      <TableHead>{tr("Önerilen Sipariş", "Suggested Order")}</TableHead>
+                      <TableHead>{tr("Tahmini Tutar", "Est. Cost")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {replenishmentPlan.items.map((it) => (
+                      <TableRow key={it.product_id}>
+                        <TableCell>
+                          <Badge variant={it.urgency === "CRITICAL" ? "destructive" : "warning"}>
+                            {it.urgency === "CRITICAL" ? tr("KRİTİK", "CRITICAL") : tr("UYARI", "WARNING")}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-mono text-blue-700">{it.sku}</TableCell>
+                        <TableCell className="font-medium text-slate-900">{it.product_name}</TableCell>
+                        <TableCell className="text-xs">
+                          <b>{formatNumber(it.available_qty)}</b> / {formatNumber(Math.max(it.reorder_point, it.min_stock))} {it.unit}
+                        </TableCell>
+                        <TableCell>
+                          <span className="font-bold text-slate-900">
+                            {formatNumber(it.suggested_order_qty)} {it.unit}
+                          </span>
+                          {it.uom_hint && (
+                            <span className="ml-1.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              ≈ {it.uom_hint}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">${formatNumber(Math.round(it.estimated_cost))}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
             </CardContent>
           </Card>

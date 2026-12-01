@@ -1,5 +1,6 @@
 import json
-from datetime import date
+import math
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
@@ -19,6 +20,7 @@ from app.modules.inventory.models import (
     SerialNumber,
 )
 from app.modules.inventory.service import apply_stock_movement, run_import
+from app.modules.orders.models import Order, OrderLine
 from app.modules.warehouses.models import Bin, Warehouse
 from app.modules.warehouses.service import ensure_warehouse_access
 
@@ -28,6 +30,11 @@ router = APIRouter(tags=["Products & Inventory"])
 class CategoryCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     parent_id: str | None = None
+
+
+class UomConversion(BaseModel):
+    unit: str = Field(min_length=1, max_length=24)
+    factor: float = Field(gt=0)
 
 
 class ProductCreate(BaseModel):
@@ -46,6 +53,9 @@ class ProductCreate(BaseModel):
     track_batches: bool = False
     track_serials: bool = False
     track_expiry: bool = False
+    oem_codes: list[str] = Field(default_factory=list)
+    variant_info: str | None = None
+    uom_conversions: list[UomConversion] = Field(default_factory=list)
 
 
 class ProductUpdate(BaseModel):
@@ -59,6 +69,9 @@ class ProductUpdate(BaseModel):
     max_stock: float | None = Field(default=None, ge=0)
     reorder_point: float | None = Field(default=None, ge=0)
     is_active: bool | None = None
+    oem_codes: list[str] | None = None
+    variant_info: str | None = None
+    uom_conversions: list[UomConversion] | None = None
 
 
 class StockAdjustmentRequest(BaseModel):
@@ -101,37 +114,60 @@ def create_category(payload: CategoryCreate, ctx: TenantContext = Depends(requir
     return {"id": c.id, "name": c.name, "parent_id": c.parent_id}
 
 
+def _extract_product_meta(p: Product) -> tuple[list[str], str | None, list[dict]]:
+    sr = p.storage_requirements if isinstance(p.storage_requirements, dict) else {}
+    oem_codes = [str(c) for c in sr.get("oem_codes", []) if str(c).strip()]
+    variant_info = sr.get("variant_info")
+    uom_conversions = sr.get("uom_conversions", []) if isinstance(sr.get("uom_conversions"), list) else []
+    return oem_codes, variant_info, uom_conversions
+
+
 @router.get("/products")
 def list_products(q: str | None = None, ctx: TenantContext = Depends(require("inventory:read")), db: Session = Depends(get_db)):
     stmt = select(Product).where(Product.organization_id == ctx.org_id)
-    if q:
-        stmt = stmt.where((Product.sku.ilike(f"%{q}%")) | (Product.name.ilike(f"%{q}%")) | (Product.barcode.ilike(f"%{q}%")))
     prods = db.scalars(stmt.order_by(Product.sku)).all()
+    if q:
+        ql = q.strip().lower()
+        filtered = []
+        for p in prods:
+            oem_codes, variant_info, _ = _extract_product_meta(p)
+            haystack = " ".join(
+                [p.sku, p.name, p.barcode or "", variant_info or "", " ".join(oem_codes)]
+            ).lower()
+            if ql in haystack:
+                filtered.append(p)
+        prods = filtered
     cats = {c.id: c.name for c in db.scalars(select(ProductCategory).where(ProductCategory.organization_id == ctx.org_id)).all()}
-    return [
-        {
-            "id": p.id,
-            "sku": p.sku,
-            "name": p.name,
-            "description": p.description,
-            "barcode": p.barcode,
-            "category_id": p.category_id,
-            "category_name": cats.get(p.category_id) if p.category_id else None,
-            "unit": p.unit,
-            "weight_kg": p.weight_kg,
-            "volume_m3": p.volume_m3,
-            "unit_cost": p.unit_cost,
-            "min_stock": p.min_stock,
-            "max_stock": p.max_stock,
-            "reorder_point": p.reorder_point,
-            "track_batches": p.track_batches,
-            "track_serials": p.track_serials,
-            "track_expiry": p.track_expiry,
-            "is_active": p.is_active,
-            "source_system": p.source_system,
-        }
-        for p in prods
-    ]
+    result = []
+    for p in prods:
+        oem_codes, variant_info, uom_conversions = _extract_product_meta(p)
+        result.append(
+            {
+                "id": p.id,
+                "sku": p.sku,
+                "name": p.name,
+                "description": p.description,
+                "barcode": p.barcode,
+                "category_id": p.category_id,
+                "category_name": cats.get(p.category_id) if p.category_id else None,
+                "unit": p.unit,
+                "weight_kg": p.weight_kg,
+                "volume_m3": p.volume_m3,
+                "unit_cost": p.unit_cost,
+                "min_stock": p.min_stock,
+                "max_stock": p.max_stock,
+                "reorder_point": p.reorder_point,
+                "track_batches": p.track_batches,
+                "track_serials": p.track_serials,
+                "track_expiry": p.track_expiry,
+                "oem_codes": oem_codes,
+                "variant_info": variant_info,
+                "uom_conversions": uom_conversions,
+                "is_active": p.is_active,
+                "source_system": p.source_system,
+            }
+        )
+    return result
 
 
 @router.post("/products", status_code=status.HTTP_201_CREATED)
@@ -139,7 +175,15 @@ def create_product(payload: ProductCreate, ctx: TenantContext = Depends(require(
     sku = payload.sku.strip().upper()
     if db.scalar(select(Product).where(Product.organization_id == ctx.org_id, Product.sku == sku)):
         raise HTTPException(status.HTTP_409_CONFLICT, f"SKU {sku} already exists")
-    p = Product(organization_id=ctx.org_id, **{**payload.model_dump(), "sku": sku})
+    data = payload.model_dump(exclude={"oem_codes", "variant_info", "uom_conversions"})
+    sr: dict = {}
+    if payload.oem_codes:
+        sr["oem_codes"] = [c.strip().upper() for c in payload.oem_codes if c.strip()]
+    if payload.variant_info and payload.variant_info.strip():
+        sr["variant_info"] = payload.variant_info.strip()
+    if payload.uom_conversions:
+        sr["uom_conversions"] = [{"unit": u.unit.strip().upper(), "factor": float(u.factor)} for u in payload.uom_conversions]
+    p = Product(organization_id=ctx.org_id, **{**data, "sku": sku, "storage_requirements": sr or None})
     db.add(p)
     record_audit(db, action="product.created", organization_id=ctx.org_id, user_id=ctx.user.id, entity_type="product", details={"sku": sku})
     db.commit()
@@ -156,7 +200,19 @@ def update_product(
     p = db.scalar(select(Product).where(Product.id == product_id, Product.organization_id == ctx.org_id))
     if not p:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    sr = dict(p.storage_requirements) if isinstance(p.storage_requirements, dict) else {}
+    if "oem_codes" in updates:
+        raw_oems = updates.pop("oem_codes") or []
+        sr["oem_codes"] = [c.strip().upper() for c in raw_oems if c.strip()]
+    if "variant_info" in updates:
+        vi = updates.pop("variant_info")
+        sr["variant_info"] = vi.strip() if isinstance(vi, str) and vi.strip() else None
+    if "uom_conversions" in updates:
+        raw_uoms = updates.pop("uom_conversions") or []
+        sr["uom_conversions"] = [{"unit": u["unit"].strip().upper(), "factor": float(u["factor"])} for u in raw_uoms]
+    p.storage_requirements = sr or None
+    for k, v in updates.items():
         setattr(p, k, v)
     db.commit()
     return {"id": p.id, "sku": p.sku, "name": p.name}
@@ -457,3 +513,127 @@ def recommend_putaway_bins(
         "recommended": ranked[0] if ranked else None,
         "alternatives": ranked[:5],
     }
+
+
+class ReplenishmentPoLine(BaseModel):
+    product_id: str
+    quantity: float = Field(gt=0)
+
+
+class ReplenishmentPoRequest(BaseModel):
+    warehouse_id: str
+    supplier_name: str = Field(default="Auto Replenishment Supplier", min_length=1, max_length=200)
+    lines: list[ReplenishmentPoLine] = Field(min_length=1)
+
+
+@router.get("/inventory/replenishment-plan")
+def get_replenishment_plan(
+    warehouse_id: str | None = None,
+    ctx: TenantContext = Depends(require("inventory:read")),
+    db: Session = Depends(get_db),
+):
+    """Compute real-time replenishment / purchase order recommendations from live stock vs min_stock & reorder_point."""
+    prods = db.scalars(
+        select(Product).where(Product.organization_id == ctx.org_id, Product.is_active.is_(True)).order_by(Product.sku)
+    ).all()
+    bal_stmt = select(
+        InventoryBalance.product_id,
+        func.coalesce(func.sum(InventoryBalance.quantity_on_hand - InventoryBalance.quantity_reserved), 0.0),
+    ).where(InventoryBalance.organization_id == ctx.org_id)
+    if warehouse_id:
+        ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+        bal_stmt = bal_stmt.where(InventoryBalance.warehouse_id == warehouse_id)
+    bal_rows = db.execute(bal_stmt.group_by(InventoryBalance.product_id)).all()
+    avail_map = {pid: round(float(qty), 2) for pid, qty in bal_rows}
+
+    items = []
+    total_estimated_cost = 0.0
+    for p in prods:
+        threshold = max(float(p.reorder_point or 0), float(p.min_stock or 0))
+        if threshold <= 0:
+            continue
+        avail = avail_map.get(p.id, 0.0)
+        if avail > threshold:
+            continue
+        target = float(p.max_stock) if (p.max_stock and p.max_stock > threshold) else round(threshold * 2.0, 2)
+        suggested_qty = max(1.0, round(target - avail, 2))
+        est_cost = round(suggested_qty * float(p.unit_cost or 0.0), 2)
+        total_estimated_cost += est_cost
+        urgency = "CRITICAL" if (avail <= 0 or avail < float(p.min_stock or 0)) else "WARNING"
+        _, _, uoms = _extract_product_meta(p)
+        uom_hint = None
+        if uoms:
+            u0 = uoms[0]
+            factor = float(u0.get("factor", 1) or 1)
+            if factor > 0:
+                uom_hint = f"{math.ceil(suggested_qty / factor)} {u0.get('unit', '')}"
+        items.append(
+            {
+                "product_id": p.id,
+                "sku": p.sku,
+                "product_name": p.name,
+                "unit": p.unit,
+                "available_qty": avail,
+                "min_stock": float(p.min_stock or 0),
+                "reorder_point": float(p.reorder_point or 0),
+                "suggested_order_qty": suggested_qty,
+                "uom_hint": uom_hint,
+                "unit_cost": float(p.unit_cost or 0),
+                "estimated_cost": est_cost,
+                "urgency": urgency,
+            }
+        )
+    items.sort(key=lambda x: (0 if x["urgency"] == "CRITICAL" else 1, -x["estimated_cost"]))
+    return {
+        "total_items": len(items),
+        "critical_count": sum(1 for i in items if i["urgency"] == "CRITICAL"),
+        "total_estimated_cost": round(total_estimated_cost, 2),
+        "items": items,
+    }
+
+
+@router.post("/inventory/replenishment-plan/create-po", status_code=status.HTTP_201_CREATED)
+def create_replenishment_po(
+    payload: ReplenishmentPoRequest,
+    ctx: TenantContext = Depends(require("orders:write")),
+    db: Session = Depends(get_db),
+):
+    """Create a real inbound purchase order from selected replenishment recommendations."""
+    wh = ensure_warehouse_access(db, ctx.org_id, payload.warehouse_id, ctx.warehouse_scope)
+    po_number = f"PO-AUTO-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
+    order = Order(
+        organization_id=ctx.org_id,
+        warehouse_id=wh.id,
+        order_number=po_number,
+        order_type="inbound",
+        status="draft",
+        partner_name=payload.supplier_name.strip(),
+        priority=2,
+        notes="Generated from BayTwin Auto-Replenishment Plan",
+        created_by=ctx.user.id,
+    )
+    db.add(order)
+    db.flush()
+    for line in payload.lines:
+        prod = db.scalar(select(Product).where(Product.id == line.product_id, Product.organization_id == ctx.org_id))
+        if not prod:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Product {line.product_id} not found")
+        db.add(
+            OrderLine(
+                organization_id=ctx.org_id,
+                order_id=order.id,
+                product_id=prod.id,
+                quantity=line.quantity,
+            )
+        )
+    record_audit(
+        db,
+        action="replenishment.po_created",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="order",
+        entity_id=order.id,
+        details={"order_number": po_number, "line_count": len(payload.lines)},
+    )
+    db.commit()
+    return {"id": order.id, "order_number": order.order_number, "line_count": len(payload.lines), "status": order.status}
