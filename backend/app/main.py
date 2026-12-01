@@ -1,3 +1,5 @@
+import json
+import logging
 import time
 import uuid
 from collections import defaultdict, deque
@@ -7,7 +9,7 @@ import jwt
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core.config import get_settings
 from app.core.security import decode_token
@@ -35,6 +37,7 @@ from app.modules.wms_v2.router import router as wms_v2_router
 from app.ws.manager import ws_manager
 
 settings = get_settings()
+logger = logging.getLogger("baytwin.api")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -78,8 +81,11 @@ async def security_and_rate_limit_middleware(request: Request, call_next):
         bucket.append(now)
 
     request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
+    started = time.perf_counter()
     response = await call_next(request)
+    duration_ms = round((time.perf_counter() - started) * 1000.0, 2)
     response.headers["X-Request-Id"] = request_id
+    response.headers["X-Process-Time-Ms"] = str(duration_ms)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -88,12 +94,50 @@ async def security_and_rate_limit_middleware(request: Request, call_next):
     if request.url.path.startswith(f"{settings.API_V1_PREFIX}/auth"):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
+    if response.status_code >= 500 or duration_ms >= 1000.0:
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "http_request_alert",
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": response.status_code,
+                    "duration_ms": duration_ms,
+                }
+            )
+        )
     return response
 
 
 @app.get("/health")
 def health():
     return {"status": "ok", "service": settings.APP_NAME, "version": settings.APP_VERSION}
+
+
+@app.get("/ready")
+def ready():
+    started = time.perf_counter()
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        db_latency_ms = round((time.perf_counter() - started) * 1000.0, 2)
+        return {
+            "status": "ready",
+            "service": settings.APP_NAME,
+            "version": settings.APP_VERSION,
+            "environment": settings.ENVIRONMENT,
+            "database": "connected",
+            "db_latency_ms": db_latency_ms,
+        }
+    except Exception as exc:
+        logger.error(json.dumps({"event": "readiness_check_failed", "error": str(exc)[:200]}))
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "not_ready", "database": "unreachable"},
+        )
+    finally:
+        db.close()
 
 
 @app.post(f"{settings.API_V1_PREFIX}/demo/seed")
