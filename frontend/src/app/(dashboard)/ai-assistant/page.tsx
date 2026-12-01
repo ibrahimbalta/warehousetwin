@@ -30,10 +30,10 @@ const SUGGESTIONS = [
 function renderFormattedText(text: string) {
   return text.split(/(\*\*[^*]+\*\*|_[^_]+_)/g).map((part, idx) => {
     if (part.startsWith("**") && part.endsWith("**")) {
-      return <strong key={idx} className="font-semibold text-white">{part.slice(2, -2)}</strong>;
+      return <strong key={idx} className="font-semibold text-slate-900">{part.slice(2, -2)}</strong>;
     }
     if (part.startsWith("_") && part.endsWith("_")) {
-      return <em key={idx} className="italic text-slate-300">{part.slice(1, -1)}</em>;
+      return <em key={idx} className="italic text-slate-600">{part.slice(1, -1)}</em>;
     }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
@@ -95,32 +95,32 @@ export default function AIAssistantPage() {
         <CardContent className="space-y-1">
           {convs.map((c) => (
             <button key={c.id} onClick={() => openConv(c.id)}
-              className={`flex w-full items-start gap-2 rounded-lg p-2 text-left text-xs hover:bg-slate-800 ${c.id === convId ? "bg-slate-800" : ""}`}>
-              <MessageSquare className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />
-              <span className="text-slate-300">{c.title}</span>
+              className={`flex w-full items-start gap-2 rounded-lg p-2 text-left text-xs transition-colors hover:bg-slate-100 ${c.id === convId ? "bg-blue-50 font-medium text-blue-800 ring-1 ring-blue-200" : "text-slate-700"}`}>
+              <MessageSquare className={`mt-0.5 h-3 w-3 shrink-0 ${c.id === convId ? "text-blue-600" : "text-slate-400"}`} />
+              <span>{c.title}</span>
             </button>
           ))}
         </CardContent>
       </Card>
 
       <Card className="flex h-[calc(100vh-9rem)] flex-col">
-        <CardHeader className="border-b border-slate-800">
-          <CardTitle className="flex items-center gap-2"><Bot className="h-5 w-5 text-cyan-400" />AI Warehouse Assistant</CardTitle>
-          <p className="text-xs text-slate-400">Answers use only verified backend tools — no free-form SQL, no invented metrics.</p>
+        <CardHeader className="border-b border-slate-200">
+          <CardTitle className="flex items-center gap-2 text-slate-900"><Bot className="h-5 w-5 text-blue-600" />AI Operations Assistant</CardTitle>
+          <p className="text-xs text-slate-500">Answers use only verified backend tools — no free-form SQL, no invented metrics.</p>
         </CardHeader>
         <CardContent className="flex-1 space-y-4 overflow-y-auto py-4">
           {messages.length === 0 && (
             <div className="space-y-2">
-              <p className="text-sm text-slate-400">Try one of these questions:</p>
+              <p className="text-sm text-slate-500">Try one of these questions:</p>
               {SUGGESTIONS.map((s) => (
-                <button key={s} onClick={() => submit(s)} className="block w-full rounded-lg border border-slate-800 p-3 text-left text-sm text-slate-300 hover:border-blue-500/50">{s}</button>
+                <button key={s} onClick={() => submit(s)} className="block w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-left text-sm text-slate-700 transition-colors hover:border-blue-400 hover:bg-blue-50/50">{s}</button>
               ))}
             </div>
           )}
           {messages.map((m, i) => (
             <div key={i} className={`flex gap-3 ${m.role === "user" ? "justify-end" : ""}`}>
-              {m.role !== "user" && <Bot className="mt-1 h-5 w-5 shrink-0 text-cyan-400" />}
-              <div className={`max-w-[80%] rounded-xl p-3 text-sm ${m.role === "user" ? "bg-blue-600 text-white" : "bg-slate-800/60 text-slate-200"}`}>
+              {m.role !== "user" && <Bot className="mt-1 h-5 w-5 shrink-0 text-blue-600" />}
+              <div className={`max-w-[80%] rounded-xl p-3 text-sm ${m.role === "user" ? "bg-blue-600 text-white" : "border border-slate-200 bg-slate-50 text-slate-800"}`}>
                 <p className="whitespace-pre-wrap">{m.role === "user" ? m.content : renderFormattedText(m.content)}</p>
                 {m.tool_calls && m.tool_calls.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1">
@@ -130,7 +130,7 @@ export default function AIAssistantPage() {
                 {m.citations && m.citations.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {m.citations.map((c, k) => (
-                      <Link key={k} href={c.href} className="rounded bg-blue-600/20 px-2 py-0.5 font-mono text-[11px] text-cyan-300 hover:bg-blue-600/40">
+                      <Link key={k} href={c.href} className="rounded bg-blue-100 px-2 py-0.5 font-mono text-[11px] text-blue-800 hover:bg-blue-200">
                         ↗ {c.label}
                       </Link>
                     ))}
@@ -138,14 +138,14 @@ export default function AIAssistantPage() {
                 )}
                 {m.data_timestamp && <p className="mt-1 text-[10px] text-slate-500">Data as of {formatDate(m.data_timestamp)}</p>}
               </div>
-              {m.role === "user" && <User className="mt-1 h-5 w-5 shrink-0 text-slate-400" />}
+              {m.role === "user" && <User className="mt-1 h-5 w-5 shrink-0 text-slate-500" />}
             </div>
           ))}
           {send.isPending && <p className="text-sm text-slate-500">Thinking…</p>}
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error && <p className="text-sm text-red-600">{error}</p>}
           <div ref={endRef} />
         </CardContent>
-        <form className="flex gap-2 border-t border-slate-800 p-4" onSubmit={(e) => { e.preventDefault(); submit(input); }}>
+        <form className="flex gap-2 border-t border-slate-200 p-4" onSubmit={(e) => { e.preventDefault(); submit(input); }}>
           <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask about stock, utilization, routes, anomalies…" />
           <Button type="submit" disabled={send.isPending}><Send className="h-4 w-4" /></Button>
         </form>
