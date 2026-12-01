@@ -8,6 +8,7 @@ from app.modules.billing.models import (
     SimulationScenario,
     Subscription,
 )
+from app.modules.digital_twin.models import DigitalObject
 from app.modules.integrations.models import (
     AlertEvent,
     AlertRule,
@@ -54,6 +55,7 @@ __all__ = [
     "Rack",
     "Shelf",
     "Bin",
+    "DigitalObject",
     "ProductCategory",
     "Product",
     "Batch",

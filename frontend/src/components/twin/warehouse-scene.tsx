@@ -63,6 +63,27 @@ export interface TwinZone {
   utilization_pct: number;
 }
 
+export interface DigitalObjectItem {
+  id: string;
+  organization_id: string;
+  warehouse_id: string;
+  code: string;
+  name: string;
+  object_type: string;
+  sector_id: string;
+  x: number;
+  y: number;
+  z: number;
+  rotation_deg: number;
+  length_m: number;
+  width_m: number;
+  height_m: number;
+  status: string;
+  data_source: string;
+  config: Record<string, unknown>;
+  updated_at?: string | null;
+}
+
 export interface TwinData {
   warehouse: {
     id: string;
@@ -77,6 +98,7 @@ export interface TwinData {
   racks: TwinRack[];
   bins: { id: string; code: string; highlighted: boolean; on_hand: number }[];
   forklifts: { id: string; name: string; x: number; y: number; status: string }[];
+  digital_objects?: DigitalObjectItem[];
   matched_bin_ids: string[];
 }
 
@@ -685,6 +707,8 @@ export function WarehouseScene({
   accentColor = "#38bdf8",
   lightMode = false,
   visibleLayers = { zones: true, racks: true, stations: true, equipment: true },
+  selectedObjectId = null,
+  onSelectObject,
 }: {
   data: TwinData;
   selectedRackId: string | null;
@@ -708,6 +732,8 @@ export function WarehouseScene({
   accentColor?: string;
   lightMode?: boolean;
   visibleLayers?: SceneLayerToggles;
+  selectedObjectId?: string | null;
+  onSelectObject?: (obj: DigitalObjectItem) => void;
 }) {
   const wh = data.warehouse;
   const center: [number, number, number] = [wh.length_m / 2, 0, wh.width_m / 2];
@@ -785,6 +811,46 @@ export function WarehouseScene({
             <>
               <Forklifts items={data.forklifts || []} />
               {fleetRobots && fleetRobots.length > 0 && <FleetRobots3D robots={fleetRobots} />}
+              {(data.digital_objects || []).map((obj) => {
+                const isSel = selectedObjectId === obj.id;
+                const statusColor =
+                  obj.status === "maintenance"
+                    ? "#ef4444"
+                    : obj.status === "warning"
+                      ? "#f59e0b"
+                      : obj.status === "idle" || obj.status === "offline"
+                        ? "#64748b"
+                        : "#2563eb";
+                return (
+                  <group
+                    key={obj.id}
+                    position={[obj.x + obj.length_m / 2, obj.z + obj.height_m / 2, obj.y + obj.width_m / 2]}
+                    rotation={[0, (obj.rotation_deg * Math.PI) / 180, 0]}
+                    onClick={(e: ThreeEvent<MouseEvent>) => {
+                      e.stopPropagation();
+                      onSelectObject?.(obj);
+                    }}
+                  >
+                    <mesh castShadow receiveShadow>
+                      <boxGeometry args={[obj.length_m, obj.height_m, obj.width_m]} />
+                      <meshStandardMaterial
+                        color={isSel ? "#1d4ed8" : statusColor}
+                        roughness={0.45}
+                        metalness={0.25}
+                      />
+                    </mesh>
+                    <Text
+                      position={[0, obj.height_m / 2 + 0.55, 0]}
+                      fontSize={0.55}
+                      color={lightMode ? "#0f172a" : "#f8fafc"}
+                      anchorX="center"
+                      anchorY="middle"
+                    >
+                      {obj.code}
+                    </Text>
+                  </group>
+                );
+              })}
             </>
           )}
           {routePath && routePath.length > 1 && <PickingRouteOverlay path={routePath} />}

@@ -1,3 +1,6 @@
+import secrets
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -5,9 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
 from app.core.deps import TenantContext, require
+from app.core.security import utc_now
 from app.db.session import get_db
-from app.modules.integrations.models import Device
-from app.modules.inventory.models import InventoryBalance, Product
+from app.modules.digital_twin.models import DigitalObject
+from app.modules.integrations.models import AlertEvent, Device
+from app.modules.inventory.models import InventoryBalance, InventoryMovement, Product
+from app.modules.tenants.models import AuditLog
 from app.modules.warehouses.models import Aisle, Bin, LayoutDraft, Rack, Shelf, Warehouse, Zone
 from app.modules.warehouses.service import ensure_warehouse_access
 
@@ -231,6 +237,13 @@ def get_digital_twin_scene(
 
     total_cap = sum(b["max_capacity_units"] for b in bin_payload)
     total_qty = sum(b["on_hand"] for b in bin_payload)
+    digital_objects = db.scalars(
+        select(DigitalObject).where(
+            DigitalObject.warehouse_id == wh.id,
+            DigitalObject.organization_id == ctx.org_id,
+        )
+    ).all()
+
     return {
         "warehouse": {
             "id": wh.id,
@@ -251,6 +264,7 @@ def get_digital_twin_scene(
         "racks": rack_payload,
         "bins": bin_payload,
         "forklifts": forklifts,
+        "digital_objects": [_serialize_digital_object(o) for o in digital_objects],
         "matched_bin_ids": sorted(matching_bin_ids),
     }
 
@@ -432,3 +446,522 @@ def approve_layout_draft(
     )
     db.commit()
     return {"id": draft.id, "status": draft.status, "applied_rack_moves": applied}
+
+
+# ========= UNIVERSAL DIGITAL OBJECT MODELING ENGINE (PHASE 3) =========
+ALLOWED_OBJECT_TYPES = {
+    "machine",
+    "workstation",
+    "service_bay",
+    "lift",
+    "cold_room",
+    "conveyor",
+    "rack",
+    "shelf",
+    "sensor",
+    "dock",
+    "agv",
+    "custom",
+}
+ALLOWED_OBJECT_STATUSES = {"operational", "idle", "warning", "maintenance", "offline"}
+
+
+class DigitalObjectCreate(BaseModel):
+    code: str = Field(min_length=2, max_length=60)
+    name: str = Field(min_length=2, max_length=200)
+    object_type: str = Field(default="machine")
+    sector_id: str = Field(default="warehousing", max_length=48)
+    x: float = Field(ge=0)
+    y: float = Field(ge=0)
+    z: float = Field(default=0.0, ge=0)
+    rotation_deg: float = Field(default=0.0, ge=-360, le=360)
+    length_m: float = Field(default=3.0, gt=0.2, le=100)
+    width_m: float = Field(default=2.0, gt=0.2, le=100)
+    height_m: float = Field(default=2.5, gt=0.2, le=40)
+    status: str = Field(default="operational")
+    data_source: str = Field(default="manual", max_length=32)
+    config: dict = Field(default_factory=dict)
+
+
+class DigitalObjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    object_type: str | None = None
+    x: float | None = Field(default=None, ge=0)
+    y: float | None = Field(default=None, ge=0)
+    z: float | None = Field(default=None, ge=0)
+    rotation_deg: float | None = Field(default=None, ge=-360, le=360)
+    length_m: float | None = Field(default=None, gt=0.2, le=100)
+    width_m: float | None = Field(default=None, gt=0.2, le=100)
+    height_m: float | None = Field(default=None, gt=0.2, le=40)
+    status: str | None = None
+    config: dict | None = None
+
+
+class LayoutImportRequest(BaseModel):
+    objects: list[DigitalObjectCreate] = Field(default_factory=list, max_length=500)
+
+
+def _serialize_digital_object(o: DigitalObject) -> dict:
+    return {
+        "id": o.id,
+        "organization_id": o.organization_id,
+        "warehouse_id": o.warehouse_id,
+        "code": o.code,
+        "name": o.name,
+        "object_type": o.object_type,
+        "sector_id": o.sector_id,
+        "x": o.x,
+        "y": o.y,
+        "z": o.z,
+        "rotation_deg": o.rotation_deg,
+        "length_m": o.length_m,
+        "width_m": o.width_m,
+        "height_m": o.height_m,
+        "status": o.status,
+        "data_source": o.data_source,
+        "config": o.config or {},
+        "updated_at": o.updated_at.isoformat() if o.updated_at else None,
+    }
+
+
+def _validate_spatial_placement(
+    db: Session,
+    wh: Warehouse,
+    *,
+    x: float,
+    y: float,
+    length_m: float,
+    width_m: float,
+    exclude_id: str | None = None,
+) -> None:
+    if x < 0 or y < 0 or (x + length_m) > wh.length_m or (y + width_m) > wh.width_m:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Object placement ({x}..{x + length_m}, {y}..{y + width_m}) exceeds facility bounds ({wh.length_m}m x {wh.width_m}m)",
+        )
+    peers = db.scalars(
+        select(DigitalObject).where(
+            DigitalObject.warehouse_id == wh.id,
+            DigitalObject.organization_id == wh.organization_id,
+        )
+    ).all()
+    for p in peers:
+        if exclude_id and p.id == exclude_id:
+            continue
+        overlap_x = x < (p.x + p.length_m) and (x + length_m) > p.x
+        overlap_y = y < (p.y + p.width_m) and (y + width_m) > p.y
+        if overlap_x and overlap_y:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"Spatial collision with existing object '{p.code}' at ({p.x}, {p.y})",
+            )
+
+
+@router.get("/{warehouse_id}/objects")
+def list_digital_objects(
+    warehouse_id: str,
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    rows = db.scalars(
+        select(DigitalObject)
+        .where(DigitalObject.warehouse_id == wh.id, DigitalObject.organization_id == ctx.org_id)
+        .order_by(DigitalObject.created_at.asc())
+    ).all()
+    return [_serialize_digital_object(o) for o in rows]
+
+
+@router.post("/{warehouse_id}/objects", status_code=status.HTTP_201_CREATED)
+def create_digital_object(
+    warehouse_id: str,
+    payload: DigitalObjectCreate,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    if payload.object_type not in ALLOWED_OBJECT_TYPES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Unsupported object_type '{payload.object_type}'")
+    if payload.status not in ALLOWED_OBJECT_STATUSES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Unsupported status '{payload.status}'")
+
+    code = payload.code.strip().upper()
+    dup = db.scalar(select(DigitalObject).where(DigitalObject.warehouse_id == wh.id, DigitalObject.code == code))
+    if dup:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Object code '{code}' already exists in this facility")
+
+    _validate_spatial_placement(
+        db,
+        wh,
+        x=payload.x,
+        y=payload.y,
+        length_m=payload.length_m,
+        width_m=payload.width_m,
+    )
+
+    obj = DigitalObject(
+        organization_id=ctx.org_id,
+        warehouse_id=wh.id,
+        code=code,
+        name=payload.name.strip(),
+        object_type=payload.object_type,
+        sector_id=payload.sector_id,
+        x=payload.x,
+        y=payload.y,
+        z=payload.z,
+        rotation_deg=payload.rotation_deg,
+        length_m=payload.length_m,
+        width_m=payload.width_m,
+        height_m=payload.height_m,
+        status=payload.status,
+        data_source=payload.data_source,
+        config=payload.config,
+    )
+    db.add(obj)
+    db.flush()
+    record_audit(
+        db,
+        action="digital_object.created",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="digital_object",
+        entity_id=obj.id,
+        details={"code": obj.code, "object_type": obj.object_type, "warehouse_id": wh.id},
+    )
+    db.commit()
+    db.refresh(obj)
+    return _serialize_digital_object(obj)
+
+
+@router.patch("/{warehouse_id}/objects/{object_id}")
+def update_digital_object(
+    warehouse_id: str,
+    object_id: str,
+    payload: DigitalObjectUpdate,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    obj = db.scalar(
+        select(DigitalObject).where(
+            DigitalObject.id == object_id,
+            DigitalObject.warehouse_id == wh.id,
+            DigitalObject.organization_id == ctx.org_id,
+        )
+    )
+    if not obj:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Digital object not found")
+
+    new_x = payload.x if payload.x is not None else obj.x
+    new_y = payload.y if payload.y is not None else obj.y
+    new_l = payload.length_m if payload.length_m is not None else obj.length_m
+    new_w = payload.width_m if payload.width_m is not None else obj.width_m
+
+    if any(v is not None for v in (payload.x, payload.y, payload.length_m, payload.width_m)):
+        _validate_spatial_placement(db, wh, x=new_x, y=new_y, length_m=new_l, width_m=new_w, exclude_id=obj.id)
+
+    if payload.object_type is not None:
+        if payload.object_type not in ALLOWED_OBJECT_TYPES:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unsupported object_type")
+        obj.object_type = payload.object_type
+    if payload.status is not None:
+        if payload.status not in ALLOWED_OBJECT_STATUSES:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unsupported status")
+        obj.status = payload.status
+    if payload.name is not None:
+        obj.name = payload.name.strip()
+    obj.x = new_x
+    obj.y = new_y
+    if payload.z is not None:
+        obj.z = payload.z
+    if payload.rotation_deg is not None:
+        obj.rotation_deg = payload.rotation_deg
+    obj.length_m = new_l
+    obj.width_m = new_w
+    if payload.height_m is not None:
+        obj.height_m = payload.height_m
+    if payload.config is not None:
+        obj.config = payload.config
+
+    record_audit(
+        db,
+        action="digital_object.updated",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="digital_object",
+        entity_id=obj.id,
+        details=payload.model_dump(exclude_unset=True),
+    )
+    db.commit()
+    db.refresh(obj)
+    return _serialize_digital_object(obj)
+
+
+@router.post("/{warehouse_id}/objects/{object_id}/duplicate", status_code=status.HTTP_201_CREATED)
+def duplicate_digital_object(
+    warehouse_id: str,
+    object_id: str,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    src = db.scalar(
+        select(DigitalObject).where(
+            DigitalObject.id == object_id,
+            DigitalObject.warehouse_id == wh.id,
+            DigitalObject.organization_id == ctx.org_id,
+        )
+    )
+    if not src:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Digital object not found")
+
+    # Try safe nearby offsets
+    offsets = [
+        (src.length_m + 1.0, 0.0),
+        (0.0, src.width_m + 1.0),
+        (-(src.length_m + 1.0), 0.0),
+        (0.0, -(src.width_m + 1.0)),
+    ]
+    placed: tuple[float, float] | None = None
+    for dx, dy in offsets:
+        nx, ny = round(src.x + dx, 2), round(src.y + dy, 2)
+        try:
+            _validate_spatial_placement(db, wh, x=nx, y=ny, length_m=src.length_m, width_m=src.width_m)
+            placed = (nx, ny)
+            break
+        except HTTPException:
+            continue
+
+    if not placed:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No free adjacent space available to duplicate object")
+
+    clone = DigitalObject(
+        organization_id=ctx.org_id,
+        warehouse_id=wh.id,
+        code=f"{src.code[:48]}-{secrets.token_hex(2).upper()}",
+        name=f"{src.name} (Copy)",
+        object_type=src.object_type,
+        sector_id=src.sector_id,
+        x=placed[0],
+        y=placed[1],
+        z=src.z,
+        rotation_deg=src.rotation_deg,
+        length_m=src.length_m,
+        width_m=src.width_m,
+        height_m=src.height_m,
+        status=src.status,
+        data_source=src.data_source,
+        config=dict(src.config or {}),
+    )
+    db.add(clone)
+    db.flush()
+    record_audit(
+        db,
+        action="digital_object.duplicated",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="digital_object",
+        entity_id=clone.id,
+        details={"source_id": src.id, "code": clone.code},
+    )
+    db.commit()
+    db.refresh(clone)
+    return _serialize_digital_object(clone)
+
+
+@router.delete("/{warehouse_id}/objects/{object_id}")
+def delete_digital_object(
+    warehouse_id: str,
+    object_id: str,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    obj = db.scalar(
+        select(DigitalObject).where(
+            DigitalObject.id == object_id,
+            DigitalObject.warehouse_id == wh.id,
+            DigitalObject.organization_id == ctx.org_id,
+        )
+    )
+    if not obj:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Digital object not found")
+    code = obj.code
+    db.delete(obj)
+    record_audit(
+        db,
+        action="digital_object.deleted",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="digital_object",
+        entity_id=object_id,
+        details={"code": code, "warehouse_id": wh.id},
+    )
+    db.commit()
+    return {"deleted": True, "id": object_id, "code": code}
+
+
+@router.get("/{warehouse_id}/layout-export")
+def export_facility_layout(
+    warehouse_id: str,
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    objs = db.scalars(
+        select(DigitalObject).where(DigitalObject.warehouse_id == wh.id, DigitalObject.organization_id == ctx.org_id)
+    ).all()
+    return {
+        "schema_version": "baytwin.layout.v1",
+        "exported_at": utc_now().isoformat(),
+        "facility": {
+            "id": wh.id,
+            "code": wh.code,
+            "name": wh.name,
+            "length_m": wh.length_m,
+            "width_m": wh.width_m,
+            "height_m": wh.height_m,
+        },
+        "objects": [_serialize_digital_object(o) for o in objs],
+    }
+
+
+@router.post("/{warehouse_id}/layout-import")
+def import_facility_layout(
+    warehouse_id: str,
+    payload: LayoutImportRequest,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    created = 0
+    skipped = 0
+    for item in payload.objects:
+        if item.object_type not in ALLOWED_OBJECT_TYPES or item.status not in ALLOWED_OBJECT_STATUSES:
+            skipped += 1
+            continue
+        code = item.code.strip().upper()
+        exists = db.scalar(select(DigitalObject).where(DigitalObject.warehouse_id == wh.id, DigitalObject.code == code))
+        if exists:
+            skipped += 1
+            continue
+        try:
+            _validate_spatial_placement(db, wh, x=item.x, y=item.y, length_m=item.length_m, width_m=item.width_m)
+        except HTTPException:
+            skipped += 1
+            continue
+        db.add(
+            DigitalObject(
+                organization_id=ctx.org_id,
+                warehouse_id=wh.id,
+                code=code,
+                name=item.name.strip(),
+                object_type=item.object_type,
+                sector_id=item.sector_id,
+                x=item.x,
+                y=item.y,
+                z=item.z,
+                rotation_deg=item.rotation_deg,
+                length_m=item.length_m,
+                width_m=item.width_m,
+                height_m=item.height_m,
+                status=item.status,
+                data_source="api",
+                config=item.config,
+            )
+        )
+        db.flush()
+        created += 1
+
+    record_audit(
+        db,
+        action="digital_twin.layout_imported",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="warehouse",
+        entity_id=wh.id,
+        details={"created": created, "skipped": skipped},
+    )
+    db.commit()
+    return {"created": created, "skipped": skipped}
+
+
+@router.get("/{warehouse_id}/timeline")
+def get_operational_timeline(
+    warehouse_id: str,
+    range_window: str = Query(default="24h", alias="range", pattern="^(24h|7d|30d)$"),
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    """Real chronological operational timeline grounded in inventory_movements, alert_events, and audit_logs."""
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    days = 1 if range_window == "24h" else 7 if range_window == "7d" else 30
+    since = utc_now() - timedelta(days=days)
+
+    events: list[dict] = []
+
+    mv_rows = db.execute(
+        select(InventoryMovement, Product)
+        .join(Product, Product.id == InventoryMovement.product_id)
+        .where(
+            InventoryMovement.organization_id == ctx.org_id,
+            InventoryMovement.warehouse_id == wh.id,
+            InventoryMovement.created_at >= since,
+        )
+        .order_by(InventoryMovement.created_at.desc())
+        .limit(25)
+    ).all()
+    for mv, prod in mv_rows:
+        sign = "+" if mv.quantity_delta >= 0 else ""
+        events.append(
+            {
+                "id": mv.id,
+                "category": "inventory",
+                "severity": "info",
+                "title": f"{mv.movement_type.upper()} · {prod.sku} ({sign}{mv.quantity_delta})",
+                "detail": mv.reason or prod.name,
+                "source": "inventory_movements",
+                "timestamp": mv.created_at.isoformat(),
+            }
+        )
+
+    alert_rows = db.scalars(
+        select(AlertEvent)
+        .where(AlertEvent.organization_id == ctx.org_id, AlertEvent.created_at >= since)
+        .order_by(AlertEvent.created_at.desc())
+        .limit(15)
+    ).all()
+    for al in alert_rows:
+        events.append(
+            {
+                "id": al.id,
+                "category": "alert",
+                "severity": "warning",
+                "title": "IoT / Sensor Alert",
+                "detail": al.message,
+                "source": "alert_events",
+                "timestamp": al.created_at.isoformat(),
+            }
+        )
+
+    audit_rows = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.organization_id == ctx.org_id, AuditLog.created_at >= since)
+        .order_by(AuditLog.created_at.desc())
+        .limit(15)
+    ).all()
+    for au in audit_rows:
+        events.append(
+            {
+                "id": au.id,
+                "category": "audit",
+                "severity": "info",
+                "title": au.action,
+                "detail": f"{au.entity_type or 'system'}:{au.entity_id[:8] if au.entity_id else ''}",
+                "source": "audit_logs",
+                "timestamp": au.created_at.isoformat(),
+            }
+        )
+
+    events.sort(key=lambda e: e["timestamp"], reverse=True)
+    return {"warehouse_id": wh.id, "range": range_window, "count": len(events), "events": events[:40]}

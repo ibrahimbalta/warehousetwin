@@ -25,11 +25,13 @@ import {
   type SceneLayerMode,
   type SceneLayerToggles,
   type SimFleetRobot,
+  type DigitalObjectItem,
 } from "@/components/twin/warehouse-scene";
 import { JOURNEY_STAGES, stageWorldPos, type JourneyStage } from "@/components/twin/journey-stages";
 import { FallbackMap2D } from "@/components/twin/fallback-map-2d";
 import { RackInspector } from "@/components/twin/rack-inspector";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
+import { ObjectModelingPanel } from "@/components/twin/object-modeling-panel";
 
 interface WarehouseItem { id: string; code: string; name: string }
 interface OrderItem { id: string; order_number: string; order_type: string; status: string; lines: { sku: string; quantity: number }[] }
@@ -40,7 +42,7 @@ interface SafetyPlan { disclaimer: string; exits: { id: string }[]; blocked_aisl
 interface DraftItem { id: string; name: string; status: string; validation_report?: { valid: boolean } }
 
 type StudioMode = "explore" | "operate" | "simulate";
-type RightPanel = "none" | "rack" | "stage" | "ai" | "draft";
+type RightPanel = "none" | "rack" | "stage" | "ai" | "draft" | "timeline";
 
 export default function DigitalTwinPage() {
   const qc = useQueryClient();
@@ -73,6 +75,7 @@ export default function DigitalTwinPage() {
 
   const [rightPanel, setRightPanel] = useState<RightPanel>("none");
   const [selectedRack, setSelectedRack] = useState<TwinRack | null>(null);
+  const [selectedObject, setSelectedObject] = useState<DigitalObjectItem | null>(null);
   const [selectedStage, setSelectedStage] = useState<JourneyStage>(JOURNEY_STAGES[0]);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>("demo-journey");
@@ -117,6 +120,14 @@ export default function DigitalTwinPage() {
     queryKey: ["twin-drafts", whId],
     queryFn: () => api.get(`/digital-twin/${whId}/layout-drafts`),
     enabled: !!whId && rightPanel === "draft",
+  });
+  const { data: timelineData } = useQuery<{
+    count: number;
+    events: { id: string; category: string; severity: string; title: string; detail: string; source: string; timestamp: string }[];
+  }>({
+    queryKey: ["twin-timeline", whId, timeRange],
+    queryFn: () => api.get(`/digital-twin/${whId}/timeline`, { range: timeRange }),
+    enabled: !!whId,
   });
 
   const liveSensors = devices.filter((d) => d.telemetry_connected && d.status === "online");
@@ -410,6 +421,13 @@ export default function DigitalTwinPage() {
                   accentColor={sector.accentColor}
                   lightMode={lightMode}
                   visibleLayers={visibleLayers}
+                  selectedObjectId={selectedObject?.id ?? null}
+                  onSelectObject={(obj) => {
+                    setSelectedObject(obj);
+                    setViewScope("interior");
+                    setRightPanel("draft");
+                    setFocusTarget([obj.x + obj.length_m / 2, obj.height_m / 2, obj.y + obj.width_m / 2]);
+                  }}
                 />
               </Suspense>
             )
@@ -539,7 +557,15 @@ export default function DigitalTwinPage() {
           <aside className={`absolute right-3 top-3 z-20 max-h-[calc(100%-8.5rem)] w-80 overflow-y-auto rounded-xl border p-3 backdrop-blur-md ${panelCls}`}>
             <div className={`mb-2 flex items-center justify-between border-b pb-2 ${borderSubCls}`}>
               <span className={`text-xs font-semibold uppercase tracking-wider ${lightMode ? "text-zinc-900" : "text-cyan-400"}`}>
-                {rightPanel === "rack" ? t("twin.inspector.rack") : rightPanel === "stage" ? t("twin.inspector.stage") : rightPanel === "ai" ? t("twin.inspector.ai") : t("twin.inspector.draft")}
+                {rightPanel === "rack"
+                  ? t("twin.inspector.rack")
+                  : rightPanel === "stage"
+                    ? t("twin.inspector.stage")
+                    : rightPanel === "ai"
+                      ? t("twin.inspector.ai")
+                      : rightPanel === "timeline"
+                        ? `Operational Events (${timeRange})`
+                        : "Modeling & Layout Studio"}
               </span>
               <button onClick={() => setRightPanel("none")} className={`${mutedTextCls} hover:text-blue-600`}><X className="h-4 w-4" /></button>
             </div>
@@ -587,26 +613,62 @@ export default function DigitalTwinPage() {
               </div>
             )}
 
-            {rightPanel === "draft" && (
+            {rightPanel === "draft" && whId && (
+              <div className="space-y-4">
+                <ObjectModelingPanel
+                  warehouseId={whId}
+                  sectorId={sectorId}
+                  selectedObject={
+                    selectedObject
+                      ? twinData?.digital_objects?.find((o) => o.id === selectedObject.id) ?? selectedObject
+                      : null
+                  }
+                  onSelectObject={setSelectedObject}
+                  lightMode={lightMode}
+                />
+
+                <div className={`space-y-2 border-t pt-3 text-xs ${borderSubCls}`}>
+                  <p className="font-semibold">Rack Layout Drafts</p>
+                  <p className={mutedTextCls}>{t("twin.draftNote")}</p>
+                  <Input value={draftName} onChange={(e) => setDraftName(e.target.value)} className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
+                  {selectedRack ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input type="number" step="0.5" value={editX} onChange={(e) => setEditX(e.target.value)} placeholder="X (m)" className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
+                      <Input type="number" step="0.5" value={editY} onChange={(e) => setEditY(e.target.value)} placeholder="Y (m)" className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
+                    </div>
+                  ) : <p className="text-amber-600">{t("twin.clickRack")}</p>}
+                  <Button size="sm" className="w-full" disabled={!selectedRack || createDraft.isPending} onClick={() => createDraft.mutate()}>{t("twin.saveDraft")}</Button>
+                  {editorMsg && <p className="text-blue-600">{editorMsg}</p>}
+                  {drafts.slice(0, 3).map((d) => (
+                    <div key={d.id} className={`flex items-center justify-between rounded p-2 ${lightMode ? "border border-zinc-200 bg-zinc-50" : "bg-slate-800/60"}`}>
+                      <span className="truncate">{d.name}</span>
+                      {d.status === "draft" && d.validation_report?.valid ? (
+                        <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => approveDraft.mutate(d.id)}>{t("twin.approve")}</Button>
+                      ) : <Badge variant={d.status === "approved" ? "success" : "destructive"}>{d.status}</Badge>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {rightPanel === "timeline" && (
               <div className="space-y-2 text-xs">
-                <p className={mutedTextCls}>{t("twin.draftNote")}</p>
-                <Input value={draftName} onChange={(e) => setDraftName(e.target.value)} className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
-                {selectedRack ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Input type="number" step="0.5" value={editX} onChange={(e) => setEditX(e.target.value)} placeholder="X (m)" className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
-                    <Input type="number" step="0.5" value={editY} onChange={(e) => setEditY(e.target.value)} placeholder="Y (m)" className={`h-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`} />
-                  </div>
-                ) : <p className="text-amber-600">{t("twin.clickRack")}</p>}
-                <Button size="sm" className="w-full" disabled={!selectedRack || createDraft.isPending} onClick={() => createDraft.mutate()}>{t("twin.saveDraft")}</Button>
-                {editorMsg && <p className="text-blue-600">{editorMsg}</p>}
-                {drafts.slice(0, 3).map((d) => (
-                  <div key={d.id} className={`flex items-center justify-between rounded p-2 ${lightMode ? "border border-zinc-200 bg-zinc-50" : "bg-slate-800/60"}`}>
-                    <span className="truncate">{d.name}</span>
-                    {d.status === "draft" && d.validation_report?.valid ? (
-                      <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => approveDraft.mutate(d.id)}>{t("twin.approve")}</Button>
-                    ) : <Badge variant={d.status === "approved" ? "success" : "destructive"}>{d.status}</Badge>}
-                  </div>
-                ))}
+                {!timelineData || timelineData.events.length === 0 ? (
+                  <p className={mutedTextCls}>No recorded operational events in the last {timeRange}.</p>
+                ) : (
+                  timelineData.events.map((ev) => (
+                    <div key={ev.id} className={`rounded-lg border p-2 ${lightMode ? "border-zinc-200 bg-zinc-50" : "border-slate-700 bg-slate-800/50"}`}>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate font-semibold">{ev.title}</span>
+                        <Badge variant="outline" className="text-[9px]">{ev.category}</Badge>
+                      </div>
+                      <p className={`mt-0.5 text-[11px] ${mutedTextCls}`}>{ev.detail}</p>
+                      <p className="mt-1 font-mono text-[9px] opacity-60">
+                        {new Date(ev.timestamp).toLocaleString()} · {ev.source}
+                      </p>
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </aside>
@@ -628,7 +690,16 @@ export default function DigitalTwinPage() {
               </Select>
               <div className={`flex rounded border p-0.5 text-[10px] ${subBarCls}`}>
                 {(["24h", "7d", "30d"] as const).map((tr) => (
-                  <button key={tr} onClick={() => setTimeRange(tr)} className={`rounded px-1.5 py-0.5 font-medium ${timeRange === tr ? activePillCls : inactivePillCls}`}>{tr}</button>
+                  <button
+                    key={tr}
+                    onClick={() => {
+                      setTimeRange(tr);
+                      setRightPanel("timeline");
+                    }}
+                    className={`rounded px-1.5 py-0.5 font-medium ${timeRange === tr ? activePillCls : inactivePillCls}`}
+                  >
+                    {tr}
+                  </button>
                 ))}
               </div>
             </div>
