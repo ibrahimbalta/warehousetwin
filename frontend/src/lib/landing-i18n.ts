@@ -105,7 +105,7 @@ export interface LandingCopy {
   };
 }
 
-export const LANDING_COPY: Record<Locale, LandingCopy> = {
+const BASE_LANDING_COPY: Record<Exclude<Locale, "ar">, LandingCopy> = {
   en: {
     nav: {
       platform: "Architecture",
@@ -800,4 +800,9 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
       rights: "Tous droits réservés.",
     },
   },
+};
+
+export const LANDING_COPY: Record<Locale, LandingCopy> = {
+  ...BASE_LANDING_COPY,
+  ar: BASE_LANDING_COPY.en,
 };
