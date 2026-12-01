@@ -31,6 +31,7 @@ from app.modules.inventory.models import (
 )
 from app.modules.operations.models import DowntimeEvent, ReturnOrder, WorkOrder
 from app.modules.orders.models import Order, OrderLine, PickList, Receipt, Shipment
+from app.modules.sectors.models import TenantIndustryPack
 from app.modules.tenants.models import (
     AuditLog,
     Membership,
@@ -57,6 +58,7 @@ __all__ = [
     "Shelf",
     "Bin",
     "DigitalObject",
+    "TenantIndustryPack",
     "WorkOrder",
     "DowntimeEvent",
     "ReturnOrder",
