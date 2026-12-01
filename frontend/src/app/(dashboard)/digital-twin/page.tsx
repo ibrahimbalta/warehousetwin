@@ -575,7 +575,7 @@ export default function DigitalTwinPage() {
         )}
 
         {/* RIGHT INSPECTOR & AI COPILOT DRAWER */}
-        {rightPanel !== "none" && (
+        {rightPanel !== "none" && rightPanel !== "floorplan" && (
           <aside className={`absolute right-3 top-3 z-20 max-h-[calc(100%-8.5rem)] w-80 overflow-y-auto rounded-xl border p-3 backdrop-blur-md ${panelCls}`}>
             <div className={`mb-2 flex items-center justify-between border-b pb-2 ${borderSubCls}`}>
               <span className={`text-xs font-semibold uppercase tracking-wider ${lightMode ? "text-zinc-900" : "text-cyan-400"}`}>
@@ -593,7 +593,10 @@ export default function DigitalTwinPage() {
             </div>
 
             {rightPanel === "rack" && (
-              <RackInspector rack={selectedRack ? twinData?.racks.find((r) => r.id === selectedRack.id) ?? selectedRack : null} />
+              <RackInspector
+                rack={selectedRack ? twinData?.racks.find((r) => r.id === selectedRack.id) ?? selectedRack : null}
+                warehouseId={whId}
+              />
             )}
 
             {rightPanel === "stage" && (

@@ -1,15 +1,110 @@
 "use client";
-import React from "react";
-import { Package } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Package, Plus, Minus, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { api, ApiError } from "@/lib/api";
 import { useLocaleStore } from "@/lib/i18n";
 import { formatDate, formatNumber } from "@/lib/utils";
 import type { TwinRack } from "./warehouse-scene";
 
-export function RackInspector({ rack }: { rack: TwinRack | null }) {
+interface ProductOpt {
+  id: string;
+  sku: string;
+  name: string;
+}
+
+interface BinOpt {
+  id: string;
+  code: string;
+  max_capacity_units?: number;
+}
+
+export function RackInspector({
+  rack,
+  warehouseId,
+}: {
+  rack: TwinRack | null;
+  warehouseId?: string | null;
+}) {
+  const qc = useQueryClient();
   const isTr = useLocaleStore((s) => s.locale) === "tr";
   const tr = (trText: string, enText: string) => (isTr ? trText : enText);
+
+  const [productId, setProductId] = useState("");
+  const [binId, setBinId] = useState("");
+  const [qty, setQty] = useState("50");
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  const { data: products = [] } = useQuery<ProductOpt[]>({
+    queryKey: ["products"],
+    queryFn: () => api.get("/products"),
+    enabled: !!warehouseId && !!rack,
+  });
+
+  const { data: allBins = [] } = useQuery<BinOpt[]>({
+    queryKey: ["warehouse-bins", warehouseId],
+    queryFn: () => api.get(`/warehouses/${warehouseId}/bins`),
+    enabled: !!warehouseId && !!rack,
+  });
+
+  const rackBins = useMemo(() => {
+    if (!rack) return [];
+    const prefix = `${rack.code}-`;
+    const matched = allBins.filter((b) => b.code.startsWith(prefix) || b.code === rack.code);
+    return matched.length > 0 ? matched : allBins.slice(0, 12);
+  }, [allBins, rack]);
+
+  useEffect(() => {
+    if (!rack) return;
+    setMsg("");
+    setErr("");
+    if (rack.items.length > 0) {
+      setProductId(rack.items[0].product_id);
+    } else if (products.length > 0 && !productId) {
+      setProductId(products[0].id);
+    }
+  }, [rack, products, productId]);
+
+  useEffect(() => {
+    if (rackBins.length > 0 && !rackBins.some((b) => b.id === binId)) {
+      setBinId(rackBins[0].id);
+    }
+  }, [rackBins, binId]);
+
+  const adjustStock = useMutation({
+    mutationFn: (mode: "receipt" | "issue") => {
+      const amount = Math.max(1, Number(qty) || 1);
+      return api.post("/inventory/adjust", {
+        warehouse_id: warehouseId,
+        product_id: productId,
+        bin_id: binId,
+        movement_type: mode,
+        quantity_delta: amount,
+        reason: mode === "receipt" ? `3D Studio rack putaway (${rack?.code})` : `3D Studio rack pick/issue (${rack?.code})`,
+      });
+    },
+    onSuccess: (_res, mode) => {
+      setErr("");
+      setMsg(
+        mode === "receipt"
+          ? tr(`+${qty} adet rafa eklendi (3D görünüm güncellendi).`, `+${qty} units added to rack (3D updated).`)
+          : tr(`-${qty} adet raftan çıkarıldı (3D görünüm güncellendi).`, `-${qty} units removed from rack (3D updated).`)
+      );
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: ["inventory"] });
+    },
+    onError: (e: unknown) => {
+      setMsg("");
+      setErr(e instanceof ApiError ? e.message : tr("Stok işlemi başarısız.", "Stock adjustment failed."));
+    },
+  });
 
   const statusLabel = (s: string) => {
     if (!isTr) return s;
@@ -70,7 +165,7 @@ export function RackInspector({ rack }: { rack: TwinRack | null }) {
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-slate-200">
           <div
-            className="h-full rounded-full"
+            className="h-full rounded-full transition-all"
             style={{ width: `${Math.min(rack.utilization_pct, 100)}%`, backgroundColor: rack.color }}
           />
         </div>
@@ -78,7 +173,79 @@ export function RackInspector({ rack }: { rack: TwinRack | null }) {
           {isTr ? `%${rack.utilization_pct} dolu` : `${rack.utilization_pct}% utilized`}
         </p>
 
-        <div className="max-h-64 space-y-2 overflow-y-auto">
+        {/* Direct 3D Rack Stock In / Stock Out */}
+        {warehouseId && products.length > 0 && rackBins.length > 0 && (
+          <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/50 p-2.5 text-xs">
+            <p className="font-semibold text-slate-800">
+              {tr("Rafa Hızlı Ürün Ekle / Çıkar", "Quick Stock In / Out")}
+            </p>
+            <Select value={productId} onValueChange={setProductId}>
+              <SelectTrigger className="h-8 bg-white text-xs">
+                <SelectValue placeholder={tr("Ürün seçin", "Select product")} />
+              </SelectTrigger>
+              <SelectContent>
+                {products.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.sku} — {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <Select value={binId} onValueChange={setBinId}>
+                <SelectTrigger className="h-8 bg-white text-xs">
+                  <SelectValue placeholder={tr("Raf katı", "Shelf bin")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {rackBins.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.code}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                type="number"
+                min={1}
+                max={10000}
+                value={qty}
+                onChange={(e) => setQty(e.target.value)}
+                placeholder={tr("Adet", "Qty")}
+                className="h-8 bg-white text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 bg-emerald-600 text-xs hover:bg-emerald-700"
+                disabled={!productId || !binId || adjustStock.isPending}
+                onClick={() => adjustStock.mutate("receipt")}
+              >
+                {adjustStock.isPending ? <RefreshCw className="mr-1 h-3 w-3 animate-spin" /> : <Plus className="mr-1 h-3 w-3" />}
+                {tr("Rafa Ekle", "Add Stock")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 border-red-200 bg-white text-xs text-red-700 hover:bg-red-50"
+                disabled={!productId || !binId || rack.on_hand <= 0 || adjustStock.isPending}
+                onClick={() => adjustStock.mutate("issue")}
+              >
+                <Minus className="mr-1 h-3 w-3" />
+                {tr("Çıkar", "Remove")}
+              </Button>
+            </div>
+
+            {msg && <p className="rounded bg-emerald-100 px-2 py-1 text-[11px] text-emerald-800">{msg}</p>}
+            {err && <p className="rounded bg-red-100 px-2 py-1 text-[11px] text-red-700">{err}</p>}
+          </div>
+        )}
+
+        <div className="max-h-52 space-y-2 overflow-y-auto">
           {rack.items.length === 0 ? (
             <p className="text-xs text-slate-500">{tr("Bu raf boş.", "This rack is empty.")}</p>
           ) : (
