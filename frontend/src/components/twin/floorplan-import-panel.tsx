@@ -186,7 +186,7 @@ export function FloorplanImportPanel({
   const facW = analysis?.facility_dimensions.width_m || Number(widthM) || 40;
 
   return (
-    <div className="absolute right-3 top-3 z-20 flex max-h-[calc(100%-6.5rem)] w-[350px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-xl backdrop-blur-md">
+    <div className="flex h-full w-[340px] shrink-0 flex-col overflow-hidden border-l border-slate-200 bg-white">
       <div className="flex items-center justify-between border-b border-slate-200 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <ImageIcon className="h-4 w-4 text-blue-600" />

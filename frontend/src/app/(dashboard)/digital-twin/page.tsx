@@ -6,6 +6,7 @@ import {
   Search, Route, Map as MapIcon, Box, ShieldAlert, Wrench, Bot, Play, Pause,
   SkipBack, SkipForward, RotateCcw, Compass, Eye, Building2, Send, X, ArrowUpRight,
   Cpu, Layers, Sun, Moon, FlaskConical, Activity, Radio, Upload,
+  PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,6 +64,8 @@ export default function DigitalTwinPage() {
   const [selectedFloor, setSelectedFloor] = useState(0);
   const [timeRange, setTimeRange] = useState<"24h" | "7d" | "30d">("24h");
   const [leftTab, setLeftTab] = useState<"hierarchy" | "layers" | "stats">("hierarchy");
+  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
+  const [bottomBarExpanded, setBottomBarExpanded] = useState(true);
   const [visibleLayers, setVisibleLayers] = useState<SceneLayerToggles>({
     zones: true,
     racks: true,
@@ -298,14 +301,26 @@ export default function DigitalTwinPage() {
     >
       {/* DOCKED SINGLE-ROW TOP STUDIO BAR (Zero Overlap!) */}
       <div
-        className={`relative z-30 flex items-center justify-between gap-2 overflow-x-auto border-b px-3 py-2 backdrop-blur-md ${
+        className={`relative z-30 flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b px-3 py-2 backdrop-blur-md ${
           lightMode ? "border-zinc-200 bg-white/95 text-zinc-900" : "border-slate-800 bg-[#0a0e1a]/95 text-slate-100"
         }`}
       >
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Docked Left Panel Toggle */}
+          {twinData && (
+            <Button
+              size="sm"
+              variant={leftPanelOpen ? "secondary" : "outline"}
+              className={`h-8 px-2 text-xs ${!leftPanelOpen ? ctrlBtnCls : ""}`}
+              onClick={() => setLeftPanelOpen((v) => !v)}
+              title={isTr ? (leftPanelOpen ? "Sol Paneli Gizle" : "Sol Paneli Aç") : (leftPanelOpen ? "Hide Left Panel" : "Show Left Panel")}
+            >
+              {leftPanelOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
+            </Button>
+          )}
           {/* Sector Selector (8 Universal Sectors) */}
           <Select value={sectorId} onValueChange={(v) => { setSectorId(v as SectorId); setSelectedFloor(0); }}>
-            <SelectTrigger className={`h-8 w-36 text-xs font-medium ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+            <SelectTrigger className={`h-8 w-32 text-xs font-medium ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -318,7 +333,7 @@ export default function DigitalTwinPage() {
           {/* Facility Selector */}
           {warehouses.length > 0 && (
             <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); }}>
-              <SelectTrigger className={`h-8 w-44 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+              <SelectTrigger className={`h-8 w-40 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
                 <SelectValue placeholder={t("sim.warehouse")} />
               </SelectTrigger>
               <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
@@ -403,10 +418,10 @@ export default function DigitalTwinPage() {
         </div>
       </div>
 
-      {/* STUDIO VIEWPORT AREA */}
-      <div className="relative flex-1 overflow-hidden">
-        {/* CENTER FULL-SCREEN 3D / 2D CANVAS */}
-        <div className="absolute inset-0">
+      {/* STUDIO VIEWPORT AREA (Docked Flex Layout — Zero Overlap Over 3D/2D Canvas) */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* CENTER UNOBSTRUCTED 3D / 2D CANVAS */}
+        <div className="relative order-2 min-w-0 flex-1 overflow-hidden">
           {warehousesLoading || isLoading ? (
             <div className="flex h-full items-center justify-center"><div className="h-9 w-9 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" /></div>
           ) : twinData ? (
@@ -467,33 +482,47 @@ export default function DigitalTwinPage() {
           )}
         </div>
 
-        {/* RIGHT PANEL: FLOORPLAN -> 3D TWIN GENERATOR */}
+        {/* RIGHT PANEL: FLOORPLAN -> 3D TWIN GENERATOR (Docked Right) */}
         {rightPanel === "floorplan" && whId && twinData && (
-          <FloorplanImportPanel
-            warehouseId={whId}
-            defaultLength={twinData.warehouse.length_m}
-            defaultWidth={twinData.warehouse.width_m}
-            defaultHeight={twinData.warehouse.height_m}
-            isTr={locale === "tr"}
-            blueprintUrl={blueprintUrl}
-            onSetBlueprintUrl={setBlueprintUrl}
-            onClose={() => setRightPanel("none")}
-          />
+          <div className="order-3 h-full shrink-0">
+            <FloorplanImportPanel
+              warehouseId={whId}
+              defaultLength={twinData.warehouse.length_m}
+              defaultWidth={twinData.warehouse.width_m}
+              defaultHeight={twinData.warehouse.height_m}
+              isTr={locale === "tr"}
+              blueprintUrl={blueprintUrl}
+              onSetBlueprintUrl={setBlueprintUrl}
+              onClose={() => setRightPanel("none")}
+            />
+          </div>
         )}
 
-        {/* LEFT SIDEBAR: SCENE HIERARCHY, LAYERS & LIVE STATS */}
-        {twinData && (
-          <aside className={`absolute left-3 top-3 z-20 hidden max-h-[calc(100%-8.5rem)] w-64 flex-col overflow-hidden rounded-xl border text-xs backdrop-blur-md lg:flex ${panelCls}`}>
+        {/* LEFT SIDEBAR: DOCKED SCENE HIERARCHY, LAYERS & LIVE STATS (Never Covers Canvas) */}
+        {twinData && leftPanelOpen && (
+          <aside className={`order-1 flex h-full w-64 shrink-0 flex-col overflow-hidden border-r text-xs ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
             <div className={`border-b p-2.5 ${borderSubCls}`}>
-              <form onSubmit={handleSearchSubmit} className="relative">
-                <Search className={`absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t("twin.searchPlaceholder")}
-                  className={`h-8 pl-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900 placeholder:text-zinc-400" : ""}`}
-                />
-              </form>
+              <div className="flex items-center gap-1.5">
+                <form onSubmit={handleSearchSubmit} className="relative flex-1">
+                  <Search className={`absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t("twin.searchPlaceholder")}
+                    className={`h-8 pl-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900 placeholder:text-zinc-400" : ""}`}
+                  />
+                </form>
+                <button
+                  type="button"
+                  onClick={() => setLeftPanelOpen(false)}
+                  title={isTr ? "Paneli Gizle" : "Hide Panel"}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition ${
+                    lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950" : "border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white"
+                  }`}
+                >
+                  <PanelLeftClose className="h-4 w-4" />
+                </button>
+              </div>
               <div className={`mt-2 grid grid-cols-3 gap-1 rounded-lg border p-0.5 text-[11px] font-medium ${subBarCls}`}>
                 {(["hierarchy", "layers", "stats"] as const).map((tb) => (
                   <button key={tb} onClick={() => setLeftTab(tb)} className={`rounded py-1 transition ${leftTab === tb ? activePillCls : inactivePillCls}`}>
@@ -711,9 +740,9 @@ export default function DigitalTwinPage() {
           </aside>
         )}
 
-        {/* RIGHT INSPECTOR & AI COPILOT DRAWER */}
+        {/* RIGHT INSPECTOR & AI COPILOT DRAWER (Docked Right — Never Covers Canvas) */}
         {rightPanel !== "none" && rightPanel !== "floorplan" && (
-          <aside className={`absolute right-3 top-3 z-20 max-h-[calc(100%-8.5rem)] w-80 overflow-y-auto rounded-xl border p-3 backdrop-blur-md ${panelCls}`}>
+          <aside className={`order-3 h-full w-80 shrink-0 overflow-y-auto border-l p-3 ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
             <div className={`mb-2 flex items-center justify-between border-b pb-2 ${borderSubCls}`}>
               <span className={`text-xs font-semibold uppercase tracking-wider ${lightMode ? "text-zinc-900" : "text-cyan-400"}`}>
                 {rightPanel === "rack"
@@ -963,10 +992,12 @@ export default function DigitalTwinPage() {
             )}
           </aside>
         )}
+      </div>
 
-        {/* BOTTOM TIMELINE & STUDIO PLAYBACK BAR */}
-        {twinData && (
-        <div className={`absolute inset-x-3 bottom-3 z-20 space-y-2 rounded-xl border p-2.5 backdrop-blur-md ${panelCls}`}>
+      {/* DOCKED BOTTOM TIMELINE & STUDIO PLAYBACK BAR (Never Covers Canvas) */}
+      {twinData && (
+        <div className={`shrink-0 space-y-2 border-t px-3 py-2 ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
+          {bottomBarExpanded && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className={`text-[11px] font-bold uppercase tracking-wider ${lightMode ? "text-zinc-900" : ""}`} style={lightMode ? undefined : { color: sector.accentColor }}>
@@ -1012,8 +1043,9 @@ export default function DigitalTwinPage() {
               ))}
             </div>
           </div>
+          )}
 
-          <div className={`flex flex-wrap items-center justify-between gap-2 border-t pt-2 ${borderSubCls}`}>
+          <div className={`flex flex-wrap items-center justify-between gap-2 ${bottomBarExpanded ? `border-t pt-2 ${borderSubCls}` : ""}`}>
             <div className="flex items-center gap-1.5">
               <Button size="sm" variant="outline" className={`h-7 px-2 ${ctrlBtnCls}`} onClick={() => { setViewScope("interior"); setJourneyStageIdx((i) => (i - 1 + 7) % 7); }}><SkipBack className="h-3.5 w-3.5" /></Button>
               <Button size="sm" variant={journeyPlaying ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${!journeyPlaying ? ctrlBtnCls : ""}`} onClick={() => { setViewScope("interior"); setJourneyPlaying(!journeyPlaying); }}>
@@ -1055,11 +1087,19 @@ export default function DigitalTwinPage() {
                   <SelectItem value="high">{t("twin.gpu.high")}</SelectItem>
                 </SelectContent>
               </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                className={`h-7 px-2 text-xs ${ctrlBtnCls}`}
+                onClick={() => setBottomBarExpanded((v) => !v)}
+                title={isTr ? (bottomBarExpanded ? "Alt Çubuğu Daralt" : "Alt Çubuğu Genişlet") : (bottomBarExpanded ? "Collapse Bottom Bar" : "Expand Bottom Bar")}
+              >
+                {bottomBarExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+              </Button>
             </div>
           </div>
         </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }
