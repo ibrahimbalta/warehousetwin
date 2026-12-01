@@ -130,7 +130,7 @@ export default function ScannerPage() {
   const activeWh = selectedWh || warehouses[0]?.id || "";
   const { data: bins = [] } = useQuery<BinOption[]>({
     queryKey: ["bins", activeWh],
-    queryFn: () => api.get("/locations/bins", activeWh ? { warehouse_id: activeWh } : undefined),
+    queryFn: () => api.get(`/warehouses/${activeWh}/bins`),
     enabled: Boolean(activeWh),
   });
 

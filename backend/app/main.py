@@ -23,6 +23,7 @@ from app.modules.fleet_sim.router import router as fleet_sim_router
 from app.modules.integrations.router import router as integrations_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.iot.router import router as iot_router
+from app.modules.operations.router import router as operations_router
 from app.modules.orders.router import router as orders_router
 from app.modules.sectors.router import router as sectors_router
 from app.modules.simulation.router import router as simulation_router
@@ -158,6 +159,7 @@ for r in (
     iot_router,
     billing_router,
     wms_v2_router,
+    operations_router,
     sectors_router,
 ):
     app.include_router(r, prefix=settings.API_V1_PREFIX)

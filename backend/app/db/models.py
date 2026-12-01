@@ -29,6 +29,7 @@ from app.modules.inventory.models import (
     ProductCategory,
     SerialNumber,
 )
+from app.modules.operations.models import DowntimeEvent, ReturnOrder, WorkOrder
 from app.modules.orders.models import Order, OrderLine, PickList, Receipt, Shipment
 from app.modules.tenants.models import (
     AuditLog,
@@ -56,6 +57,9 @@ __all__ = [
     "Shelf",
     "Bin",
     "DigitalObject",
+    "WorkOrder",
+    "DowntimeEvent",
+    "ReturnOrder",
     "ProductCategory",
     "Product",
     "Batch",

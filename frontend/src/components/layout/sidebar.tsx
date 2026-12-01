@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Box, Warehouse, Package, MapPin, ShoppingCart,
   ArrowDownToLine, ArrowUpFromLine, PackageCheck, Bot, Brain, FlaskConical,
   BarChart3, Plug, Cpu, FileText, Users, CreditCard, Bell, Settings,
-  ChevronLeft, ChevronRight, Boxes, LogOut, ScanBarcode, ClipboardCheck,
+  ChevronLeft, ChevronRight, Boxes, LogOut, ScanBarcode, ClipboardCheck, Wrench,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
@@ -19,6 +19,7 @@ const NAV_ITEMS = [
   { key: "nav.digitalTwin", href: "/digital-twin", icon: Box },
   { key: "nav.scanner", href: "/scanner", icon: ScanBarcode },
   { key: "nav.wmsOps", href: "/wms-operations", icon: ClipboardCheck },
+  { key: "nav.workOrders", href: "/work-orders", icon: Wrench },
   { key: "nav.warehouses", href: "/warehouses", icon: Warehouse },
   { key: "nav.inventory", href: "/inventory", icon: Package },
   { key: "nav.products", href: "/products", icon: Boxes },
