@@ -1,4 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import hashlib
+import hmac
+import json
+import secrets as py_secrets
+import uuid
+from datetime import UTC, datetime
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -45,6 +53,24 @@ class SyncTriggerRequest(BaseModel):
 
 class ConflictResolveRequest(BaseModel):
     resolution: str = Field(pattern="^(keep_local|accept_remote)$")
+
+
+class WebhookTestRequest(BaseModel):
+    webhook_url: str | None = None
+    event_type: str = Field(default="baytwin.webhook.test", min_length=2, max_length=80)
+    sample_payload: dict | None = None
+
+
+def _validate_config_urls(config: dict | None) -> None:
+    if not isinstance(config, dict):
+        return
+    for url_key in ("base_url", "endpoint_url", "url", "webhook_url"):
+        raw_url = config.get(url_key)
+        if isinstance(raw_url, str) and raw_url.strip():
+            try:
+                validate_outbound_url(raw_url)
+            except SSRFError as exc:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Invalid {url_key}: {exc}") from exc
 
 
 def _serialize_conn(c: IntegrationConnection) -> dict:
@@ -96,13 +122,7 @@ def create_connection(payload: ConnectionCreate, ctx: TenantContext = Depends(re
     if payload.connector_type not in CONNECTOR_REGISTRY:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unsupported connector")
     # SSRF guard for any outbound URL configured on the connector
-    for url_key in ("base_url", "endpoint_url", "url", "webhook_url"):
-        raw_url = payload.config.get(url_key)
-        if isinstance(raw_url, str) and raw_url.strip():
-            try:
-                validate_outbound_url(raw_url)
-            except SSRFError as exc:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Invalid {url_key}: {exc}") from exc
+    _validate_config_urls(payload.config)
     conn = IntegrationConnection(
         organization_id=ctx.org_id,
         name=payload.name,
@@ -141,6 +161,8 @@ def update_connection(
     if not conn:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Integration connection not found")
     data = payload.model_dump(exclude_unset=True)
+    if "config" in data:
+        _validate_config_urls(data["config"])
     secrets_update = data.pop("secrets", None)
     for k, v in data.items():
         setattr(conn, k, v)
@@ -297,3 +319,169 @@ def ingest_webhook(
     db.add(evt)
     db.commit()
     return {"duplicate": False, "id": evt.id}
+
+
+@router.get("/webhooks")
+def list_webhook_events(
+    connection_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    ctx: TenantContext = Depends(require("integrations:read")),
+    db: Session = Depends(get_db),
+):
+    stmt = select(WebhookEvent).where(WebhookEvent.organization_id == ctx.org_id)
+    if connection_id:
+        stmt = stmt.where(WebhookEvent.connection_id == connection_id)
+    rows = db.scalars(stmt.order_by(WebhookEvent.created_at.desc()).limit(limit)).all()
+    results = []
+    for r in rows:
+        meta = r.payload if isinstance(r.payload, dict) else {}
+        sig = meta.get("signature")
+        results.append(
+            {
+                "id": r.id,
+                "connection_id": r.connection_id,
+                "event_id": r.event_id,
+                "event_type": r.event_type,
+                "processed": r.processed,
+                "direction": meta.get("direction", "inbound"),
+                "delivery_status": meta.get("delivery_status", "received" if r.processed else "pending"),
+                "http_status": meta.get("http_status"),
+                "webhook_url": meta.get("webhook_url"),
+                "signature_preview": f"{sig[:20]}..." if isinstance(sig, str) and len(sig) > 20 else sig,
+                "error": meta.get("error"),
+                "mode": meta.get("mode"),
+                "created_at": r.created_at,
+            }
+        )
+    return results
+
+
+@router.post("/{connection_id}/webhook-test")
+def test_outbound_webhook(
+    connection_id: str,
+    payload: WebhookTestRequest | None = None,
+    ctx: TenantContext = Depends(require("integrations:write")),
+    db: Session = Depends(get_db),
+):
+    conn = db.scalar(
+        select(IntegrationConnection).where(
+            IntegrationConnection.id == connection_id,
+            IntegrationConnection.organization_id == ctx.org_id,
+        )
+    )
+    if not conn:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Connection not found")
+
+    req = payload or WebhookTestRequest()
+    raw_target = (req.webhook_url or (conn.config or {}).get("webhook_url") or "").strip()
+    if raw_target:
+        try:
+            validate_outbound_url(raw_target)
+        except SSRFError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Invalid webhook_url: {exc}") from exc
+    elif conn.mode == "live":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "webhook_url is required for live webhook delivery")
+    else:
+        raw_target = "https://sandbox.baytwin.invalid/webhook"
+
+    event_id = f"wh_{uuid.uuid4().hex[:16]}"
+    now_iso = datetime.now(UTC).isoformat()
+    body_obj = {
+        "event_id": event_id,
+        "event_type": req.event_type,
+        "connection_id": conn.id,
+        "mode": conn.mode,
+        "timestamp": now_iso,
+        "data": req.sample_payload or {"ping": True, "source": "baytwin"},
+    }
+    body_bytes = json.dumps(body_obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+    secrets = decrypt_json_secrets(conn.secrets_encrypted)
+    signing_secret = secrets.get("webhook_secret") or secrets.get("api_key")
+    if isinstance(signing_secret, str) and signing_secret.strip():
+        secret_source = "stored_fernet_secret"
+        secret_bytes = signing_secret.encode("utf-8")
+    else:
+        secret_source = "ephemeral_sandbox"
+        secret_bytes = py_secrets.token_hex(16).encode("utf-8")
+
+    signature = "sha256=" + hmac.new(secret_bytes, body_bytes, hashlib.sha256).hexdigest()
+
+    http_status: int | None = None
+    error: str | None = None
+    if conn.mode == "sandbox":
+        delivery_status = "sandbox_simulated"
+        processed = True
+    else:
+        try:
+            resp = httpx.post(
+                raw_target,
+                content=body_bytes,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-BayTwin-Signature": signature,
+                    "X-BayTwin-Event": req.event_type,
+                    "X-BayTwin-Delivery": event_id,
+                },
+                timeout=5.0,
+                follow_redirects=False,
+            )
+            http_status = resp.status_code
+            processed = 200 <= resp.status_code < 300
+            delivery_status = "delivered" if processed else "failed"
+            if not processed:
+                error = f"HTTP {resp.status_code}"
+        except httpx.HTTPError as exc:
+            processed = False
+            delivery_status = "failed"
+            error = str(exc)[:300]
+
+    evt = WebhookEvent(
+        organization_id=ctx.org_id,
+        connection_id=conn.id,
+        event_id=event_id,
+        event_type=req.event_type,
+        payload={
+            "direction": "outbound",
+            "mode": conn.mode,
+            "webhook_url": raw_target,
+            "signature": signature,
+            "secret_source": secret_source,
+            "delivery_status": delivery_status,
+            "http_status": http_status,
+            "error": error,
+            "body": body_obj,
+        },
+        processed=processed,
+    )
+    db.add(evt)
+    record_audit(
+        db,
+        action="integration.webhook_tested",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="webhook_event",
+        entity_id=evt.id,
+        details={
+            "connection_id": conn.id,
+            "mode": conn.mode,
+            "delivery_status": delivery_status,
+            "http_status": http_status,
+        },
+    )
+    db.commit()
+    return {
+        "id": evt.id,
+        "connection_id": conn.id,
+        "event_id": event_id,
+        "event_type": req.event_type,
+        "mode": conn.mode,
+        "webhook_url": raw_target,
+        "signature": signature,
+        "secret_source": secret_source,
+        "delivery_status": delivery_status,
+        "http_status": http_status,
+        "error": error,
+        "processed": processed,
+        "created_at": evt.created_at,
+    }
