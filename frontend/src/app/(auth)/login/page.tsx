@@ -23,6 +23,8 @@ export default function LoginPage() {
   const setAuth = useAuthStore((s) => s.setAuth);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -31,12 +33,22 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const data = await api.post<AuthResponse>("/auth/login", { email, password });
+      const data = await api.post<AuthResponse>("/auth/login", {
+        email,
+        password,
+        ...(mfaRequired && totpCode ? { totp_code: totpCode } : {}),
+      });
       setAuth(data);
       router.push("/dashboard");
     } catch (err) {
-      if (err instanceof ApiError) setError(err.message);
-      else setError("Login failed. Please try again.");
+      if (err instanceof ApiError && err.message === "MFA_REQUIRED") {
+        setMfaRequired(true);
+        setError("Enter the 6-digit code from your Authenticator app.");
+      } else if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Login failed. Please try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -71,7 +83,7 @@ export default function LoginPage() {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Password</label>
+                <label className="text-sm font-medium text-zinc-700">Password</label>
                 <Input
                   type="password"
                   value={password}
@@ -80,6 +92,22 @@ export default function LoginPage() {
                   required
                 />
               </div>
+              {mfaRequired && (
+                <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/60 p-3">
+                  <label className="text-xs font-semibold text-blue-900">2FA Authenticator Code</label>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    placeholder="123456"
+                    className="font-mono tracking-widest"
+                    required
+                    autoFocus
+                  />
+                </div>
+              )}
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Sign In

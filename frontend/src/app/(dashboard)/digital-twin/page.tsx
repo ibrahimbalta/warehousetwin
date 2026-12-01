@@ -29,6 +29,7 @@ import {
 import { JOURNEY_STAGES, stageWorldPos, type JourneyStage } from "@/components/twin/journey-stages";
 import { FallbackMap2D } from "@/components/twin/fallback-map-2d";
 import { RackInspector } from "@/components/twin/rack-inspector";
+import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 
 interface WarehouseItem { id: string; code: string; name: string }
 interface OrderItem { id: string; order_number: string; order_type: string; status: string; lines: { sku: string; quantity: number }[] }
@@ -413,7 +414,12 @@ export default function DigitalTwinPage() {
               </Suspense>
             )
           ) : (
-            <div className={`flex h-full items-center justify-center ${mutedTextCls}`}>{t("twin.noFacility")}</div>
+            <OnboardingWizard
+              onComplete={(newWhId, newSectorId) => {
+                setSectorId(newSectorId);
+                setSelectedWarehouseId(newWhId);
+              }}
+            />
           )}
         </div>
 

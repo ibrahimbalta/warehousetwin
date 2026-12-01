@@ -16,10 +16,13 @@ from app.core.security import (
     create_access_token,
     create_refresh_token,
     decode_token,
+    decrypt_secret,
     encrypt_secret,
+    generate_totp_secret,
     hash_password,
     utc_now,
     verify_password,
+    verify_totp,
 )
 from app.db.session import get_db
 from app.modules.billing.models import Subscription
@@ -41,6 +44,11 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    totp_code: str | None = Field(default=None, max_length=12)
+
+
+class MfaDisableRequest(BaseModel):
+    totp_code: str = Field(min_length=6, max_length=12)
 
 
 class RefreshRequest(BaseModel):
@@ -173,6 +181,18 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Account disabled")
 
+    # Enforce RFC 6238 TOTP MFA when enabled
+    if user.mfa_enabled and user.mfa_secret_encrypted:
+        if not payload.totp_code:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "MFA_REQUIRED")
+        secret = decrypt_secret(user.mfa_secret_encrypted)
+        if not verify_totp(secret, payload.totp_code):
+            user.failed_login_attempts += 1
+            if user.failed_login_attempts >= 5:
+                user.locked_until = now + timedelta(minutes=15)
+            db.commit()
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid MFA code")
+
     user.failed_login_attempts = 0
     user.locked_until = None
     user.last_login_at = now
@@ -276,8 +296,29 @@ def get_me(ctx: TenantContext = Depends(get_tenant_context), db: Session = Depen
 
 @router.post("/mfa/setup")
 def setup_mfa(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    secret = secrets.token_hex(16)
+    secret = generate_totp_secret()
     user.mfa_secret_encrypted = encrypt_secret(secret)
     user.mfa_enabled = True
+    orgs = _user_orgs(db, user.id)
+    record_audit(db, action="auth.mfa_enabled", organization_id=orgs[0]["id"] if orgs else None, user_id=user.id, entity_type="user", entity_id=user.id)
     db.commit()
-    return {"mfa_enabled": True, "provisioning_uri": f"otpauth://totp/BayTwin:{user.email}?secret={secret}&issuer=BayTwin"}
+    return {
+        "mfa_enabled": True,
+        "secret": secret,
+        "provisioning_uri": f"otpauth://totp/BayTwin:{user.email}?secret={secret}&issuer=BayTwin",
+    }
+
+
+@router.post("/mfa/disable")
+def disable_mfa(payload: MfaDisableRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not user.mfa_enabled or not user.mfa_secret_encrypted:
+        return {"mfa_enabled": False}
+    secret = decrypt_secret(user.mfa_secret_encrypted)
+    if not verify_totp(secret, payload.totp_code):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid MFA code")
+    user.mfa_enabled = False
+    user.mfa_secret_encrypted = None
+    orgs = _user_orgs(db, user.id)
+    record_audit(db, action="auth.mfa_disabled", organization_id=orgs[0]["id"] if orgs else None, user_id=user.id, entity_type="user", entity_id=user.id)
+    db.commit()
+    return {"mfa_enabled": False}

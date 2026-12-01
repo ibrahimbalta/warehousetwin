@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Bell, Globe, Search } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { useLocaleStore, useT, LOCALE_LABELS, type Locale } from "@/lib/i18n";
+import { useConnectionStore } from "@/lib/use-websocket";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,8 +14,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 export function Topbar() {
   const { organizations, activeOrgId, isAuthenticated } = useAuthStore();
   const { locale, setLocale } = useLocaleStore();
+  const wsStatus = useConnectionStore((s) => s.status);
   const t = useT();
   const activeOrg = organizations.find((o) => o.id === activeOrgId);
+
+  const wsBadge: Record<string, { label: string; dot: string; cls: string }> = {
+    connected: { label: locale === "tr" ? "Bağlı" : "Connected", dot: "bg-emerald-500", cls: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+    synchronizing: { label: locale === "tr" ? "Eşitleniyor" : "Syncing", dot: "bg-blue-500 animate-pulse", cls: "border-blue-200 bg-blue-50 text-blue-700" },
+    delayed: { label: locale === "tr" ? "Gecikmeli" : "Delayed", dot: "bg-amber-500", cls: "border-amber-200 bg-amber-50 text-amber-700" },
+    error: { label: locale === "tr" ? "Bağlantı Hatası" : "Error", dot: "bg-red-500", cls: "border-red-200 bg-red-50 text-red-700" },
+    disconnected: { label: locale === "tr" ? "Çevrimdışı" : "Offline", dot: "bg-zinc-400", cls: "border-zinc-200 bg-zinc-50 text-zinc-600" },
+  };
+  const connUi = wsBadge[wsStatus] ?? wsBadge.disconnected;
 
   const { data: unread = [] } = useQuery<{ id: string }[]>({
     queryKey: ["notifications", "unread"],
@@ -38,6 +49,10 @@ export function Topbar() {
                 DEMO
               </span>
             )}
+            <span className={`hidden items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold sm:inline-flex ${connUi.cls}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${connUi.dot}`} />
+              {connUi.label}
+            </span>
           </div>
         )}
       </div>

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
 from app.core.deps import TenantContext, require
+from app.core.network import SSRFError, validate_outbound_url
 from app.core.security import decrypt_json_secrets, encrypt_json_secrets, mask_secret
 from app.db.session import get_db
 from app.modules.integrations.connectors.adapters import CONNECTOR_REGISTRY, build_connector
@@ -94,6 +95,14 @@ def list_connections(ctx: TenantContext = Depends(require("integrations:read")),
 def create_connection(payload: ConnectionCreate, ctx: TenantContext = Depends(require("integrations:write")), db: Session = Depends(get_db)):
     if payload.connector_type not in CONNECTOR_REGISTRY:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unsupported connector")
+    # SSRF guard for any outbound URL configured on the connector
+    for url_key in ("base_url", "endpoint_url", "url", "webhook_url"):
+        raw_url = payload.config.get(url_key)
+        if isinstance(raw_url, str) and raw_url.strip():
+            try:
+                validate_outbound_url(raw_url)
+            except SSRFError as exc:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Invalid {url_key}: {exc}") from exc
     conn = IntegrationConnection(
         organization_id=ctx.org_id,
         name=payload.name,
