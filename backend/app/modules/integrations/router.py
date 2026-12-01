@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 import secrets as py_secrets
 import uuid
 from datetime import UTC, datetime
@@ -17,7 +18,13 @@ from app.core.network import SSRFError, validate_outbound_url
 from app.core.security import decrypt_json_secrets, encrypt_json_secrets, mask_secret
 from app.db.session import get_db
 from app.modules.integrations.connectors.adapters import CONNECTOR_REGISTRY, build_connector
-from app.modules.integrations.models import IntegrationConnection, SyncConflict, SyncJob, WebhookEvent
+from app.modules.integrations.models import (
+    IntegrationConnection,
+    SyncConflict,
+    SyncJob,
+    TenantApiKey,
+    WebhookEvent,
+)
 from app.modules.integrations.sync_engine import run_connection_sync
 from app.modules.inventory.models import Product
 
@@ -26,7 +33,7 @@ router = APIRouter(prefix="/integrations", tags=["ERP Integration Hub"])
 
 class ConnectionCreate(BaseModel):
     name: str = Field(min_length=2, max_length=200)
-    connector_type: str = Field(pattern="^(sap|odoo|dynamics|oracle|generic|csv)$")
+    connector_type: str = Field(pattern="^(sap|odoo|dynamics|oracle|logo|mikro|shopify|woocommerce|trendyol|generic|csv)$")
     variant: str | None = None
     mode: str = Field(default="sandbox", pattern="^(sandbox|live)$")
     access_mode: str = Field(default="read_only", pattern="^(read_only|read_write)$")
@@ -104,9 +111,164 @@ def connector_catalog(ctx: TenantContext = Depends(require("integrations:read"))
         {"type": "odoo", "name": "Odoo ERP", "auth": "API Key (Bearer)", "protocols": ["Odoo External JSON-2 API"], "variants": ["odoo_19_plus", "odoo_enterprise"]},
         {"type": "dynamics", "name": "Microsoft Dynamics 365", "auth": "Entra ID OAuth 2.0", "protocols": ["REST API"], "variants": ["business_central", "d365_scm"]},
         {"type": "oracle", "name": "Oracle Fusion Cloud SCM", "auth": "OAuth 2.0", "protocols": ["REST API"], "variants": ["fusion_scm"]},
+        {"type": "logo", "name": "Logo ERP (Tiger / Netsis)", "auth": "OAuth 2.0 / REST Token", "protocols": ["Logo REST API"], "variants": ["tiger_3", "netsis_3", "j_platform"]},
+        {"type": "mikro", "name": "Mikro ERP (Fly / Jump)", "auth": "API Key + Signature", "protocols": ["Mikro API v2"], "variants": ["mikro_fly", "mikro_jump"]},
+        {"type": "shopify", "name": "Shopify E-Commerce", "auth": "Admin Access Token", "protocols": ["REST / GraphQL", "Webhook"], "variants": ["shopify_plus", "shopify_standard"]},
+        {"type": "woocommerce", "name": "WooCommerce", "auth": "Consumer Key / Secret", "protocols": ["REST API v3", "Webhook"], "variants": ["wp_woo_v3"]},
+        {"type": "trendyol", "name": "Trendyol Marketplace", "auth": "Basic Auth (Supplier ID + Key)", "protocols": ["Seller REST API", "Webhook"], "variants": ["trendyol_tr"]},
         {"type": "generic", "name": "Generic REST & Webhooks", "auth": "Bearer / API Key / Headers", "protocols": ["REST", "Webhook"], "variants": ["custom"]},
         {"type": "csv", "name": "CSV / Excel Batch Connector", "auth": "User RBAC", "protocols": ["File Upload"], "variants": ["tabular"]},
     ]
+
+
+# ========= GS1-128 SUPPLY CHAIN BARCODE PARSER =========
+@router.get("/gs1/parse")
+def parse_gs1_barcode(
+    barcode: str = Query(min_length=4, max_length=256),
+    ctx: TenantContext = Depends(require("inventory:read")),  # noqa: ARG001
+):
+    """Parse GS1-128 Application Identifiers: (01) GTIN, (10) Batch/Lot, (17) Expiry YYMMDD, (21) Serial, (30)/(37) Qty."""
+    raw = barcode.strip()
+    parsed: dict[str, str | int | None] = {
+        "raw": raw,
+        "gtin": None,
+        "batch_number": None,
+        "expires_on": None,
+        "serial_number": None,
+        "quantity": None,
+    }
+    if "(" in raw and ")" in raw:
+        pairs = re.findall(r"\((\d{2,4})\)([^()]+)", raw)
+        for ai, val in pairs:
+            v = val.strip()
+            if ai == "01":
+                parsed["gtin"] = v
+            elif ai == "10":
+                parsed["batch_number"] = v
+            elif ai == "17" and len(v) == 6 and v.isdigit():
+                parsed["expires_on"] = f"20{v[0:2]}-{v[2:4]}-{v[4:6]}"
+            elif ai == "21":
+                parsed["serial_number"] = v
+            elif ai in ("30", "37") and v.isdigit():
+                parsed["quantity"] = int(v)
+    else:
+        # Bracketless GS1-128 starting with 01 + 14-digit GTIN
+        s = raw.replace("\x1d", "|")
+        idx = 0
+        while idx < len(s):
+            if s[idx] == "|":
+                idx += 1
+                continue
+            if s.startswith("01", idx) and idx + 16 <= len(s):
+                parsed["gtin"] = s[idx + 2 : idx + 16]
+                idx += 16
+            elif s.startswith("17", idx) and idx + 8 <= len(s) and s[idx + 2 : idx + 8].isdigit():
+                v = s[idx + 2 : idx + 8]
+                parsed["expires_on"] = f"20{v[0:2]}-{v[2:4]}-{v[4:6]}"
+                idx += 8
+            elif s.startswith("10", idx):
+                end = s.find("|", idx + 2)
+                parsed["batch_number"] = s[idx + 2 : end if end != -1 else len(s)]
+                idx = len(s) if end == -1 else end + 1
+            elif s.startswith("21", idx):
+                end = s.find("|", idx + 2)
+                parsed["serial_number"] = s[idx + 2 : end if end != -1 else len(s)]
+                idx = len(s) if end == -1 else end + 1
+            else:
+                break
+    return parsed
+
+
+# ========= SELF-SERVICE SCOPED API KEYS =========
+class ApiKeyCreateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    scopes: list[str] = Field(default_factory=lambda: ["inventory:read", "orders:read"])
+
+
+@router.get("/api-keys")
+def list_api_keys(ctx: TenantContext = Depends(require("integrations:read")), db: Session = Depends(get_db)):
+    rows = db.scalars(
+        select(TenantApiKey)
+        .where(TenantApiKey.organization_id == ctx.org_id)
+        .order_by(TenantApiKey.created_at.desc())
+    ).all()
+    return [
+        {
+            "id": r.id,
+            "name": r.name,
+            "key_prefix": r.key_prefix,
+            "scopes": r.scopes,
+            "is_active": r.is_active,
+            "last_used_at": r.last_used_at,
+            "revoked_at": r.revoked_at,
+            "created_at": r.created_at,
+        }
+        for r in rows
+    ]
+
+
+@router.post("/api-keys", status_code=status.HTTP_201_CREATED)
+def create_api_key(
+    payload: ApiKeyCreateRequest,
+    ctx: TenantContext = Depends(require("integrations:write")),
+    db: Session = Depends(get_db),
+):
+    plaintext = f"bt_live_{py_secrets.token_urlsafe(30)}"
+    key_hash = hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+    key_prefix = f"{plaintext[:14]}..."
+    row = TenantApiKey(
+        organization_id=ctx.org_id,
+        name=payload.name.strip(),
+        key_prefix=key_prefix,
+        key_hash=key_hash,
+        scopes=payload.scopes,
+        created_by=ctx.user.id,
+        is_active=True,
+    )
+    db.add(row)
+    record_audit(
+        db,
+        action="api_key.created",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="api_key",
+        details={"name": row.name, "key_prefix": key_prefix, "scopes": row.scopes},
+    )
+    db.commit()
+    return {
+        "id": row.id,
+        "name": row.name,
+        "key_prefix": row.key_prefix,
+        "scopes": row.scopes,
+        "plaintext_key": plaintext,
+        "warning": "Store this key securely now. It will never be shown again.",
+    }
+
+
+@router.delete("/api-keys/{key_id}")
+def revoke_api_key(
+    key_id: str,
+    ctx: TenantContext = Depends(require("integrations:write")),
+    db: Session = Depends(get_db),
+):
+    row = db.scalar(
+        select(TenantApiKey).where(TenantApiKey.id == key_id, TenantApiKey.organization_id == ctx.org_id)
+    )
+    if not row:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "API key not found")
+    row.is_active = False
+    row.revoked_at = datetime.now(UTC)
+    record_audit(
+        db,
+        action="api_key.revoked",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="api_key",
+        entity_id=row.id,
+        details={"name": row.name, "key_prefix": row.key_prefix},
+    )
+    db.commit()
+    return {"id": row.id, "revoked": True}
 
 
 @router.get("")

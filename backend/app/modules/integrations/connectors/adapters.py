@@ -394,11 +394,46 @@ class CSVConnector(BaseERPConnector):
         return ConnectorFetchResult(records=[])
 
 
+class LogoERPConnector(GenericRESTConnector):
+    """Logo Tiger / Netsis REST ERP connector (Türkiye)."""
+
+    connector_type = "logo"
+
+
+class MikroERPConnector(GenericRESTConnector):
+    """Mikro Fly / Jump REST ERP connector (Türkiye)."""
+
+    connector_type = "mikro"
+
+
+class ShopifyConnector(GenericRESTConnector):
+    """Shopify Admin REST / GraphQL E-Commerce connector."""
+
+    connector_type = "shopify"
+
+
+class WooCommerceConnector(GenericRESTConnector):
+    """WooCommerce REST v3 E-Commerce connector."""
+
+    connector_type = "woocommerce"
+
+
+class TrendyolConnector(GenericRESTConnector):
+    """Trendyol Marketplace Seller API connector (Türkiye)."""
+
+    connector_type = "trendyol"
+
+
 CONNECTOR_REGISTRY: dict[str, type[BaseERPConnector]] = {
     "sap": SAPConnector,
     "odoo": OdooConnector,
     "dynamics": Dynamics365Connector,
     "oracle": OracleSCMConnector,
+    "logo": LogoERPConnector,
+    "mikro": MikroERPConnector,
+    "shopify": ShopifyConnector,
+    "woocommerce": WooCommerceConnector,
+    "trendyol": TrendyolConnector,
     "generic": GenericRESTConnector,
     "csv": CSVConnector,
 }

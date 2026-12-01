@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plug, Plus, RefreshCw, Activity, Webhook, KeyRound, ShieldCheck } from "lucide-react";
+import { Plug, Plus, RefreshCw, Activity, Webhook, KeyRound, ShieldCheck, Copy, Check, Trash2, ScanBarcode } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,6 +144,50 @@ export default function IntegrationsPage() {
   const { data: webhookLogs = [] } = useQuery<WebhookLog[]>({
     queryKey: ["integration-webhooks"],
     queryFn: () => api.get("/integrations/webhooks"),
+  });
+
+  // Self-Service API Keys & GS1-128 Parser
+  const [newKeyName, setNewKeyName] = useState("");
+  const [createdPlainKey, setCreatedPlainKey] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
+  const [gs1Input, setGs1Input] = useState("(01)08690001234567(17)271231(10)LOT99(21)SN7788(30)24");
+  const [gs1Result, setGs1Result] = useState<{
+    gtin?: string | null;
+    batch_number?: string | null;
+    expires_on?: string | null;
+    serial_number?: string | null;
+    quantity?: number | null;
+  } | null>(null);
+
+  const { data: apiKeys = [] } = useQuery<
+    { id: string; name: string; key_prefix: string; scopes: string[]; is_active: boolean; created_at: string }[]
+  >({
+    queryKey: ["integration-api-keys"],
+    queryFn: () => api.get("/integrations/api-keys"),
+  });
+
+  const createApiKey = useMutation({
+    mutationFn: () =>
+      api.post<{ plaintext_key: string }>("/integrations/api-keys", {
+        name: newKeyName.trim(),
+        scopes: ["inventory:read", "inventory:write", "orders:read", "orders:write"],
+      }),
+    onSuccess: (res) => {
+      setCreatedPlainKey(res.plaintext_key);
+      setNewKeyName("");
+      qc.invalidateQueries({ queryKey: ["integration-api-keys"] });
+    },
+    onError: (e) => setMsg(e instanceof ApiError ? e.message : tr("API anahtarı oluşturulamadı", "Failed to create API key")),
+  });
+
+  const revokeApiKey = useMutation({
+    mutationFn: (id: string) => api.del(`/integrations/api-keys/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["integration-api-keys"] }),
+  });
+
+  const parseGs1 = useMutation({
+    mutationFn: () => api.get<typeof gs1Result>(`/integrations/gs1/parse?barcode=${encodeURIComponent(gs1Input)}`),
+    onSuccess: (res) => setGs1Result(res),
   });
 
   const fail = (e: unknown) => setMsg(e instanceof ApiError ? e.message : tr("İstek başarısız oldu", "Request failed"));
@@ -502,6 +546,119 @@ export default function IntegrationsPage() {
             </Card>
           );
         })}
+      </div>
+
+      {/* Self-Service API Keys & GS1-128 Supply Chain Parser */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base text-slate-900">
+              <KeyRound className="h-4 w-4 text-emerald-600" />
+              {tr("REST API Anahtarları (Self-Servis)", "REST API Keys (Self-Service)")}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (newKeyName.trim().length >= 2) createApiKey.mutate();
+              }}
+              className="flex gap-2"
+            >
+              <Input
+                value={newKeyName}
+                onChange={(e) => setNewKeyName(e.target.value)}
+                placeholder={tr("Anahtar adı (örn. Logo / Trendyol Köprüsü)", "Key name (e.g. Shopify / ERP Bridge)")}
+                className="h-9 text-xs"
+              />
+              <Button type="submit" size="sm" disabled={newKeyName.trim().length < 2 || createApiKey.isPending}>
+                <Plus className="mr-1 h-3.5 w-3.5" />
+                {tr("Oluştur", "Create")}
+              </Button>
+            </form>
+
+            {createdPlainKey && (
+              <div className="space-y-1.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">
+                <p className="font-semibold text-amber-900">
+                  {tr("Bu anahtarı şimdi kopyalayın — güvenlik gereği bir daha gösterilmez:", "Copy this key now — it will never be shown again:")}
+                </p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 truncate rounded border border-amber-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-900">
+                    {createdPlainKey}
+                  </code>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      navigator.clipboard.writeText(createdPlainKey);
+                      setCopiedKey(true);
+                      setTimeout(() => setCopiedKey(false), 2000);
+                    }}
+                  >
+                    {copiedKey ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              {apiKeys.length === 0 ? (
+                <p className="text-xs text-slate-500">{tr("Henüz API anahtarı oluşturulmadı.", "No API keys created yet.")}</p>
+              ) : (
+                apiKeys.slice(0, 8).map((k) => (
+                  <div key={k.id} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                    <div>
+                      <p className="font-semibold text-slate-900">{k.name}</p>
+                      <p className="font-mono text-[11px] text-slate-500">{k.key_prefix}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={k.is_active ? "success" : "destructive"} className="text-[10px]">
+                        {k.is_active ? tr("Aktif", "Active") : tr("İptal", "Revoked")}
+                      </Badge>
+                      {k.is_active && (
+                        <Button size="sm" variant="ghost" onClick={() => revokeApiKey.mutate(k.id)} title={tr("İptal Et", "Revoke")}>
+                          <Trash2 className="h-3.5 w-3.5 text-red-600" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base text-slate-900">
+              <ScanBarcode className="h-4 w-4 text-blue-600" />
+              {tr("GS1-128 Barkod Ayrıştırıcı", "GS1-128 Barcode Parser")}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            <p className="text-slate-500">
+              {tr(
+                "Küresel tedarik zinciri standartlarındaki (01) GTIN, (10) Parti, (17) SKT, (21) Seri ve (30) Miktar barkodlarını anında ayrıştırır.",
+                "Instantly decodes GS1-128 (01) GTIN, (10) Batch, (17) Expiry, (21) Serial, and (30) Quantity identifiers."
+              )}
+            </p>
+            <div className="flex gap-2">
+              <Input value={gs1Input} onChange={(e) => setGs1Input(e.target.value)} className="h-9 font-mono text-xs" />
+              <Button size="sm" onClick={() => parseGs1.mutate()} disabled={parseGs1.isPending}>
+                {tr("Ayrıştır", "Parse")}
+              </Button>
+            </div>
+            {gs1Result && (
+              <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-[11px]">
+                <div><span className="text-slate-400">GTIN (01):</span> <b className="text-slate-900">{gs1Result.gtin || "—"}</b></div>
+                <div><span className="text-slate-400">SKT (17):</span> <b className="text-slate-900">{gs1Result.expires_on || "—"}</b></div>
+                <div><span className="text-slate-400">LOT (10):</span> <b className="text-slate-900">{gs1Result.batch_number || "—"}</b></div>
+                <div><span className="text-slate-400">SERİ (21):</span> <b className="text-slate-900">{gs1Result.serial_number || "—"}</b></div>
+                <div><span className="text-slate-400">ADET (30):</span> <b className="text-slate-900">{gs1Result.quantity ?? "—"}</b></div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       <Card>

@@ -18,6 +18,7 @@ from app.modules.integrations.models import (
     SyncConflict,
     SyncJob,
     TelemetryReading,
+    TenantApiKey,
     WebhookEvent,
 )
 from app.modules.inventory.models import (
@@ -59,6 +60,7 @@ __all__ = [
     "Bin",
     "DigitalObject",
     "TenantIndustryPack",
+    "TenantApiKey",
     "WorkOrder",
     "DowntimeEvent",
     "ReturnOrder",

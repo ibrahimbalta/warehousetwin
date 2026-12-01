@@ -148,3 +148,18 @@ class AlertEvent(UUIDMixin, TimestampMixin, TenantMixin, Base):
     value: Mapped[float] = mapped_column(Float)
     message: Mapped[str] = mapped_column(String(300))
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TenantApiKey(UUIDMixin, TimestampMixin, TenantMixin, Base):
+    """SHA-256 hashed scoped API key for external ERP/e-commerce/WMS integrations."""
+
+    __tablename__ = "tenant_api_keys"
+
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    key_prefix: Mapped[str] = mapped_column(String(24), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    scopes: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[str | None] = mapped_column(String(36))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
