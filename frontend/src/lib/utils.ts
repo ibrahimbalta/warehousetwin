@@ -9,8 +9,31 @@ export function formatNumber(n: number): string {
   return new Intl.NumberFormat("en-US").format(n);
 }
 
-export function formatCurrency(n: number, currency = "USD"): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(n);
+export function formatCurrency(n: number, currency?: string): string {
+  const activeCurrency =
+    currency ||
+    (typeof window !== "undefined" ? window.localStorage.getItem("wt_currency") || "USD" : "USD");
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: activeCurrency }).format(n);
+}
+
+export function formatLength(meters: number, unitSystem?: "metric" | "imperial"): string {
+  const sys =
+    unitSystem ||
+    (typeof window !== "undefined" && window.localStorage.getItem("wt_unit_system") === "imperial"
+      ? "imperial"
+      : "metric");
+  if (sys === "imperial") return `${(meters * 3.28084).toFixed(1)} ft`;
+  return `${meters.toFixed(1)} m`;
+}
+
+export function formatWeight(kg: number, unitSystem?: "metric" | "imperial"): string {
+  const sys =
+    unitSystem ||
+    (typeof window !== "undefined" && window.localStorage.getItem("wt_unit_system") === "imperial"
+      ? "imperial"
+      : "metric");
+  if (sys === "imperial") return `${(kg * 2.20462).toFixed(1)} lb`;
+  return `${kg.toFixed(1)} kg`;
 }
 
 export function formatDate(d: string | Date): string {

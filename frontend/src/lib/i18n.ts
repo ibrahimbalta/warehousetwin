@@ -1,6 +1,8 @@
 import { create } from "zustand";
 
-export type Locale = "en" | "tr" | "de" | "es" | "fr";
+export type Locale = "en" | "tr" | "de" | "es" | "fr" | "ar";
+export type CurrencyCode = "USD" | "TRY" | "EUR" | "GBP" | "AED";
+export type UnitSystem = "metric" | "imperial";
 
 export const LOCALE_LABELS: Record<Locale, string> = {
   en: "EN",
@@ -8,6 +10,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   de: "DE",
   es: "ES",
   fr: "FR",
+  ar: "AR",
 };
 
 const DICTIONARY: Record<Locale, Record<string, string>> = {
@@ -441,24 +444,106 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     "sim.title": "Moteur de Simulation",
     "sim.run": "Lancer la Simulation",
   },
+  ar: {
+    "nav.overview": "نظرة عامة",
+    "nav.digitalTwin": "التوأم الرقمي 3D",
+    "nav.scanner": "ماسح الباركود",
+    "nav.wmsOps": "عمليات المستودع",
+    "nav.workOrders": "أوامر العمل و OEE",
+    "nav.warehouses": "المستودعات",
+    "nav.inventory": "المخزون",
+    "nav.products": "المنتجات",
+    "nav.locations": "المواقع والرفوف",
+    "nav.orders": "الطلبات",
+    "nav.inbound": "الاستلام",
+    "nav.outbound": "الشحن",
+    "nav.pickPack": "الالتقاط والتعبئة",
+    "nav.aiAssistant": "المساعد الذكي AI",
+    "nav.aiIntelligence": "ذكاء المستودع AI",
+    "nav.simulation": "المحاكاة",
+    "nav.analytics": "التحليلات",
+    "nav.integrations": "التكاملات و ERP",
+    "nav.iot": "أجهزة IoT",
+    "nav.reports": "التقارير",
+    "nav.team": "الفريق",
+    "nav.billing": "الفوترة",
+    "nav.notifications": "الإشعارات",
+    "nav.settings": "الإعدادات",
+    "topbar.search": "ابحث عن المستودعات والمنتجات و SKU...",
+    "dash.title": "لوحة التحكم",
+    "dash.subtitle": "ذكاء المستودع المباشر · محسوب من دفتر المخزون",
+    "dash.utilChart": "نسبة إشغال المستودع",
+    "dash.dailyChart": "حركات المخزون اليومية (30 يوم)",
+    "kpi.inventoryUnits": "وحدات المخزون",
+    "kpi.availableUnits": "الوحدات المتاحة",
+    "kpi.reservedUnits": "الوحدات المحجوزة",
+    "kpi.inventoryValue": "قيمة المخزون",
+    "kpi.products": "المنتجات",
+    "kpi.utilization": "نسبة الإشغال",
+    "kpi.orders30d": "الطلبات (30 يوم)",
+    "kpi.lowStock": "تنبيهات نقص المخزون",
+    "kpi.slowMoving": "أصناف بطيئة الحركة",
+    "kpi.turnover": "معدل الدوران",
+    "kpi.inboundComp": "إنجاز الاستلام",
+    "kpi.outboundComp": "إنجاز الشحن",
+    "topbar.demoWorkspace": "مساحة العرض التجريبي العالمية",
+    "twin.mode.explore": "استكشاف",
+    "twin.mode.operate": "تشغيل",
+    "twin.mode.simulate": "محاكاة",
+    "twin.telemetry.sim": "محاكاة",
+    "twin.telemetry.live": "مباشر",
+    "twin.telemetry.none": "لا توجد مستشعرات",
+    "sim.title": "محرك المحاكاة",
+    "sim.run": "تشغيل المحاكاة",
+  },
 };
+
+function applyDocumentDirection(locale: Locale) {
+  if (typeof document !== "undefined") {
+    document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+    document.documentElement.lang = locale;
+  }
+}
 
 interface LocaleState {
   locale: Locale;
+  currency: CurrencyCode;
+  unitSystem: UnitSystem;
   setLocale: (locale: Locale) => void;
+  setCurrency: (currency: CurrencyCode) => void;
+  setUnitSystem: (unitSystem: UnitSystem) => void;
   hydrate: () => void;
 }
 
 export const useLocaleStore = create<LocaleState>((set) => ({
   locale: "en",
+  currency: "USD",
+  unitSystem: "metric",
   setLocale: (locale) => {
     if (typeof window !== "undefined") localStorage.setItem("wt_locale", locale);
+    applyDocumentDirection(locale);
     set({ locale });
+  },
+  setCurrency: (currency) => {
+    if (typeof window !== "undefined") localStorage.setItem("wt_currency", currency);
+    set({ currency });
+  },
+  setUnitSystem: (unitSystem) => {
+    if (typeof window !== "undefined") localStorage.setItem("wt_unit_system", unitSystem);
+    set({ unitSystem });
   },
   hydrate: () => {
     if (typeof window === "undefined") return;
     const saved = localStorage.getItem("wt_locale") as Locale | null;
-    if (saved && saved in DICTIONARY) set({ locale: saved });
+    const savedCurr = localStorage.getItem("wt_currency") as CurrencyCode | null;
+    const savedUnit = localStorage.getItem("wt_unit_system") as UnitSystem | null;
+    const nextLocale = saved && saved in DICTIONARY ? saved : "en";
+    applyDocumentDirection(nextLocale);
+    set({
+      locale: nextLocale,
+      currency: savedCurr && ["USD", "TRY", "EUR", "GBP", "AED"].includes(savedCurr) ? savedCurr : "USD",
+      unitSystem: savedUnit === "imperial" ? "imperial" : "metric",
+    });
   },
 }));
 

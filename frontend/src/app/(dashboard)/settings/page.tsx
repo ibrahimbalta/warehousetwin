@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
-import { useLocaleStore } from "@/lib/i18n";
+import { useLocaleStore, type CurrencyCode, type UnitSystem } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
 
 interface Org {
@@ -62,10 +62,12 @@ const LOCALES: [string, string][] = [
   ["de", "Deutsch"],
   ["es", "Español"],
   ["fr", "Français"],
+  ["ar", "العربية (RTL)"],
 ];
 
 export default function SettingsPage() {
-  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const { locale, currency, unitSystem, setCurrency, setUnitSystem } = useLocaleStore();
+  const isTr = locale === "tr";
   const tr = (trText: string, enText: string) => (isTr ? trText : enText);
   const qc = useQueryClient();
   const [msg, setMsg] = useState("");
@@ -181,16 +183,41 @@ export default function SettingsPage() {
                   <Input value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} />
                 </div>
               </div>
-              <div>
-                <label className="text-xs font-medium text-slate-600">{tr("Varsayılan dil", "Default language")}</label>
-                <Select value={form.default_locale} onValueChange={(v) => setForm({ ...form, default_locale: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {LOCALES.map(([c, n]) => (
-                      <SelectItem key={c} value={c}>{n}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-medium text-slate-600">{tr("Varsayılan Dil", "Default Language")}</label>
+                  <Select value={form.default_locale} onValueChange={(v) => setForm({ ...form, default_locale: v })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {LOCALES.map(([c, n]) => (
+                        <SelectItem key={c} value={c}>{n}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-600">{tr("Para Birimi", "Currency")}</label>
+                  <Select value={currency} onValueChange={(v) => setCurrency(v as CurrencyCode)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="TRY">TRY (₺)</SelectItem>
+                      <SelectItem value="USD">USD ($)</SelectItem>
+                      <SelectItem value="EUR">EUR (€)</SelectItem>
+                      <SelectItem value="GBP">GBP (£)</SelectItem>
+                      <SelectItem value="AED">AED (د.إ)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-600">{tr("Ölçü Sistemi", "Unit System")}</label>
+                  <Select value={unitSystem} onValueChange={(v) => setUnitSystem(v as UnitSystem)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="metric">{tr("Metrik (m, kg)", "Metric (m, kg)")}</SelectItem>
+                      <SelectItem value="imperial">{tr("Emperyal (ft, lb)", "Imperial (ft, lb)")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <Button type="submit" disabled={save.isPending}>
                 {save.isPending ? tr("Kaydediliyor...", "Saving...") : tr("Kuruluşu Kaydet", "Save Organization")}

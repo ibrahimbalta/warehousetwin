@@ -17,7 +17,7 @@ router = APIRouter(tags=["Tenants & Team"])
 class OrgUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=200)
     country: str | None = Field(default=None, max_length=2)
-    default_locale: str | None = Field(default=None, pattern="^(en|tr|de|es|fr)$")
+    default_locale: str | None = Field(default=None, pattern="^(en|tr|de|es|fr|ar)$")
     timezone: str | None = Field(default=None, max_length=64)
 
 
