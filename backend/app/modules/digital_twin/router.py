@@ -1,7 +1,7 @@
 import secrets
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from app.core.audit import record_audit
 from app.core.deps import TenantContext, require
 from app.core.security import utc_now
 from app.db.session import get_db
+from app.modules.digital_twin.floorplan_parser import FloorplanParseError, analyze_floorplan_image
 from app.modules.digital_twin.models import DigitalObject
 from app.modules.integrations.models import AlertEvent, Device
 from app.modules.inventory.models import InventoryBalance, InventoryMovement, Product
@@ -965,3 +966,282 @@ def get_operational_timeline(
 
     events.sort(key=lambda e: e["timestamp"], reverse=True)
     return {"warehouse_id": wh.id, "range": range_window, "count": len(events), "events": events[:40]}
+
+
+# ---------------------------------------------------------------------------
+# Floorplan / Image -> Automatic 1-to-1 3D Digital Twin Generator
+# ---------------------------------------------------------------------------
+
+
+class FloorplanRackSpec(BaseModel):
+    code: str = Field(min_length=1, max_length=40)
+    x: float = Field(ge=0)
+    y: float = Field(ge=0)
+    length_m: float = Field(gt=0.3, le=100)
+    depth_m: float = Field(gt=0.3, le=100)
+    height_m: float = Field(default=6.0, gt=0.5, le=30)
+    shelf_count: int = Field(default=4, ge=1, le=8)
+
+
+class FloorplanZoneSpec(BaseModel):
+    code: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=200)
+    zone_type: str = Field(default="storage")
+    x: float = Field(ge=0)
+    y: float = Field(ge=0)
+    length_m: float = Field(gt=0.5, le=500)
+    width_m: float = Field(gt=0.5, le=500)
+
+
+class FloorplanObjectSpec(BaseModel):
+    code: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=200)
+    object_type: str = Field(default="workstation")
+    x: float = Field(ge=0)
+    y: float = Field(ge=0)
+    length_m: float = Field(default=2.0, gt=0.2, le=50)
+    width_m: float = Field(default=2.0, gt=0.2, le=50)
+    height_m: float = Field(default=2.2, gt=0.2, le=30)
+
+
+class FloorplanApplyRequest(BaseModel):
+    length_m: float = Field(gt=5, le=500)
+    width_m: float = Field(gt=5, le=500)
+    height_m: float = Field(default=10.0, gt=2, le=40)
+    replace_empty_racks: bool = True
+    racks: list[FloorplanRackSpec] = Field(default_factory=list, max_length=200)
+    zones: list[FloorplanZoneSpec] = Field(default_factory=list, max_length=50)
+    objects: list[FloorplanObjectSpec] = Field(default_factory=list, max_length=60)
+
+
+@router.post("/{warehouse_id}/floorplan/analyze")
+async def analyze_floorplan(
+    warehouse_id: str,
+    file: UploadFile = File(...),
+    length_m: float = Form(default=60.0),
+    width_m: float = Form(default=40.0),
+    height_m: float = Form(default=10.0),
+    shelf_count: int = Form(default=4),
+    sensitivity: float = Form(default=0.55),
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    raw = await file.read()
+    try:
+        result = analyze_floorplan_image(
+            raw,
+            length_m=max(8.0, min(500.0, length_m)),
+            width_m=max(8.0, min(500.0, width_m)),
+            height_m=max(3.0, min(40.0, height_m)),
+            shelf_count=max(1, min(8, shelf_count)),
+            sensitivity=max(0.2, min(0.9, sensitivity)),
+        )
+    except FloorplanParseError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    return {"warehouse_id": warehouse_id, **result}
+
+
+@router.post("/{warehouse_id}/floorplan/apply", status_code=status.HTTP_201_CREATED)
+def apply_floorplan(
+    warehouse_id: str,
+    payload: FloorplanApplyRequest,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+
+    # Update physical warehouse dimensions to match the floorplan
+    wh.length_m = payload.length_m
+    wh.width_m = payload.width_m
+    wh.height_m = payload.height_m
+
+    removed_racks = 0
+    if payload.replace_empty_racks:
+        # Preserve any rack whose bins hold inventory balances or movements
+        busy_bin_ids = set(
+            db.scalars(select(InventoryBalance.bin_id).where(InventoryBalance.warehouse_id == wh.id)).all()
+        ) | set(
+            db.scalars(select(InventoryMovement.bin_id).where(InventoryMovement.warehouse_id == wh.id)).all()
+        )
+        existing_racks = db.scalars(select(Rack).where(Rack.warehouse_id == wh.id)).all()
+        for rk in existing_racks:
+            rk_bins = db.scalars(
+                select(Bin.id).join(Shelf, Bin.shelf_id == Shelf.id).where(Shelf.rack_id == rk.id)
+            ).all()
+            if not any(bid in busy_bin_ids for bid in rk_bins):
+                db.delete(rk)
+                removed_racks += 1
+        db.flush()
+
+    suffix = secrets.token_hex(2).upper()
+    existing_zone_codes = set(db.scalars(select(Zone.code).where(Zone.warehouse_id == wh.id)).all())
+    existing_rack_codes = set(db.scalars(select(Rack.code).where(Rack.warehouse_id == wh.id)).all())
+    existing_bin_codes = set(db.scalars(select(Bin.code).where(Bin.warehouse_id == wh.id)).all())
+    existing_obj_codes = set(db.scalars(select(DigitalObject.code).where(DigitalObject.warehouse_id == wh.id)).all())
+
+    created_zones: list[Zone] = []
+    for z in payload.zones:
+        ztype = z.zone_type if z.zone_type in {"storage", "receiving", "shipping", "staging", "safety", "cold", "hazmat", "office"} else "storage"
+        zcode = z.code if z.code not in existing_zone_codes else f"{z.code}-{suffix}"
+        existing_zone_codes.add(zcode)
+        zone = Zone(
+            organization_id=ctx.org_id,
+            warehouse_id=wh.id,
+            code=zcode,
+            name=z.name,
+            zone_type=ztype,
+            x=z.x,
+            y=z.y,
+            length_m=z.length_m,
+            width_m=z.width_m,
+        )
+        db.add(zone)
+        created_zones.append(zone)
+
+    if not created_zones:
+        zcode = f"FP-MAIN-{suffix}"
+        default_zone = Zone(
+            organization_id=ctx.org_id,
+            warehouse_id=wh.id,
+            code=zcode,
+            name="Floorplan Storage Zone",
+            zone_type="storage",
+            x=0.5,
+            y=0.5,
+            length_m=max(2.0, wh.length_m - 1.0),
+            width_m=max(2.0, wh.width_m - 1.0),
+        )
+        db.add(default_zone)
+        created_zones.append(default_zone)
+
+    db.flush()
+    primary_zone = next((z for z in created_zones if z.zone_type == "storage"), created_zones[0])
+
+    # Create a dedicated floorplan aisle container for the detected racks
+    aisle_code = f"FP-AISLE-{suffix}"
+    aisle = Aisle(
+        organization_id=ctx.org_id,
+        warehouse_id=wh.id,
+        zone_id=primary_zone.id,
+        code=aisle_code,
+        x=wh.length_m / 2,
+        y_start=1.0,
+        y_end=max(2.0, wh.width_m - 1.0),
+        width_m=3.0,
+    )
+    db.add(aisle)
+    db.flush()
+
+    racks_created = 0
+    bins_created = 0
+    for rk_spec in payload.racks:
+        rcode = rk_spec.code if rk_spec.code not in existing_rack_codes else f"{rk_spec.code}-{suffix}"
+        existing_rack_codes.add(rcode)
+        rack = Rack(
+            organization_id=ctx.org_id,
+            warehouse_id=wh.id,
+            aisle_id=aisle.id,
+            code=rcode,
+            side="L",
+            x=rk_spec.x,
+            y=rk_spec.y,
+            length_m=rk_spec.length_m,
+            depth_m=rk_spec.depth_m,
+            height_m=rk_spec.height_m,
+        )
+        db.add(rack)
+        db.flush()
+        racks_created += 1
+
+        level_h = rk_spec.height_m / max(1, rk_spec.shelf_count)
+        for lv in range(1, rk_spec.shelf_count + 1):
+            shelf = Shelf(
+                organization_id=ctx.org_id,
+                warehouse_id=wh.id,
+                rack_id=rack.id,
+                level=lv,
+                z=round((lv - 1) * level_h, 2),
+                max_weight_kg=1500.0,
+            )
+            db.add(shelf)
+            db.flush()
+
+            bcode = f"{rcode}-L{lv}"
+            if bcode in existing_bin_codes:
+                bcode = f"{bcode}-{suffix}"
+            existing_bin_codes.add(bcode)
+            db.add(
+                Bin(
+                    organization_id=ctx.org_id,
+                    warehouse_id=wh.id,
+                    zone_id=primary_zone.id,
+                    shelf_id=shelf.id,
+                    code=bcode,
+                    position=1,
+                    x=rk_spec.x + rk_spec.length_m / 2,
+                    y=rk_spec.y + rk_spec.depth_m / 2,
+                    z=round((lv - 1) * level_h, 2),
+                    max_capacity_units=100.0,
+                )
+            )
+            bins_created += 1
+
+    objects_created = 0
+    for obj_spec in payload.objects:
+        ocode = obj_spec.code if obj_spec.code not in existing_obj_codes else f"{obj_spec.code}-{suffix}"
+        existing_obj_codes.add(ocode)
+        otype = obj_spec.object_type if obj_spec.object_type in ALLOWED_OBJECT_TYPES else "workstation"
+        db.add(
+            DigitalObject(
+                organization_id=ctx.org_id,
+                warehouse_id=wh.id,
+                code=ocode,
+                name=obj_spec.name,
+                object_type=otype,
+                sector_id="warehousing",
+                x=obj_spec.x,
+                y=obj_spec.y,
+                z=0.0,
+                rotation_deg=0.0,
+                length_m=obj_spec.length_m,
+                width_m=obj_spec.width_m,
+                height_m=obj_spec.height_m,
+                status="operational",
+                data_source="floorplan_cv",
+                config={"source": "floorplan_parser"},
+            )
+        )
+        objects_created += 1
+
+    wh.layout_config = {
+        **(wh.layout_config or {}),
+        "floorplan_applied_at": utc_now().isoformat(),
+        "floorplan_racks": racks_created,
+        "floorplan_zones": len(created_zones),
+    }
+
+    record_audit(
+        db,
+        action="digital_twin.floorplan_applied",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="warehouse",
+        entity_id=wh.id,
+        details={
+            "racks_created": racks_created,
+            "bins_created": bins_created,
+            "zones_created": len(created_zones),
+            "objects_created": objects_created,
+            "removed_empty_racks": removed_racks,
+        },
+    )
+    db.commit()
+    return {
+        "warehouse_id": wh.id,
+        "zones_created": len(created_zones),
+        "racks_created": racks_created,
+        "bins_created": bins_created,
+        "objects_created": objects_created,
+        "removed_empty_racks": removed_racks,
+    }

@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Search, Route, Map as MapIcon, Box, ShieldAlert, Wrench, Bot, Play, Pause,
   SkipBack, SkipForward, RotateCcw, Compass, Eye, Building2, Send, X, ArrowUpRight,
-  Cpu, Layers, Sun, Moon, FlaskConical, Activity, Radio,
+  Cpu, Layers, Sun, Moon, FlaskConical, Activity, Radio, Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,8 @@ import { FallbackMap2D } from "@/components/twin/fallback-map-2d";
 import { RackInspector } from "@/components/twin/rack-inspector";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { ObjectModelingPanel } from "@/components/twin/object-modeling-panel";
+import { FloorplanImportPanel } from "@/components/twin/floorplan-import-panel";
+import { useLocaleStore } from "@/lib/i18n";
 
 interface WarehouseItem { id: string; code: string; name: string }
 interface OrderItem { id: string; order_number: string; order_type: string; status: string; lines: { sku: string; quantity: number }[] }
@@ -42,11 +44,13 @@ interface SafetyPlan { disclaimer: string; exits: { id: string }[]; blocked_aisl
 interface DraftItem { id: string; name: string; status: string; validation_report?: { valid: boolean } }
 
 type StudioMode = "explore" | "operate" | "simulate";
-type RightPanel = "none" | "rack" | "stage" | "ai" | "draft" | "timeline";
+type RightPanel = "none" | "rack" | "stage" | "ai" | "draft" | "timeline" | "floorplan";
 
 export default function DigitalTwinPage() {
   const qc = useQueryClient();
   const t = useT();
+  const locale = useLocaleStore((s) => s.locale);
+  const [blueprintUrl, setBlueprintUrl] = useState<string | null>(null);
   const [sectorId, setSectorId] = useState<SectorId>("warehousing");
   const [studioMode, setStudioMode] = useState<StudioMode>("explore");
   const [lightMode, setLightMode] = useState(true);
@@ -363,6 +367,9 @@ export default function DigitalTwinPage() {
               <Eye className="mr-1 h-3.5 w-3.5" />{t("twin.int")}
             </button>
           </div>
+          <Button size="sm" variant={rightPanel === "floorplan" ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${rightPanel !== "floorplan" ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "floorplan" ? "none" : "floorplan"); }}>
+            <Upload className="mr-1 h-3.5 w-3.5 text-emerald-600" />{locale === "tr" ? "Plan→3D" : "Plan→3D"}
+          </Button>
           <Button size="sm" variant={rightPanel === "ai" ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${rightPanel !== "ai" ? ctrlBtnCls : ""}`} onClick={() => setRightPanel(rightPanel === "ai" ? "none" : "ai")}>
             <Bot className="mr-1 h-3.5 w-3.5 text-blue-600" />AI
           </Button>
@@ -421,6 +428,7 @@ export default function DigitalTwinPage() {
                   accentColor={sector.accentColor}
                   lightMode={lightMode}
                   visibleLayers={visibleLayers}
+                  blueprintUrl={blueprintUrl}
                   selectedObjectId={selectedObject?.id ?? null}
                   onSelectObject={(obj) => {
                     setSelectedObject(obj);
@@ -440,6 +448,20 @@ export default function DigitalTwinPage() {
             />
           )}
         </div>
+
+        {/* RIGHT PANEL: FLOORPLAN -> 3D TWIN GENERATOR */}
+        {rightPanel === "floorplan" && whId && twinData && (
+          <FloorplanImportPanel
+            warehouseId={whId}
+            defaultLength={twinData.warehouse.length_m}
+            defaultWidth={twinData.warehouse.width_m}
+            defaultHeight={twinData.warehouse.height_m}
+            isTr={locale === "tr"}
+            blueprintUrl={blueprintUrl}
+            onSetBlueprintUrl={setBlueprintUrl}
+            onClose={() => setRightPanel("none")}
+          />
+        )}
 
         {/* LEFT SIDEBAR: SCENE HIERARCHY, LAYERS & LIVE STATS */}
         {twinData && (

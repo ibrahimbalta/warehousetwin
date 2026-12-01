@@ -448,6 +448,45 @@ function PackageJourneyParcel({
   );
 }
 
+function BlueprintFloorOverlay({ url, length, width }: { url: string; length: number; width: number }) {
+  const [texture, setTexture] = React.useState<THREE.Texture | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      url,
+      (tex) => {
+        if (!active) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        setTexture(tex);
+      },
+      undefined,
+      () => {
+        if (active) setTexture(null);
+      }
+    );
+    return () => {
+      active = false;
+      setTexture((prev) => {
+        prev?.dispose();
+        return null;
+      });
+    };
+  }, [url]);
+
+  if (!texture) return null;
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[length / 2, 0.03, width / 2]} receiveShadow>
+      <planeGeometry args={[length, width]} />
+      <meshStandardMaterial map={texture} transparent opacity={0.68} roughness={0.9} depthWrite={false} />
+    </mesh>
+  );
+}
+
 function ZoneOverlays({ zones }: { zones: TwinZone[] }) {
   return (
     <>
@@ -484,6 +523,7 @@ function InstancedRacks({
 
   const uprightsRef = useRef<THREE.InstancedMesh>(null);
   const beamsRef = useRef<THREE.InstancedMesh>(null);
+  const decksRef = useRef<THREE.InstancedMesh>(null);
   const palletsRef = useRef<THREE.InstancedMesh>(null);
   const boxesRef = useRef<THREE.InstancedMesh>(null);
   const hitRef = useRef<THREE.InstancedMesh>(null);
@@ -494,15 +534,17 @@ function InstancedRacks({
   useEffect(() => {
     const uprights = uprightsRef.current;
     const beams = beamsRef.current;
+    const decks = decksRef.current;
     const pallets = palletsRef.current;
     const boxes = boxesRef.current;
     const hits = hitRef.current;
-    if (!uprights || !beams || !pallets || !boxes || !hits) return;
+    if (!uprights || !beams || !decks || !pallets || !boxes || !hits) return;
 
-    const postThick = 0.09;
-    const beamH = 0.09;
-    const beamD = 0.08;
-    const palletH = 0.12;
+    const postThick = 0.13;
+    const beamH = 0.13;
+    const beamD = 0.11;
+    const deckH = 0.05;
+    const palletH = 0.13;
 
     racks.forEach((rack, ri) => {
       const rx = rack.x;
@@ -553,14 +595,14 @@ function InstancedRacks({
         beamHex = "#ef4444";
       }
 
-      // 2. Horizontal Load Beams (4 levels × front & back)
+      // 2. Horizontal Load Beams (4 levels × front & back) + Galvanized Steel Shelf Decks
       const levelSpacing = (hgt - 0.45) / LEVELS;
-      tempColor.set(beamHex);
       for (let lv = 0; lv < LEVELS; lv++) {
         const by = 0.18 + lv * levelSpacing;
         const frontIdx = ri * (LEVELS * 2) + lv * 2;
         const backIdx = frontIdx + 1;
 
+        tempColor.set(beamHex);
         tempObj.position.set(rx + len / 2, by, rz + beamD / 2);
         tempObj.scale.set(len, beamH, beamD);
         tempObj.updateMatrix();
@@ -572,6 +614,15 @@ function InstancedRacks({
         tempObj.updateMatrix();
         beams.setMatrixAt(backIdx, tempObj.matrix);
         beams.setColorAt(backIdx, tempColor);
+
+        // Solid galvanized steel shelf deck sitting cleanly inside the beams
+        const deckIdx = ri * LEVELS + lv;
+        tempObj.position.set(rx + len / 2, by + beamH / 2 - deckH / 2, rz + dep / 2);
+        tempObj.scale.set(Math.max(0.4, len - postThick), deckH, Math.max(0.4, dep - beamD));
+        tempObj.updateMatrix();
+        decks.setMatrixAt(deckIdx, tempObj.matrix);
+        tempColor.set(isSelected ? "#93c5fd" : "#cbd5e1");
+        decks.setColorAt(deckIdx, tempColor);
       }
 
       // 3 & 4. Wooden Pallets & Cardboard Cartons proportional to actual utilization_pct
@@ -636,7 +687,7 @@ function InstancedRacks({
       }
     });
 
-    for (const m of [uprights, beams, pallets, boxes, hits]) {
+    for (const m of [uprights, beams, decks, pallets, boxes, hits]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
@@ -656,6 +707,12 @@ function InstancedRacks({
       <instancedMesh key={`bm-${racks.length}`} ref={beamsRef} args={[undefined, undefined, racks.length * LEVELS * 2]} castShadow receiveShadow>
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial roughness={0.4} metalness={0.4} />
+      </instancedMesh>
+
+      {/* 2b. Galvanized Steel Shelf Decks */}
+      <instancedMesh key={`dk-${racks.length}`} ref={decksRef} args={[undefined, undefined, racks.length * LEVELS]} castShadow receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial roughness={0.5} metalness={0.45} />
       </instancedMesh>
 
       {/* 3. Wooden Pallets */}
@@ -864,6 +921,7 @@ export function WarehouseScene({
   visibleLayers = { zones: true, racks: true, stations: true, equipment: true },
   selectedObjectId = null,
   onSelectObject,
+  blueprintUrl = null,
 }: {
   data: TwinData;
   selectedRackId: string | null;
@@ -889,6 +947,7 @@ export function WarehouseScene({
   visibleLayers?: SceneLayerToggles;
   selectedObjectId?: string | null;
   onSelectObject?: (obj: DigitalObjectItem) => void;
+  blueprintUrl?: string | null;
 }) {
   const wh = data.warehouse;
   const center: [number, number, number] = [wh.length_m / 2, 0, wh.width_m / 2];
@@ -933,6 +992,7 @@ export function WarehouseScene({
 
       {viewScope === "interior" && (
         <>
+          {blueprintUrl && <BlueprintFloorOverlay url={blueprintUrl} length={wh.length_m} width={wh.width_m} />}
           {visibleLayers.zones && <ZoneOverlays zones={data.zones} />}
           {visibleLayers.racks && (
             <InstancedRacks
