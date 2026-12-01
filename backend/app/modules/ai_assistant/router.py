@@ -20,10 +20,12 @@ from app.modules.ai_assistant.tools import (
     tool_low_stock,
     tool_order_delay_risk,
     tool_overloaded_zones,
+    tool_overstock_products,
     tool_recommend_storage,
     tool_shortest_picking_route,
     tool_slotting_optimization,
     tool_slow_moving_products,
+    tool_warehouse_bottlenecks,
     tool_warehouse_utilization,
 )
 from app.modules.billing.models import AIConversation, AIMessage
@@ -256,6 +258,38 @@ def _dispatch_tools(db: Session, org_id: str, question: str, warehouse_id: str |
                 if is_tr
                 else "**Slotting Optimization:** No high-velocity SKUs are currently stored far (>15m) from staging."
             )
+
+    if any(k in q for k in ("overstock", "excess", "surplus", "aşırı stok", "fazla stok", "stok fazlası")):
+        res = tool_overstock_products(db, org_id, warehouse_id)
+        calls.append({"tool": "get_overstock_products", "result": res})
+        if res["count"] == 0:
+            sections.append(
+                "**Aşırı Stok Analizi:** Şu anda maksimum stok limitini veya 90 günlük arz eşiğini aşan ürün bulunmuyor."
+                if is_tr
+                else "**Overstock Analysis:** No SKUs currently exceed max_stock or the 90-day supply threshold."
+            )
+        else:
+            o_txt = ", ".join(f"{i['sku']} (+{i['excess_units']} fazla, ${i['tied_capital_usd']})" if is_tr else f"{i['sku']} (+{i['excess_units']} excess, ${i['tied_capital_usd']})" for i in res["items"][:5])
+            if is_tr:
+                sections.append(f"**Aşırı Stoklu Ürünler ({res['count']} SKU · Bağlı Sermaye ${res['total_tied_capital_usd']}):** {o_txt}.")
+            else:
+                sections.append(f"**Overstock Products ({res['count']} SKUs · Tied Capital ${res['total_tied_capital_usd']}):** {o_txt}.")
+
+    if any(k in q for k in ("bottleneck", "darboğaz", "tıkanıklık", "sıkışıklık", "backlog")):
+        res = tool_warehouse_bottlenecks(db, org_id, warehouse_id)
+        calls.append({"tool": "analyze_warehouse_bottlenecks", "result": res})
+        if res["bottleneck_count"] == 0:
+            sections.append(
+                "**Depo Darboğaz Analizi:** Şu anda kritik bölge yoğunluğu, açık sipariş birikmesi veya çözülmemiş ekipman arızası tespit edilmedi."
+                if is_tr
+                else "**Warehouse Bottleneck Analysis:** No congested zones (>=75%), open outbound backlogs, or unresolved equipment downtime detected."
+            )
+        else:
+            b_txt = "; ".join(f"[{b['severity'].upper()}] {b['detail']}" for b in res["bottlenecks"][:5])
+            if is_tr:
+                sections.append(f"**Tespit Edilen Depo Darboğazları ({res['bottleneck_count']}):** {b_txt}.")
+            else:
+                sections.append(f"**Warehouse Bottlenecks Detected ({res['bottleneck_count']}):** {b_txt}.")
 
     if not calls:
         u = tool_warehouse_utilization(db, org_id)

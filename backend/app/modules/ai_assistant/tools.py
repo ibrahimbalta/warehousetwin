@@ -388,3 +388,134 @@ def tool_slotting_optimization(db: Session, org_id: str, warehouse_id: str | Non
         "window_days": 30,
         "candidates": candidates[:5],
     }
+
+
+def tool_overstock_products(db: Session, org_id: str, warehouse_id: str | None = None) -> dict[str, Any]:
+    """Identify overstocked SKUs exceeding max_stock or >90 days of supply from live balances."""
+    since = utc_now() - timedelta(days=30)
+    vel_stmt = (
+        select(InventoryMovement.product_id, func.coalesce(func.sum(func.abs(InventoryMovement.quantity_delta)), 0.0))
+        .where(
+            InventoryMovement.organization_id == org_id,
+            InventoryMovement.created_at >= since,
+            InventoryMovement.quantity_delta < 0,
+        )
+        .group_by(InventoryMovement.product_id)
+    )
+    if warehouse_id:
+        vel_stmt = vel_stmt.where(InventoryMovement.warehouse_id == warehouse_id)
+    vel_map = {pid: float(v) for pid, v in db.execute(vel_stmt).all()}
+
+    bal_stmt = (
+        select(Product, func.coalesce(func.sum(InventoryBalance.quantity_on_hand), 0.0))
+        .join(InventoryBalance, InventoryBalance.product_id == Product.id)
+        .where(InventoryBalance.organization_id == org_id)
+        .group_by(Product.id)
+    )
+    if warehouse_id:
+        bal_stmt = bal_stmt.where(InventoryBalance.warehouse_id == warehouse_id)
+
+    items = []
+    total_tied_usd = 0.0
+    for prod, qty in db.execute(bal_stmt).all():
+        on_hand = float(qty or 0.0)
+        if on_hand <= 0:
+            continue
+        max_s = float(prod.max_stock or 0.0)
+        daily_vel = vel_map.get(prod.id, 0.0) / 30.0
+        dos = round(on_hand / daily_vel, 1) if daily_vel > 0 else None
+
+        excess = 0.0
+        reason = ""
+        if max_s > 0 and on_hand > max_s:
+            excess = round(on_hand - max_s, 2)
+            reason = f"exceeds max_stock ({round(on_hand, 1)} > {round(max_s, 1)})"
+        elif dos is not None and dos > 90.0:
+            excess = round(on_hand - daily_vel * 90.0, 2)
+            reason = f"{dos} days of supply (>90d threshold)"
+
+        if excess > 0:
+            tied = round(excess * float(prod.unit_cost or 0.0), 2)
+            total_tied_usd += tied
+            items.append(
+                {
+                    "sku": prod.sku,
+                    "product_name": prod.name,
+                    "on_hand": round(on_hand, 2),
+                    "max_stock": round(max_s, 2) if max_s > 0 else None,
+                    "excess_units": excess,
+                    "days_of_supply": dos,
+                    "tied_capital_usd": tied,
+                    "reason": reason,
+                }
+            )
+    items.sort(key=lambda x: x["tied_capital_usd"], reverse=True)
+    return {
+        "data_timestamp": utc_now().isoformat(),
+        "source": "inventory_balances+products+inventory_movements",
+        "count": len(items),
+        "total_tied_capital_usd": round(total_tied_usd, 2),
+        "items": items[:8],
+    }
+
+
+def tool_warehouse_bottlenecks(db: Session, org_id: str, warehouse_id: str | None = None) -> dict[str, Any]:
+    """Identify live warehouse bottlenecks combining congested zones, open outbound order backlog, and unresolved downtime."""
+    bottlenecks: list[dict[str, Any]] = []
+
+    # 1. Congested zones (>= 75%)
+    z_res = tool_overloaded_zones(db, org_id, threshold_pct=75.0)
+    for z in z_res.get("overloaded_zones", []):
+        bottlenecks.append(
+            {
+                "type": "zone_congestion",
+                "severity": "critical" if z["utilization_pct"] >= 90.0 else "warning",
+                "target": z["zone_code"],
+                "detail": f"Zone {z['zone_code']} at {z['utilization_pct']}% capacity ({z['on_hand']}/{z['capacity']} units)",
+            }
+        )
+
+    # 2. Open outbound order backlog
+    ord_stmt = select(Order).where(
+        Order.organization_id == org_id,
+        Order.order_type == "outbound",
+        Order.status.in_(("draft", "confirmed", "allocated", "picking")),
+    )
+    if warehouse_id:
+        ord_stmt = ord_stmt.where(Order.warehouse_id == warehouse_id)
+    open_orders = db.scalars(ord_stmt).all()
+    if open_orders:
+        bottlenecks.append(
+            {
+                "type": "fulfillment_backlog",
+                "severity": "critical" if len(open_orders) >= 10 else "warning",
+                "target": f"{len(open_orders)} open outbound orders",
+                "detail": f"{len(open_orders)} outbound orders awaiting pick/pack/ship",
+            }
+        )
+
+    # 3. Unresolved equipment downtime
+    dt_stmt = select(DowntimeEvent).where(
+        DowntimeEvent.organization_id == org_id,
+        DowntimeEvent.is_resolved.is_(False),
+    )
+    if warehouse_id:
+        dt_stmt = dt_stmt.where(DowntimeEvent.warehouse_id == warehouse_id)
+    active_dts = db.scalars(dt_stmt).all()
+    if active_dts:
+        total_min = round(sum(d.duration_minutes for d in active_dts), 1)
+        bottlenecks.append(
+            {
+                "type": "equipment_downtime",
+                "severity": "critical",
+                "target": f"{len(active_dts)} active downtime events",
+                "detail": f"{len(active_dts)} unresolved asset downtime events ({total_min} min logged)",
+            }
+        )
+
+    return {
+        "data_timestamp": utc_now().isoformat(),
+        "source": "zones+orders+downtime_events",
+        "bottleneck_count": len(bottlenecks),
+        "bottlenecks": bottlenecks,
+    }
