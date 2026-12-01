@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, ApiError } from "@/lib/api";
+import { useLocaleStore } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
 import type { OrderItem } from "@/components/orders/orders-view";
 
@@ -29,10 +30,31 @@ interface RouteResult {
 }
 
 export default function PickPackPage() {
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const tr = (t: string, e: string) => (isTr ? t : e);
   const qc = useQueryClient();
   const [whId, setWhId] = useState("");
   const [route, setRoute] = useState<RouteResult | null>(null);
   const [error, setError] = useState("");
+
+  const statusLabel = (s: string) => {
+    if (!isTr) return s;
+    const map: Record<string, string> = {
+      draft: "Taslak",
+      new: "Yeni",
+      open: "Açık",
+      pending: "Beklemede",
+      confirmed: "Onaylandı",
+      allocated: "Tahsis Edildi",
+      picking: "Toplanıyor",
+      picked: "Toplandı",
+      packed: "Paketlendi",
+      shipped: "Sevk Edildi",
+      completed: "Tamamlandı",
+      in_progress: "Devam Ediyor",
+    };
+    return map[s] ?? s;
+  };
 
   const { data: warehouses = [] } = useQuery<{ id: string; name: string }[]>({ queryKey: ["warehouses"], queryFn: () => api.get("/warehouses") });
   const { data: orders = [] } = useQuery<OrderItem[]>({ queryKey: ["orders", "outbound"], queryFn: () => api.get("/orders", { order_type: "outbound" }) });
@@ -44,56 +66,82 @@ export default function PickPackPage() {
   const pack = useMutation({
     mutationFn: (id: string) => api.post(`/orders/${id}/pick-pack`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["orders"] }); qc.invalidateQueries({ queryKey: ["pick-lists"] }); },
-    onError: (e) => setError(e instanceof ApiError ? e.message : "Pick & Pack failed"),
+    onError: (e) => setError(e instanceof ApiError ? e.message : tr("Toplama ve paketleme başarısız", "Pick & Pack failed")),
   });
   const optimize = useMutation({
     mutationFn: () => api.post<RouteResult>("/routing/optimize", { warehouse_id: wh }),
     onSuccess: (r) => { setRoute(r); qc.invalidateQueries({ queryKey: ["pick-lists"] }); },
-    onError: (e) => setError(e instanceof ApiError ? e.message : "Optimization failed"),
+    onError: (e) => setError(e instanceof ApiError ? e.message : tr("Optimizasyon başarısız", "Optimization failed")),
   });
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">Picking &amp; Packing</h1>
-        <p className="text-sm text-slate-400">Pick queue and OR-Tools aisle-aware route optimization</p>
+        <h1 className="text-2xl font-bold text-slate-900">{tr("Toplama ve Paketleme", "Picking & Packing")}</h1>
+        <p className="text-sm text-slate-500">
+          {tr("Toplama kuyruğu ve OR-Tools koridor duyarlı rota optimizasyonu", "Pick queue and OR-Tools aisle-aware route optimization")}
+        </p>
       </div>
-      {error && <div className="rounded-lg bg-red-600/10 p-3 text-sm text-red-400">{error}</div>}
+      {error && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><PackageCheck className="h-4 w-4 text-blue-400" />Pick Queue</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <PackageCheck className="h-4 w-4 text-blue-600" />
+              {tr("Toplama Kuyruğu", "Pick Queue")}
+            </CardTitle>
+          </CardHeader>
           <CardContent className="space-y-2">
-            {queue.length === 0 ? <p className="text-sm text-slate-500">No orders waiting to be picked.</p> : queue.map((o) => (
-              <div key={o.id} className="flex items-center justify-between rounded-lg bg-slate-800/40 p-3">
-                <div>
-                  <p className="font-mono text-sm text-cyan-400">{o.order_number}</p>
-                  <p className="text-xs text-slate-400">{o.lines.map((l) => `${l.sku} × ${l.quantity}`).join(", ")}</p>
+            {queue.length === 0 ? (
+              <p className="text-sm text-slate-500">{tr("Toplanmayı bekleyen sipariş yok.", "No orders waiting to be picked.")}</p>
+            ) : (
+              queue.map((o) => (
+                <div key={o.id} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div>
+                    <p className="font-mono text-sm font-medium text-blue-700">{o.order_number}</p>
+                    <p className="text-xs text-slate-500">{o.lines.map((l) => `${l.sku} × ${l.quantity}`).join(", ")}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge>{statusLabel(o.status)}</Badge>
+                    <Button size="sm" disabled={pack.isPending} onClick={() => pack.mutate(o.id)}>
+                      {tr("Topla & Paketle", "Pick & Pack")}
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Badge>{o.status}</Badge>
-                  <Button size="sm" disabled={pack.isPending} onClick={() => pack.mutate(o.id)}>Pick &amp; Pack</Button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><Route className="h-4 w-4 text-cyan-400" />Route Optimization</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Route className="h-4 w-4 text-blue-600" />
+              {tr("Rota Optimizasyonu", "Route Optimization")}
+            </CardTitle>
+          </CardHeader>
           <CardContent className="space-y-3">
             <Select value={wh} onValueChange={setWhId}>
-              <SelectTrigger><SelectValue placeholder="Warehouse" /></SelectTrigger>
+              <SelectTrigger><SelectValue placeholder={tr("Depo", "Warehouse")} /></SelectTrigger>
               <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
             </Select>
             <Button disabled={!wh || optimize.isPending} onClick={() => optimize.mutate()}>
-              {optimize.isPending ? "Optimizing..." : "Optimize Picking Route"}
+              {optimize.isPending ? tr("Optimize ediliyor...", "Optimizing...") : tr("Toplama Rotasını Optimize Et", "Optimize Picking Route")}
             </Button>
             {route && (
-              <div className="rounded-lg bg-slate-900 p-3 text-sm">
-                <p className="text-white">Optimized distance: <b>{route.total_distance_m} m</b></p>
-                {route.naive_distance_m !== undefined && <p className="text-slate-400">Naive distance: {route.naive_distance_m} m</p>}
-                <p className="text-xs text-slate-500">Algorithm: {route.algorithm}</p>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                <p className="text-slate-900">
+                  {tr("Optimize edilmiş mesafe:", "Optimized distance:")} <b>{route.total_distance_m} m</b>
+                </p>
+                {route.naive_distance_m !== undefined && (
+                  <p className="text-slate-600">
+                    {tr("Ham mesafe:", "Naive distance:")} {route.naive_distance_m} m
+                  </p>
+                )}
+                <p className="text-xs text-slate-500">
+                  {tr("Algoritma:", "Algorithm:")} {route.algorithm}
+                </p>
               </div>
             )}
           </CardContent>
@@ -101,16 +149,22 @@ export default function PickPackPage() {
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Pick Lists</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{tr("Toplama Listeleri", "Pick Lists")}</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          {pickLists.length === 0 ? <p className="text-sm text-slate-500">No pick lists generated yet.</p> : pickLists.map((p) => (
-            <div key={p.id} className="flex items-center justify-between rounded-lg bg-slate-800/40 p-3 text-sm">
-              <span className="text-slate-300">{p.order_ids.length} order(s) · {p.stops.length} stops</span>
-              <span className="text-slate-400">{p.total_distance_m} m ({p.algorithm})</span>
-              <span className="text-xs text-slate-500">{formatDate(p.created_at)}</span>
-              <Badge variant="outline">{p.status}</Badge>
-            </div>
-          ))}
+          {pickLists.length === 0 ? (
+            <p className="text-sm text-slate-500">{tr("Henüz toplama listesi oluşturulmadı.", "No pick lists generated yet.")}</p>
+          ) : (
+            pickLists.map((p) => (
+              <div key={p.id} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                <span className="text-slate-800">
+                  {p.order_ids.length} {tr("sipariş", "order(s)")} · {p.stops.length} {tr("durak", "stops")}
+                </span>
+                <span className="text-slate-600">{p.total_distance_m} m ({p.algorithm})</span>
+                <span className="text-xs text-slate-500">{formatDate(p.created_at)}</span>
+                <Badge variant="outline">{statusLabel(p.status)}</Badge>
+              </div>
+            ))
+          )}
         </CardContent>
       </Card>
     </div>

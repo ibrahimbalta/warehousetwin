@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, ApiError } from "@/lib/api";
+import { useLocaleStore } from "@/lib/i18n";
 import type { DigitalObjectItem } from "./warehouse-scene";
 
 const OBJECT_TYPES = [
@@ -44,11 +45,44 @@ interface Snapshot {
 }
 
 export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onSelectObject, lightMode }: Props) {
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const tr = (trText: string, enText: string) => (isTr ? trText : enText);
   const qc = useQueryClient();
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [undoStack, setUndoStack] = useState<Snapshot[]>([]);
   const [redoStack, setRedoStack] = useState<Snapshot[]>([]);
+
+  const objectTypeLabel = (ot: string) => {
+    if (!isTr) return ot;
+    const map: Record<string, string> = {
+      machine: "makine",
+      workstation: "iş istasyonu",
+      service_bay: "servis alanı",
+      lift: "asansör / kaldırma",
+      cold_room: "soğuk oda",
+      conveyor: "konveyör",
+      rack: "raf",
+      shelf: "raf ünitesi",
+      sensor: "sensör",
+      dock: "yükleme rampası",
+      agv: "AGV",
+      custom: "özel",
+    };
+    return map[ot] ?? ot;
+  };
+
+  const statusLabel = (st: string) => {
+    if (!isTr) return st;
+    const map: Record<string, string> = {
+      operational: "çalışıyor",
+      idle: "boşta",
+      warning: "uyarı",
+      maintenance: "bakımda",
+      offline: "çevrimdışı",
+    };
+    return map[st] ?? st;
+  };
 
   const [createForm, setCreateForm] = useState({
     code: "CNC-01",
@@ -82,13 +116,13 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
       }),
     onSuccess: (obj) => {
       setErr("");
-      setMsg(`Created persisted object ${obj.code}`);
+      setMsg(tr(`Kalıcı nesne oluşturuldu: ${obj.code}`, `Created persisted object ${obj.code}`));
       onSelectObject(obj);
       refresh();
     },
     onError: (e) => {
       setMsg("");
-      setErr(e instanceof ApiError ? e.message : "Failed to create object");
+      setErr(e instanceof ApiError ? e.message : tr("Nesne oluşturulamadı", "Failed to create object"));
     },
   });
 
@@ -111,13 +145,13 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
     },
     onSuccess: (obj) => {
       setErr("");
-      setMsg(`Updated ${obj.code}`);
+      setMsg(tr(`${obj.code} güncellendi`, `Updated ${obj.code}`));
       onSelectObject(obj);
       refresh();
     },
     onError: (e) => {
       setMsg("");
-      setErr(e instanceof ApiError ? e.message : "Update failed");
+      setErr(e instanceof ApiError ? e.message : tr("Güncelleme başarısız oldu", "Update failed"));
     },
   });
 
@@ -125,13 +159,13 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
     mutationFn: (id: string) => api.post<DigitalObjectItem>(`/digital-twin/${warehouseId}/objects/${id}/duplicate`),
     onSuccess: (obj) => {
       setErr("");
-      setMsg(`Duplicated as ${obj.code}`);
+      setMsg(tr(`${obj.code} olarak çoğaltıldı`, `Duplicated as ${obj.code}`));
       onSelectObject(obj);
       refresh();
     },
     onError: (e) => {
       setMsg("");
-      setErr(e instanceof ApiError ? e.message : "Duplicate failed");
+      setErr(e instanceof ApiError ? e.message : tr("Çoğaltma başarısız oldu", "Duplicate failed"));
     },
   });
 
@@ -139,13 +173,13 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
     mutationFn: (id: string) => api.del(`/digital-twin/${warehouseId}/objects/${id}`),
     onSuccess: () => {
       setErr("");
-      setMsg("Object deleted");
+      setMsg(tr("Nesne silindi", "Object deleted"));
       onSelectObject(null);
       refresh();
     },
     onError: (e) => {
       setMsg("");
-      setErr(e instanceof ApiError ? e.message : "Delete failed");
+      setErr(e instanceof ApiError ? e.message : tr("Silme başarısız oldu", "Delete failed"));
     },
   });
 
@@ -201,9 +235,9 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
       a.download = `baytwin-layout-${warehouseId.slice(0, 8)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      setMsg("Layout JSON exported.");
+      setMsg(tr("Yerleşim JSON dışa aktarıldı.", "Layout JSON exported."));
     } catch {
-      setErr("Layout export failed.");
+      setErr(tr("Yerleşim dışa aktarılamadı.", "Layout export failed."));
     }
   };
 
@@ -213,16 +247,16 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
     <div className="space-y-3 text-xs">
       <div className="flex items-center justify-between gap-1">
         <div className="flex gap-1">
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={undoStack.length === 0} onClick={handleUndo} title="Undo">
+          <Button size="sm" variant="outline" className="h-7 px-2" disabled={undoStack.length === 0} onClick={handleUndo} title={tr("Geri Al", "Undo")}>
             <Undo2 className="h-3.5 w-3.5" />
           </Button>
-          <Button size="sm" variant="outline" className="h-7 px-2" disabled={redoStack.length === 0} onClick={handleRedo} title="Redo">
+          <Button size="sm" variant="outline" className="h-7 px-2" disabled={redoStack.length === 0} onClick={handleRedo} title={tr("Yinele", "Redo")}>
             <Redo2 className="h-3.5 w-3.5" />
           </Button>
         </div>
         <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={handleExport}>
           <Download className="mr-1 h-3 w-3" />
-          Export JSON
+          {tr("JSON Dışa Aktar", "Export JSON")}
         </Button>
       </div>
 
@@ -247,10 +281,10 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
               <p className="font-mono font-semibold">{selectedObject.code}</p>
               <p className="text-[11px] opacity-75">{selectedObject.name}</p>
             </div>
-            <Badge variant="outline" className="text-[10px]">{selectedObject.object_type}</Badge>
+            <Badge variant="outline" className="text-[10px]">{objectTypeLabel(selectedObject.object_type)}</Badge>
           </div>
           <p className="font-mono text-[10px] opacity-70">
-            Pos: ({selectedObject.x}m, {selectedObject.y}m) · Rot: {selectedObject.rotation_deg}° · Size: {selectedObject.length_m}×{selectedObject.width_m}×{selectedObject.height_m}m
+            {tr("Konum:", "Pos:")} ({selectedObject.x}m, {selectedObject.y}m) · {tr("Dönüş:", "Rot:")} {selectedObject.rotation_deg}° · {tr("Boyut:", "Size:")} {selectedObject.length_m}×{selectedObject.width_m}×{selectedObject.height_m}m
           </p>
           <div className="grid grid-cols-2 gap-1.5">
             <Button
@@ -259,7 +293,7 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
               className="h-7 text-[11px]"
               onClick={() => updateObj.mutate({ id: selectedObject.id, body: { x: selectedObject.x + 1 }, recordUndo: true })}
             >
-              Move +1m X
+              {tr("+1m X Taşı", "Move +1m X")}
             </Button>
             <Button
               size="sm"
@@ -278,28 +312,28 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
           </div>
 
           <div>
-            <label className="mb-1 block text-[10px] font-semibold uppercase opacity-70">Operate Status</label>
+            <label className="mb-1 block text-[10px] font-semibold uppercase opacity-70">{tr("Çalışma Durumu", "Operate Status")}</label>
             <Select
               value={selectedObject.status}
               onValueChange={(v) => updateObj.mutate({ id: selectedObject.id, body: { status: v }, recordUndo: true })}
             >
               <SelectTrigger className="h-7 text-[11px]"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {STATUSES.map((st) => <SelectItem key={st} value={st}>{st}</SelectItem>)}
+                {STATUSES.map((st) => <SelectItem key={st} value={st}>{statusLabel(st)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
 
           <div className="flex gap-1.5 pt-1">
             <Button size="sm" variant="outline" className="h-7 flex-1 text-[11px]" onClick={() => duplicateObj.mutate(selectedObject.id)}>
-              <Copy className="mr-1 h-3 w-3" />Duplicate
+              <Copy className="mr-1 h-3 w-3" />{tr("Çoğalt", "Duplicate")}
             </Button>
             <Button
               size="sm"
               variant="destructive"
               className="h-7 px-2.5 text-[11px]"
               onClick={() => {
-                if (window.confirm(`Delete digital object ${selectedObject.code}?`)) {
+                if (window.confirm(tr(`${selectedObject.code} dijital nesnesi silinsin mi?`, `Delete digital object ${selectedObject.code}?`))) {
                   deleteObj.mutate(selectedObject.id);
                 }
               }}
@@ -318,27 +352,27 @@ export function ObjectModelingPanel({ warehouseId, sectorId, selectedObject, onS
           createObj.mutate();
         }}
       >
-        <p className="font-semibold">Add Persistent Digital Object</p>
+        <p className="font-semibold">{tr("Kalıcı Dijital Nesne Ekle", "Add Persistent Digital Object")}</p>
         <div className="grid grid-cols-2 gap-1.5">
-          <Input className="h-7 text-xs" placeholder="Code" value={createForm.code} onChange={(e) => setCreateForm({ ...createForm, code: e.target.value })} required />
+          <Input className="h-7 text-xs" placeholder={tr("Kod", "Code")} value={createForm.code} onChange={(e) => setCreateForm({ ...createForm, code: e.target.value })} required />
           <Select value={createForm.object_type} onValueChange={(v) => setCreateForm({ ...createForm, object_type: v })}>
             <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
-            <SelectContent>{OBJECT_TYPES.map((ot) => <SelectItem key={ot} value={ot}>{ot}</SelectItem>)}</SelectContent>
+            <SelectContent>{OBJECT_TYPES.map((ot) => <SelectItem key={ot} value={ot}>{objectTypeLabel(ot)}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        <Input className="h-7 text-xs" placeholder="Asset name" value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} required />
+        <Input className="h-7 text-xs" placeholder={tr("Varlık adı", "Asset name")} value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} required />
         <div className="grid grid-cols-2 gap-1.5">
           <Input className="h-7 text-xs" type="number" step="0.5" placeholder="X (m)" value={createForm.x} onChange={(e) => setCreateForm({ ...createForm, x: e.target.value })} />
           <Input className="h-7 text-xs" type="number" step="0.5" placeholder="Y (m)" value={createForm.y} onChange={(e) => setCreateForm({ ...createForm, y: e.target.value })} />
         </div>
         <div className="grid grid-cols-3 gap-1.5">
-          <Input className="h-7 text-xs" type="number" step="0.5" placeholder="L (m)" value={createForm.length_m} onChange={(e) => setCreateForm({ ...createForm, length_m: e.target.value })} />
-          <Input className="h-7 text-xs" type="number" step="0.5" placeholder="W (m)" value={createForm.width_m} onChange={(e) => setCreateForm({ ...createForm, width_m: e.target.value })} />
-          <Input className="h-7 text-xs" type="number" step="0.5" placeholder="H (m)" value={createForm.height_m} onChange={(e) => setCreateForm({ ...createForm, height_m: e.target.value })} />
+          <Input className="h-7 text-xs" type="number" step="0.5" placeholder={tr("U (m)", "L (m)")} value={createForm.length_m} onChange={(e) => setCreateForm({ ...createForm, length_m: e.target.value })} />
+          <Input className="h-7 text-xs" type="number" step="0.5" placeholder={tr("G (m)", "W (m)")} value={createForm.width_m} onChange={(e) => setCreateForm({ ...createForm, width_m: e.target.value })} />
+          <Input className="h-7 text-xs" type="number" step="0.5" placeholder={tr("Y (m)", "H (m)")} value={createForm.height_m} onChange={(e) => setCreateForm({ ...createForm, height_m: e.target.value })} />
         </div>
         <Button size="sm" type="submit" className="h-7 w-full text-xs" disabled={createObj.isPending}>
           <Plus className="mr-1 h-3.5 w-3.5" />
-          {createObj.isPending ? "Saving..." : "Add Object to Facility"}
+          {createObj.isPending ? tr("Kaydediliyor...", "Saving...") : tr("Tesise Nesne Ekle", "Add Object to Facility")}
         </Button>
       </form>
     </div>

@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { api, ApiError } from "@/lib/api";
+import { useLocaleStore } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
 
 type TabKey = "cycle-counts" | "fefo" | "transfers" | "approvals";
@@ -82,10 +83,44 @@ interface ApprovalItem {
 }
 
 export default function WmsOperationsPage() {
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const t = (trText: string, enText: string) => (isTr ? trText : enText);
   const qc = useQueryClient();
   const [tab, setTab] = useState<TabKey>("cycle-counts");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  const ccStatusLabel = (s: string) => {
+    if (!isTr) return s;
+    return s === "completed" ? "Tamamlandı" : s === "open" ? "Açık" : s;
+  };
+  const trStatusLabel = (s: string) => {
+    if (!isTr) return s;
+    const map: Record<string, string> = {
+      in_transit: "Yolda",
+      received: "Teslim Alındı",
+      cancelled: "İptal Edildi",
+    };
+    return map[s] ?? s;
+  };
+  const apStatusLabel = (s: string) => {
+    if (!isTr) return s;
+    const map: Record<string, string> = {
+      pending: "Beklemede",
+      approved: "Onaylandı",
+      rejected: "Reddedildi",
+    };
+    return map[s] ?? s;
+  };
+  const apTypeLabel = (rt: string) => {
+    if (!isTr) return rt;
+    const map: Record<string, string> = {
+      purchase_order: "Satın Alma Siparişi",
+      stock_adjustment: "Stok Düzeltmesi",
+      layout_draft: "3D Yerleşim Taslağı",
+    };
+    return map[rt] ?? rt;
+  };
 
   // Dialog states
   const [ccOpen, setCcOpen] = useState(false);
@@ -146,7 +181,7 @@ export default function WmsOperationsPage() {
 
   const fail = (e: unknown) => {
     setNotice("");
-    setError(e instanceof ApiError ? e.message : "Operation failed");
+    setError(e instanceof ApiError ? e.message : t("İşlem başarısız", "Operation failed"));
   };
 
   // Mutations
@@ -159,7 +194,7 @@ export default function WmsOperationsPage() {
       }),
     onSuccess: () => {
       setError("");
-      setNotice("Cycle count session created.");
+      setNotice(t("Periyodik sayım oturumu oluşturuldu.", "Cycle count session created."));
       setCcOpen(false);
       qc.invalidateQueries({ queryKey: ["wms-cycle-counts"] });
     },
@@ -176,7 +211,11 @@ export default function WmsOperationsPage() {
     },
     onSuccess: (r) => {
       setError("");
-      setNotice(`Cycle count completed. ${r.adjustments_posted} variance adjustment(s) posted to ledger.`);
+      setNotice(
+        isTr
+          ? `Periyodik sayım tamamlandı. ${r.adjustments_posted} fark düzeltmesi deftere işlendi.`
+          : `Cycle count completed. ${r.adjustments_posted} variance adjustment(s) posted to ledger.`
+      );
       setActiveSessionId(null);
       qc.invalidateQueries({ queryKey: ["wms-cycle-counts"] });
       qc.invalidateQueries({ queryKey: ["inventory"] });
@@ -197,7 +236,7 @@ export default function WmsOperationsPage() {
       }),
     onSuccess: () => {
       setError("");
-      setNotice("In-transit transfer dispatched.");
+      setNotice(t("Yoldaki transfer sevk edildi.", "In-transit transfer dispatched."));
       setTrOpen(false);
       qc.invalidateQueries({ queryKey: ["wms-transfers"] });
       qc.invalidateQueries({ queryKey: ["inventory"] });
@@ -209,7 +248,7 @@ export default function WmsOperationsPage() {
     mutationFn: (id: string) => api.post(`/wms/in-transit-transfers/${id}/receive`),
     onSuccess: () => {
       setError("");
-      setNotice("Transfer received into destination bin.");
+      setNotice(t("Transfer hedef rafa teslim alındı.", "Transfer received into destination bin."));
       qc.invalidateQueries({ queryKey: ["wms-transfers"] });
       qc.invalidateQueries({ queryKey: ["inventory"] });
     },
@@ -233,7 +272,7 @@ export default function WmsOperationsPage() {
       }),
     onSuccess: () => {
       setError("");
-      setNotice("Approval request submitted.");
+      setNotice(t("Onay talebi gönderildi.", "Approval request submitted."));
       setApOpen(false);
       qc.invalidateQueries({ queryKey: ["wms-approvals"] });
     },
@@ -250,8 +289,10 @@ export default function WmsOperationsPage() {
       setError("");
       setNotice(
         r.created_order_id
-          ? `Request approved — Inbound Purchase Order auto-created.`
-          : `Approval request marked as ${r.status}.`
+          ? t("Talep onaylandı — Mal Kabul Satın Alma Siparişi otomatik oluşturuldu.", "Request approved — Inbound Purchase Order auto-created.")
+          : isTr
+            ? `Onay talebi "${apStatusLabel(r.status)}" olarak işaretlendi.`
+            : `Approval request marked as ${r.status}.`
       );
       qc.invalidateQueries({ queryKey: ["wms-approvals"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
@@ -263,23 +304,34 @@ export default function WmsOperationsPage() {
   const toBins = allBins.filter((b) => b.warehouse_id === trForm.to_warehouse_id);
   const pendingApprovals = approvals.filter((a) => a.status === "pending").length;
   const openCounts = sessions.filter((s) => s.status === "open").length;
-  const activeTransfers = transfers.filter((t) => t.status === "in_transit").length;
+  const activeTransfers = transfers.filter((tr) => tr.status === "in_transit").length;
 
   const getExpiryBadge = (iso: string | null) => {
-    if (!iso) return <Badge variant="outline">No Expiry</Badge>;
+    if (!iso) return <Badge variant="outline">{t("SKT Yok", "No Expiry")}</Badge>;
     const diffDays = Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
-    if (diffDays < 0) return <Badge variant="destructive">Expired ({Math.abs(diffDays)}d ago)</Badge>;
-    if (diffDays <= 30) return <Badge variant="warning">Expires in {diffDays}d</Badge>;
-    return <Badge variant="success">{diffDays}d remaining</Badge>;
+    if (diffDays < 0) {
+      return (
+        <Badge variant="destructive">
+          {isTr ? `Süresi Doldu (${Math.abs(diffDays)} gün önce)` : `Expired (${Math.abs(diffDays)}d ago)`}
+        </Badge>
+      );
+    }
+    if (diffDays <= 30) {
+      return <Badge variant="warning">{isTr ? `${diffDays} gün kaldı` : `Expires in ${diffDays}d`}</Badge>;
+    }
+    return <Badge variant="success">{isTr ? `${diffDays} gün kaldı` : `${diffDays}d remaining`}</Badge>;
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">WMS Operations Hub</h1>
-          <p className="text-sm text-slate-400">
-            Cycle counting, FEFO expiry control, inter-warehouse in-transit transfers, and governance approval queue.
+          <h1 className="text-2xl font-bold text-slate-900">{t("WMS Operasyon Merkezi", "WMS Operations Hub")}</h1>
+          <p className="text-sm text-slate-500">
+            {t(
+              "Periyodik sayım, FEFO son kullanma tarihi kontrolü, depolar arası yoldaki transferler ve yönetişim onay kuyruğu.",
+              "Cycle counting, FEFO expiry control, inter-warehouse in-transit transfers, and governance approval queue."
+            )}
           </p>
         </div>
       </div>
@@ -289,49 +341,49 @@ export default function WmsOperationsPage() {
         <Card className="cursor-pointer transition hover:border-blue-500/50" onClick={() => setTab("cycle-counts")}>
           <CardContent className="flex items-center justify-between pt-5">
             <div>
-              <p className="text-xs text-slate-400">Open Cycle Counts</p>
-              <p className="text-2xl font-bold text-white">{openCounts}</p>
+              <p className="text-xs text-slate-500">{t("Açık Periyodik Sayımlar", "Open Cycle Counts")}</p>
+              <p className="text-2xl font-bold text-slate-900">{openCounts}</p>
             </div>
-            <ClipboardCheck className="h-8 w-8 text-blue-400/80" />
+            <ClipboardCheck className="h-8 w-8 text-blue-600/80" />
           </CardContent>
         </Card>
         <Card className="cursor-pointer transition hover:border-cyan-500/50" onClick={() => setTab("fefo")}>
           <CardContent className="flex items-center justify-between pt-5">
             <div>
-              <p className="text-xs text-slate-400">Tracked FEFO Batches</p>
-              <p className="text-2xl font-bold text-white">{batches.length}</p>
+              <p className="text-xs text-slate-500">{t("İzlenen FEFO Partileri", "Tracked FEFO Batches")}</p>
+              <p className="text-2xl font-bold text-slate-900">{batches.length}</p>
             </div>
-            <CalendarClock className="h-8 w-8 text-cyan-400/80" />
+            <CalendarClock className="h-8 w-8 text-cyan-600/80" />
           </CardContent>
         </Card>
         <Card className="cursor-pointer transition hover:border-amber-500/50" onClick={() => setTab("transfers")}>
           <CardContent className="flex items-center justify-between pt-5">
             <div>
-              <p className="text-xs text-slate-400">In-Transit Shipments</p>
-              <p className="text-2xl font-bold text-white">{activeTransfers}</p>
+              <p className="text-xs text-slate-500">{t("Yoldaki Sevkiyatlar", "In-Transit Shipments")}</p>
+              <p className="text-2xl font-bold text-slate-900">{activeTransfers}</p>
             </div>
-            <Truck className="h-8 w-8 text-amber-400/80" />
+            <Truck className="h-8 w-8 text-amber-600/80" />
           </CardContent>
         </Card>
         <Card className="cursor-pointer transition hover:border-emerald-500/50" onClick={() => setTab("approvals")}>
           <CardContent className="flex items-center justify-between pt-5">
             <div>
-              <p className="text-xs text-slate-400">Pending Approvals</p>
-              <p className="text-2xl font-bold text-white">{pendingApprovals}</p>
+              <p className="text-xs text-slate-500">{t("Bekleyen Onaylar", "Pending Approvals")}</p>
+              <p className="text-2xl font-bold text-slate-900">{pendingApprovals}</p>
             </div>
-            <ShieldCheck className="h-8 w-8 text-emerald-400/80" />
+            <ShieldCheck className="h-8 w-8 text-emerald-600/80" />
           </CardContent>
         </Card>
       </div>
 
       {/* Tab Switcher */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {(
           [
-            ["cycle-counts", "Cycle Counts", ClipboardCheck],
-            ["fefo", "FEFO & Expiry Batches", CalendarClock],
-            ["transfers", "In-Transit Transfers", Truck],
-            ["approvals", "Approval Queue", ShieldCheck],
+            ["cycle-counts", t("Periyodik Sayımlar", "Cycle Counts"), ClipboardCheck],
+            ["fefo", t("FEFO ve SKT Partileri", "FEFO & Expiry Batches"), CalendarClock],
+            ["transfers", t("Yoldaki Transferler", "In-Transit Transfers"), Truck],
+            ["approvals", t("Onay Kuyruğu", "Approval Queue"), ShieldCheck],
           ] as const
         ).map(([key, label, Icon]) => (
           <Button key={key} variant={tab === key ? "default" : "outline"} size="sm" onClick={() => setTab(key)}>
@@ -342,13 +394,13 @@ export default function WmsOperationsPage() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-600/10 p-3 text-sm text-red-300">
+        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           {error}
         </div>
       )}
       {notice && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-600/10 p-3 text-sm text-emerald-300">
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           {notice}
         </div>
@@ -360,10 +412,10 @@ export default function WmsOperationsPage() {
           <div className="flex justify-end">
             <Dialog open={ccOpen} onOpenChange={setCcOpen}>
               <DialogTrigger asChild>
-                <Button><Plus className="mr-2 h-4 w-4" />New Cycle Count Session</Button>
+                <Button><Plus className="mr-2 h-4 w-4" />{t("Yeni Sayım Oturumu", "New Cycle Count Session")}</Button>
               </DialogTrigger>
               <DialogContent>
-                <DialogHeader><DialogTitle>Create Cycle Count Session</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>{t("Periyodik Sayım Oturumu Oluştur", "Create Cycle Count Session")}</DialogTitle></DialogHeader>
                 <form
                   className="mt-4 space-y-3"
                   onSubmit={(e) => {
@@ -372,7 +424,7 @@ export default function WmsOperationsPage() {
                   }}
                 >
                   <Input
-                    placeholder="Session name"
+                    placeholder={t("Oturum adı", "Session name")}
                     value={ccForm.name}
                     onChange={(e) => setCcForm({ ...ccForm, name: e.target.value })}
                     required
@@ -381,7 +433,7 @@ export default function WmsOperationsPage() {
                     value={ccForm.warehouse_id || warehouses[0]?.id || ""}
                     onValueChange={(v) => setCcForm({ ...ccForm, warehouse_id: v })}
                   >
-                    <SelectTrigger><SelectValue placeholder="Warehouse" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={t("Depo", "Warehouse")} /></SelectTrigger>
                     <SelectContent>
                       {warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                     </SelectContent>
@@ -390,18 +442,27 @@ export default function WmsOperationsPage() {
                     type="number"
                     min="1"
                     max="200"
-                    placeholder="Max bins to sample"
+                    placeholder={t("Örneklenecek maks. raf", "Max bins to sample")}
                     value={ccForm.limit_bins}
                     onChange={(e) => setCcForm({ ...ccForm, limit_bins: e.target.value })}
                   />
-                  <Button type="submit" className="w-full" disabled={createCc.isPending}>Create Session</Button>
+                  <Button type="submit" className="w-full" disabled={createCc.isPending}>
+                    {t("Oturumu Oluştur", "Create Session")}
+                  </Button>
                 </form>
               </DialogContent>
             </Dialog>
           </div>
 
           {sessions.length === 0 ? (
-            <Card><CardContent className="py-10 text-center text-sm text-slate-400">No cycle count sessions yet. Start one to audit bin stock without halting operations.</CardContent></Card>
+            <Card>
+              <CardContent className="py-10 text-center text-sm text-slate-500">
+                {t(
+                  "Henüz periyodik sayım oturumu yok. Operasyonları durdurmadan raf stoklarını denetlemek için bir oturum başlatın.",
+                  "No cycle count sessions yet. Start one to audit bin stock without halting operations."
+                )}
+              </CardContent>
+            </Card>
           ) : (
             sessions.map((s) => {
               const isExpanded = activeSessionId === s.id;
@@ -409,15 +470,19 @@ export default function WmsOperationsPage() {
                 <Card key={s.id}>
                   <CardHeader className="flex flex-row items-center justify-between">
                     <div>
-                      <CardTitle className="text-base text-white">{s.name}</CardTitle>
-                      <p className="text-xs text-slate-400">
-                        {whName(s.warehouse_id)} · {s.line_count} bin lines · Created {formatDate(s.created_at)}
+                      <CardTitle className="text-base text-slate-900">{s.name}</CardTitle>
+                      <p className="text-xs text-slate-500">
+                        {whName(s.warehouse_id)} · {s.line_count} {t("raf satırı", "bin lines")} · {t("Oluşturuldu:", "Created")} {formatDate(s.created_at)}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge variant={s.status === "completed" ? "success" : "warning"}>{s.status}</Badge>
+                      <Badge variant={s.status === "completed" ? "success" : "warning"}>{ccStatusLabel(s.status)}</Badge>
                       <Button size="sm" variant="outline" onClick={() => setActiveSessionId(isExpanded ? null : s.id)}>
-                        {isExpanded ? "Hide Lines" : s.status === "open" ? "Count & Reconcile" : "View Results"}
+                        {isExpanded
+                          ? t("Satırları Gizle", "Hide Lines")
+                          : s.status === "open"
+                            ? t("Say ve Mutabakat Yap", "Count & Reconcile")
+                            : t("Sonuçları Görüntüle", "View Results")}
                       </Button>
                     </div>
                   </CardHeader>
@@ -426,11 +491,11 @@ export default function WmsOperationsPage() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Product</TableHead>
-                            <TableHead>Bin</TableHead>
-                            <TableHead>Expected</TableHead>
-                            <TableHead>Counted</TableHead>
-                            <TableHead>Variance</TableHead>
+                            <TableHead>{t("Ürün", "Product")}</TableHead>
+                            <TableHead>{t("Raf", "Bin")}</TableHead>
+                            <TableHead>{t("Beklenen", "Expected")}</TableHead>
+                            <TableHead>{t("Sayılan", "Counted")}</TableHead>
+                            <TableHead>{t("Fark", "Variance")}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -439,8 +504,8 @@ export default function WmsOperationsPage() {
                             const variance = s.status === "completed" ? ln.variance : Number(val) - ln.expected_qty;
                             return (
                               <TableRow key={ln.id}>
-                                <TableCell className="text-slate-200">{prodLabel(ln.product_id)}</TableCell>
-                                <TableCell className="font-mono text-cyan-400">{binCode(ln.bin_id)}</TableCell>
+                                <TableCell className="text-slate-900">{prodLabel(ln.product_id)}</TableCell>
+                                <TableCell className="font-mono text-blue-700">{binCode(ln.bin_id)}</TableCell>
                                 <TableCell>{ln.expected_qty}</TableCell>
                                 <TableCell>
                                   {s.status === "open" ? (
@@ -456,7 +521,7 @@ export default function WmsOperationsPage() {
                                     ln.counted_qty
                                   )}
                                 </TableCell>
-                                <TableCell className={variance && variance !== 0 ? "font-semibold text-amber-400" : "text-slate-400"}>
+                                <TableCell className={variance && variance !== 0 ? "font-semibold text-amber-600" : "text-slate-500"}>
                                   {variance !== null && variance !== undefined ? (variance > 0 ? `+${variance}` : variance) : "0"}
                                 </TableCell>
                               </TableRow>
@@ -468,7 +533,9 @@ export default function WmsOperationsPage() {
                         <div className="flex justify-end">
                           <Button onClick={() => completeCc.mutate(s)} disabled={completeCc.isPending}>
                             <PackageCheck className="mr-2 h-4 w-4" />
-                            {completeCc.isPending ? "Reconciling..." : "Complete & Post Variances"}
+                            {completeCc.isPending
+                              ? t("Mutabakat yapılıyor...", "Reconciling...")
+                              : t("Tamamla ve Farkları İşle", "Complete & Post Variances")}
                           </Button>
                         </div>
                       )}
@@ -485,33 +552,38 @@ export default function WmsOperationsPage() {
       {tab === "fefo" && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">First-Expired, First-Out (FEFO) Batch Queue</CardTitle>
+            <CardTitle className="text-base">
+              {t("İlk Süresi Dolacak İlk Çıkar (FEFO) Parti Kuyruğu", "First-Expired, First-Out (FEFO) Batch Queue")}
+            </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             {batches.length === 0 ? (
-              <p className="p-8 text-center text-sm text-slate-400">
-                No lot/batch records found yet. Batches are automatically ranked here by earliest expiry date.
+              <p className="p-8 text-center text-sm text-slate-500">
+                {t(
+                  "Henüz lot/parti kaydı bulunamadı. Partiler en erken son kullanma tarihine göre otomatik sıralanır.",
+                  "No lot/batch records found yet. Batches are automatically ranked here by earliest expiry date."
+                )}
               </p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Batch #</TableHead>
+                    <TableHead>{t("Parti No", "Batch #")}</TableHead>
                     <TableHead>SKU</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Manufactured</TableHead>
-                    <TableHead>Expires On</TableHead>
-                    <TableHead>FEFO Priority</TableHead>
+                    <TableHead>{t("Ürün", "Product")}</TableHead>
+                    <TableHead>{t("Üretim Tarihi", "Manufactured")}</TableHead>
+                    <TableHead>{t("Son Kullanma Tarihi", "Expires On")}</TableHead>
+                    <TableHead>{t("FEFO Önceliği", "FEFO Priority")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {batches.map((b) => (
                     <TableRow key={b.id}>
-                      <TableCell className="font-mono text-cyan-400">{b.batch_number}</TableCell>
-                      <TableCell className="font-mono text-slate-300">{b.sku}</TableCell>
-                      <TableCell className="text-white">{b.product_name}</TableCell>
-                      <TableCell className="text-xs text-slate-400">{b.manufactured_on ?? "—"}</TableCell>
-                      <TableCell className="font-mono text-xs text-slate-200">{b.expires_on ?? "—"}</TableCell>
+                      <TableCell className="font-mono text-blue-700">{b.batch_number}</TableCell>
+                      <TableCell className="font-mono text-slate-600">{b.sku}</TableCell>
+                      <TableCell className="font-medium text-slate-900">{b.product_name}</TableCell>
+                      <TableCell className="text-xs text-slate-500">{b.manufactured_on ?? "—"}</TableCell>
+                      <TableCell className="font-mono text-xs text-slate-700">{b.expires_on ?? "—"}</TableCell>
                       <TableCell>{getExpiryBadge(b.expires_on)}</TableCell>
                     </TableRow>
                   ))}
@@ -528,10 +600,10 @@ export default function WmsOperationsPage() {
           <div className="flex justify-end">
             <Dialog open={trOpen} onOpenChange={setTrOpen}>
               <DialogTrigger asChild>
-                <Button><Plus className="mr-2 h-4 w-4" />Dispatch Transfer</Button>
+                <Button><Plus className="mr-2 h-4 w-4" />{t("Transfer Sevk Et", "Dispatch Transfer")}</Button>
               </DialogTrigger>
               <DialogContent>
-                <DialogHeader><DialogTitle>Dispatch Inter-Warehouse Transfer</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>{t("Depolar Arası Transfer Sevk Et", "Dispatch Inter-Warehouse Transfer")}</DialogTitle></DialogHeader>
                 <form
                   className="mt-4 space-y-3"
                   onSubmit={(e) => {
@@ -540,43 +612,45 @@ export default function WmsOperationsPage() {
                   }}
                 >
                   <Select value={trForm.product_id} onValueChange={(v) => setTrForm({ ...trForm, product_id: v })}>
-                    <SelectTrigger><SelectValue placeholder="Select Product" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={t("Ürün Seçin", "Select Product")} /></SelectTrigger>
                     <SelectContent>{products.map((p) => <SelectItem key={p.id} value={p.id}>{p.sku} — {p.name}</SelectItem>)}</SelectContent>
                   </Select>
                   <div className="grid grid-cols-2 gap-2">
                     <Select value={trForm.from_warehouse_id} onValueChange={(v) => setTrForm({ ...trForm, from_warehouse_id: v, from_bin_id: "" })}>
-                      <SelectTrigger><SelectValue placeholder="From Warehouse" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={t("Çıkış Deposu", "From Warehouse")} /></SelectTrigger>
                       <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
                     </Select>
                     <Select value={trForm.from_bin_id} onValueChange={(v) => setTrForm({ ...trForm, from_bin_id: v })}>
-                      <SelectTrigger><SelectValue placeholder="From Bin" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={t("Çıkış Rafı", "From Bin")} /></SelectTrigger>
                       <SelectContent>{fromBins.map((b) => <SelectItem key={b.id} value={b.id}>{b.code}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <Select value={trForm.to_warehouse_id} onValueChange={(v) => setTrForm({ ...trForm, to_warehouse_id: v, to_bin_id: "" })}>
-                      <SelectTrigger><SelectValue placeholder="To Warehouse" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={t("Hedef Depo", "To Warehouse")} /></SelectTrigger>
                       <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
                     </Select>
                     <Select value={trForm.to_bin_id} onValueChange={(v) => setTrForm({ ...trForm, to_bin_id: v })}>
-                      <SelectTrigger><SelectValue placeholder="To Bin" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={t("Hedef Raf", "To Bin")} /></SelectTrigger>
                       <SelectContent>{toBins.map((b) => <SelectItem key={b.id} value={b.id}>{b.code}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <Input
                     type="number"
                     min="1"
-                    placeholder="Quantity"
+                    placeholder={t("Miktar", "Quantity")}
                     value={trForm.quantity}
                     onChange={(e) => setTrForm({ ...trForm, quantity: e.target.value })}
                     required
                   />
                   <Input
-                    placeholder="Transfer notes (optional)"
+                    placeholder={t("Transfer notları (isteğe bağlı)", "Transfer notes (optional)")}
                     value={trForm.notes}
                     onChange={(e) => setTrForm({ ...trForm, notes: e.target.value })}
                   />
-                  <Button type="submit" className="w-full" disabled={createTr.isPending}>Dispatch In-Transit</Button>
+                  <Button type="submit" className="w-full" disabled={createTr.isPending}>
+                    {t("Yoldaki Transferi Sevk Et", "Dispatch In-Transit")}
+                  </Button>
                 </form>
               </DialogContent>
             </Dialog>
@@ -585,40 +659,42 @@ export default function WmsOperationsPage() {
           <Card>
             <CardContent className="p-0">
               {transfers.length === 0 ? (
-                <p className="p-8 text-center text-sm text-slate-400">No inter-warehouse transfers yet.</p>
+                <p className="p-8 text-center text-sm text-slate-500">
+                  {t("Henüz depolar arası transfer yok.", "No inter-warehouse transfers yet.")}
+                </p>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Transfer #</TableHead>
-                      <TableHead>Product</TableHead>
-                      <TableHead>Route</TableHead>
-                      <TableHead>Qty</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Dispatched</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
+                      <TableHead>{t("Transfer No", "Transfer #")}</TableHead>
+                      <TableHead>{t("Ürün", "Product")}</TableHead>
+                      <TableHead>{t("Güzergâh", "Route")}</TableHead>
+                      <TableHead>{t("Adet", "Qty")}</TableHead>
+                      <TableHead>{t("Durum", "Status")}</TableHead>
+                      <TableHead>{t("Sevk Tarihi", "Dispatched")}</TableHead>
+                      <TableHead className="text-right">{t("İşlem", "Action")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {transfers.map((tr) => (
                       <TableRow key={tr.id}>
-                        <TableCell className="font-mono text-cyan-400">{tr.transfer_number}</TableCell>
-                        <TableCell className="text-slate-200">{prodLabel(tr.product_id)}</TableCell>
-                        <TableCell className="text-xs text-slate-300">
+                        <TableCell className="font-mono text-blue-700">{tr.transfer_number}</TableCell>
+                        <TableCell className="text-slate-900">{prodLabel(tr.product_id)}</TableCell>
+                        <TableCell className="text-xs text-slate-600">
                           {whName(tr.from_warehouse_id)} → {whName(tr.to_warehouse_id)}
                         </TableCell>
-                        <TableCell className="font-semibold text-white">{tr.quantity}</TableCell>
+                        <TableCell className="font-semibold text-slate-900">{tr.quantity}</TableCell>
                         <TableCell>
-                          <Badge variant={tr.status === "received" ? "success" : "warning"}>{tr.status}</Badge>
+                          <Badge variant={tr.status === "received" ? "success" : "warning"}>{trStatusLabel(tr.status)}</Badge>
                         </TableCell>
-                        <TableCell className="text-xs text-slate-400">{formatDate(tr.dispatched_at)}</TableCell>
+                        <TableCell className="text-xs text-slate-500">{formatDate(tr.dispatched_at)}</TableCell>
                         <TableCell className="text-right">
                           {tr.status === "in_transit" ? (
                             <Button size="sm" onClick={() => receiveTr.mutate(tr.id)} disabled={receiveTr.isPending}>
-                              Confirm Receipt
+                              {t("Teslimatı Onayla", "Confirm Receipt")}
                             </Button>
                           ) : (
-                            <span className="text-xs text-slate-500">Completed</span>
+                            <span className="text-xs text-slate-500">{t("Tamamlandı", "Completed")}</span>
                           )}
                         </TableCell>
                       </TableRow>
@@ -637,10 +713,10 @@ export default function WmsOperationsPage() {
           <div className="flex justify-end">
             <Dialog open={apOpen} onOpenChange={setApOpen}>
               <DialogTrigger asChild>
-                <Button><Plus className="mr-2 h-4 w-4" />Submit Approval Request</Button>
+                <Button><Plus className="mr-2 h-4 w-4" />{t("Onay Talebi Gönder", "Submit Approval Request")}</Button>
               </DialogTrigger>
               <DialogContent>
-                <DialogHeader><DialogTitle>New Governance Approval Request</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>{t("Yeni Yönetişim Onay Talebi", "New Governance Approval Request")}</DialogTitle></DialogHeader>
                 <form
                   className="mt-4 space-y-3"
                   onSubmit={(e) => {
@@ -651,13 +727,15 @@ export default function WmsOperationsPage() {
                   <Select value={apForm.request_type} onValueChange={(v) => setApForm({ ...apForm, request_type: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="purchase_order">Purchase Order (Auto-creates PO on approval)</SelectItem>
-                      <SelectItem value="stock_adjustment">Stock Adjustment</SelectItem>
-                      <SelectItem value="layout_draft">3D Layout Draft Promotion</SelectItem>
+                      <SelectItem value="purchase_order">
+                        {t("Satın Alma Siparişi (Onayda otomatik SAS oluşturur)", "Purchase Order (Auto-creates PO on approval)")}
+                      </SelectItem>
+                      <SelectItem value="stock_adjustment">{t("Stok Düzeltmesi", "Stock Adjustment")}</SelectItem>
+                      <SelectItem value="layout_draft">{t("3D Yerleşim Taslağı Yayınlama", "3D Layout Draft Promotion")}</SelectItem>
                     </SelectContent>
                   </Select>
                   <Input
-                    placeholder="Request title"
+                    placeholder={t("Talep başlığı", "Request title")}
                     value={apForm.title}
                     onChange={(e) => setApForm({ ...apForm, title: e.target.value })}
                     required
@@ -668,33 +746,35 @@ export default function WmsOperationsPage() {
                         value={apForm.warehouse_id || warehouses[0]?.id || ""}
                         onValueChange={(v) => setApForm({ ...apForm, warehouse_id: v })}
                       >
-                        <SelectTrigger><SelectValue placeholder="Destination Warehouse" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder={t("Hedef Depo", "Destination Warehouse")} /></SelectTrigger>
                         <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
                       </Select>
                       <Select
                         value={apForm.product_id || products[0]?.id || ""}
                         onValueChange={(v) => setApForm({ ...apForm, product_id: v })}
                       >
-                        <SelectTrigger><SelectValue placeholder="Product" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder={t("Ürün", "Product")} /></SelectTrigger>
                         <SelectContent>{products.map((p) => <SelectItem key={p.id} value={p.id}>{p.sku} — {p.name}</SelectItem>)}</SelectContent>
                       </Select>
                       <div className="grid grid-cols-2 gap-2">
                         <Input
                           type="number"
                           min="1"
-                          placeholder="Order Qty"
+                          placeholder={t("Sipariş Miktarı", "Order Qty")}
                           value={apForm.quantity}
                           onChange={(e) => setApForm({ ...apForm, quantity: e.target.value })}
                         />
                         <Input
-                          placeholder="Supplier Name"
+                          placeholder={t("Tedarikçi Adı", "Supplier Name")}
                           value={apForm.supplier_name}
                           onChange={(e) => setApForm({ ...apForm, supplier_name: e.target.value })}
                         />
                       </div>
                     </>
                   )}
-                  <Button type="submit" className="w-full" disabled={createAp.isPending}>Submit for Approval</Button>
+                  <Button type="submit" className="w-full" disabled={createAp.isPending}>
+                    {t("Onaya Gönder", "Submit for Approval")}
+                  </Button>
                 </form>
               </DialogContent>
             </Dialog>
@@ -703,24 +783,26 @@ export default function WmsOperationsPage() {
           <Card>
             <CardContent className="p-0">
               {approvals.length === 0 ? (
-                <p className="p-8 text-center text-sm text-slate-400">No approval requests in the queue.</p>
+                <p className="p-8 text-center text-sm text-slate-500">
+                  {t("Kuyrukta onay talebi bulunmuyor.", "No approval requests in the queue.")}
+                </p>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Title</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Requested</TableHead>
-                      <TableHead className="text-right">Decision</TableHead>
+                      <TableHead>{t("Tür", "Type")}</TableHead>
+                      <TableHead>{t("Başlık", "Title")}</TableHead>
+                      <TableHead>{t("Durum", "Status")}</TableHead>
+                      <TableHead>{t("Talep Tarihi", "Requested")}</TableHead>
+                      <TableHead className="text-right">{t("Karar", "Decision")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {approvals.map((a) => (
                       <TableRow key={a.id}>
-                        <TableCell><Badge variant="outline">{a.request_type}</Badge></TableCell>
+                        <TableCell><Badge variant="outline">{apTypeLabel(a.request_type)}</Badge></TableCell>
                         <TableCell>
-                          <p className="font-medium text-white">{a.title}</p>
+                          <p className="font-medium text-slate-900">{a.title}</p>
                           {a.decision_note && <p className="text-xs text-slate-500">{a.decision_note}</p>}
                         </TableCell>
                         <TableCell>
@@ -733,10 +815,10 @@ export default function WmsOperationsPage() {
                                   : "warning"
                             }
                           >
-                            {a.status}
+                            {apStatusLabel(a.status)}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-xs text-slate-400">{formatDate(a.created_at)}</TableCell>
+                        <TableCell className="text-xs text-slate-500">{formatDate(a.created_at)}</TableCell>
                         <TableCell className="text-right">
                           {a.status === "pending" ? (
                             <div className="flex justify-end gap-2">
@@ -746,7 +828,7 @@ export default function WmsOperationsPage() {
                                 disabled={decideAp.isPending}
                               >
                                 <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                                Approve
+                                {t("Onayla", "Approve")}
                               </Button>
                               <Button
                                 size="sm"
@@ -754,13 +836,13 @@ export default function WmsOperationsPage() {
                                 onClick={() => decideAp.mutate({ id: a.id, decision: "rejected" })}
                                 disabled={decideAp.isPending}
                               >
-                                <XCircle className="mr-1 h-3.5 w-3.5 text-red-400" />
-                                Reject
+                                <XCircle className="mr-1 h-3.5 w-3.5 text-red-500" />
+                                {t("Reddet", "Reject")}
                               </Button>
                             </div>
                           ) : (
                             <span className="text-xs text-slate-500">
-                              {a.decided_at ? formatDate(a.decided_at) : "Decided"}
+                              {a.decided_at ? formatDate(a.decided_at) : t("Karar Verildi", "Decided")}
                             </span>
                           )}
                         </TableCell>

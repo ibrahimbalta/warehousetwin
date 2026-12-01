@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, ApiError } from "@/lib/api";
+import { useLocaleStore } from "@/lib/i18n";
 
 interface ScanProductResult {
   match_type: "product";
@@ -102,6 +103,8 @@ function BarcodeSVG({ value }: { value: string }) {
 }
 
 export default function ScannerPage() {
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const t = (trText: string, enText: string) => (isTr ? trText : enText);
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -118,6 +121,16 @@ export default function ScannerPage() {
   const [selectedBin, setSelectedBin] = useState("");
   const [reason, setReason] = useState("Handheld scanner operation");
   const [copiedZpl, setCopiedZpl] = useState(false);
+
+  const matchTypeLabel = (mt: string) => {
+    if (!isTr) return mt;
+    const map: Record<string, string> = {
+      product: "Ürün",
+      bin: "Raf",
+      serial: "Seri No",
+    };
+    return map[mt] ?? mt;
+  };
 
   const { data: products = [] } = useQuery<ProductOption[]>({
     queryKey: ["products"],
@@ -144,8 +157,8 @@ export default function ScannerPage() {
         data.match_type === "product"
           ? `${data.sku} — ${data.name}`
           : data.match_type === "bin"
-            ? `Bin ${data.code}`
-            : `Serial ${data.serial}`;
+            ? `${t("Raf", "Bin")} ${data.code}`
+            : `${t("Seri", "Serial")} ${data.serial}`;
       setHistory((prev) => [
         { code: scanCode.trim(), type: data.match_type, label, time: new Date().toLocaleTimeString() },
         ...prev.slice(0, 7),
@@ -156,15 +169,15 @@ export default function ScannerPage() {
     },
     onError: (e) => {
       setResult(null);
-      setError(e instanceof ApiError ? e.message : "Scan lookup failed");
+      setError(e instanceof ApiError ? e.message : t("Tarama sorgusu başarısız", "Scan lookup failed"));
     },
   });
 
   const moveMutation = useMutation({
     mutationFn: () => {
-      if (!result || result.match_type !== "product") throw new Error("Scan a product first");
+      if (!result || result.match_type !== "product") throw new Error(t("Önce bir ürün tarayın", "Scan a product first"));
       const binId = selectedBin || result.locations[0]?.bin_id || bins[0]?.id;
-      if (!activeWh || !binId) throw new Error("Select a warehouse and bin");
+      if (!activeWh || !binId) throw new Error(t("Bir depo ve raf seçin", "Select a warehouse and bin"));
       const numericQty = Math.abs(Number(qty));
       const delta = actionType === "issue" ? -numericQty : numericQty;
       return api.post("/inventory/movements", {
@@ -179,7 +192,12 @@ export default function ScannerPage() {
     },
     onSuccess: () => {
       setError("");
-      setSuccessMsg(`Stock ${actionType} posted to immutable ledger.`);
+      const actionTr = actionType === "receive" ? "yerleştirme" : actionType === "issue" ? "çıkış" : "düzeltme";
+      setSuccessMsg(
+        isTr
+          ? `Stok ${actionTr} hareketi değişmez deftere işlendi.`
+          : `Stock ${actionType} posted to immutable ledger.`
+      );
       qc.invalidateQueries({ queryKey: ["inventory"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       if (result && result.match_type === "product") {
@@ -188,7 +206,7 @@ export default function ScannerPage() {
     },
     onError: (e) => {
       setSuccessMsg("");
-      setError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Stock movement failed");
+      setError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : t("Stok hareketi başarısız", "Stock movement failed"));
     },
   });
 
@@ -211,9 +229,9 @@ export default function ScannerPage() {
     result?.match_type === "product"
       ? result.name
       : result?.match_type === "bin"
-        ? "Warehouse Shelf / Bin Label"
+        ? t("Depo Raf / Göz Etiketi", "Warehouse Shelf / Bin Label")
         : result?.match_type === "serial"
-          ? `Serial Unit (${result.status})`
+          ? `${t("Seri Birimi", "Serial Unit")} (${result.status})`
           : "";
 
   const zplString = labelCode
@@ -233,13 +251,13 @@ export default function ScannerPage() {
     if (!win) return;
     win.document.write(`
       <html>
-        <head><title>Label — ${labelCode}</title></head>
+        <head><title>${t("Etiket", "Label")} — ${labelCode}</title></head>
         <body style="font-family:sans-serif;padding:24px;text-align:center;">
           <div style="border:2px solid #0f172a;border-radius:8px;padding:16px;display:inline-block;min-width:300px;">
             <div style="font-size:11px;letter-spacing:1.5px;color:#475569;font-weight:700;">BAYTWIN</div>
             <div style="font-size:16px;font-weight:700;margin:8px 0 4px;">${labelTitle}</div>
             <div style="font-family:monospace;font-size:22px;font-weight:700;letter-spacing:2px;margin:12px 0;padding:8px;background:#f1f5f9;">${labelCode}</div>
-            <div style="font-size:11px;color:#64748b;">Printed ${new Date().toLocaleString()}</div>
+            <div style="font-size:11px;color:#64748b;">${t("Yazdırıldı", "Printed")} ${new Date().toLocaleString()}</div>
           </div>
           <script>window.onload=function(){window.print();}</script>
         </body>
@@ -252,21 +270,24 @@ export default function ScannerPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-white">
-            <ScanBarcode className="h-6 w-6 text-cyan-400" />
-            Handheld Scanner &amp; Label Station
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900">
+            <ScanBarcode className="h-6 w-6 text-blue-600" />
+            {t("El Terminali ve Etiket İstasyonu", "Handheld Scanner & Label Station")}
           </h1>
-          <p className="text-sm text-slate-400">
-            Scan any product barcode, SKU, shelf bin code, or serial number with a USB/Bluetooth scanner or manual input.
+          <p className="text-sm text-slate-500">
+            {t(
+              "USB/Bluetooth okuyucu veya manuel giriş ile ürün barkodu, SKU, raf kodu veya seri numarası tarayın.",
+              "Scan any product barcode, SKU, shelf bin code, or serial number with a USB/Bluetooth scanner or manual input."
+            )}
           </p>
         </div>
-        <Badge variant="outline" className="border-cyan-500/40 bg-cyan-500/10 text-cyan-300">
-          Mobile &amp; RF Terminal Ready
+        <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-700">
+          {t("Mobil ve RF Terminali Hazır", "Mobile & RF Terminal Ready")}
         </Badge>
       </div>
 
       {/* Scanner Input Bar */}
-      <Card className="border-cyan-500/30 bg-slate-900/80">
+      <Card className="border-blue-200 bg-blue-50/40">
         <CardContent className="pt-6">
           <form onSubmit={handleScan} className="flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
@@ -276,20 +297,23 @@ export default function ScannerPage() {
                 autoFocus
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="Scan barcode / enter SKU, Bin code (e.g. A-01-01) or Serial..."
-                className="h-12 pl-11 font-mono text-base"
+                placeholder={t(
+                  "Barkod tarayın / SKU, Raf kodu (örn. A-01-01) veya Seri no girin...",
+                  "Scan barcode / enter SKU, Bin code (e.g. A-01-01) or Serial..."
+                )}
+                className="h-12 bg-white pl-11 font-mono text-base"
               />
             </div>
             <Button type="submit" size="lg" className="h-12 px-8" disabled={scanMutation.isPending}>
               {scanMutation.isPending ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <ScanBarcode className="mr-2 h-5 w-5" />}
-              Scan / Lookup
+              {t("Tara / Sorgula", "Scan / Lookup")}
             </Button>
           </form>
 
           {/* Quick Sample Chips from live catalog */}
           {products.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="text-xs text-slate-500">Quick scan SKU:</span>
+              <span className="text-xs text-slate-500">{t("Hızlı SKU tarama:", "Quick scan SKU:")}</span>
               {products.slice(0, 6).map((p) => (
                 <button
                   key={p.id}
@@ -299,7 +323,7 @@ export default function ScannerPage() {
                     setCode(target);
                     scanMutation.mutate(target);
                   }}
-                  className="rounded-md border border-slate-700 bg-slate-800/70 px-2.5 py-1 font-mono text-xs text-slate-300 transition hover:border-cyan-500/60 hover:text-cyan-300"
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 transition hover:border-blue-400 hover:text-blue-700"
                 >
                   {p.sku}
                 </button>
@@ -310,13 +334,13 @@ export default function ScannerPage() {
       </Card>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-600/10 p-3 text-sm text-red-300">
+        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           {error}
         </div>
       )}
       {successMsg && (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-600/10 p-3 text-sm text-emerald-300">
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           {successMsg}
         </div>
@@ -326,12 +350,15 @@ export default function ScannerPage() {
         {/* Scanned Result & Quick Action */}
         <div className="space-y-6 lg:col-span-2">
           {!result ? (
-            <Card className="border-dashed border-slate-700">
+            <Card className="border-dashed border-slate-300">
               <CardContent className="flex flex-col items-center justify-center py-14 text-center">
-                <ScanBarcode className="mb-3 h-12 w-12 text-slate-600" />
-                <p className="text-base font-medium text-slate-300">Ready for next scan</p>
+                <ScanBarcode className="mb-3 h-12 w-12 text-slate-400" />
+                <p className="text-base font-medium text-slate-700">{t("Sonraki tarama için hazır", "Ready for next scan")}</p>
                 <p className="mt-1 max-w-md text-xs text-slate-500">
-                  Point your barcode scanner at any item or click one of the quick SKU chips above to inspect live stock and post instant movements.
+                  {t(
+                    "Canlı stoğu incelemek ve anında hareket işlemek için barkod okuyucunuzu bir ürüne doğrultun veya yukarıdaki hızlı SKU etiketlerinden birine tıklayın.",
+                    "Point your barcode scanner at any item or click one of the quick SKU chips above to inspect live stock and post instant movements."
+                  )}
                 </p>
               </CardContent>
             </Card>
@@ -340,22 +367,24 @@ export default function ScannerPage() {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                   <div>
-                    <Badge className="mb-2 bg-blue-600/20 text-blue-300">PRODUCT MATCH</Badge>
-                    <CardTitle className="text-xl text-white">{result.name}</CardTitle>
-                    <p className="font-mono text-xs text-cyan-400">
-                      SKU: {result.sku} {result.barcode ? `· Barcode: ${result.barcode}` : ""}
+                    <Badge className="mb-2 bg-blue-100 text-blue-800">{t("ÜRÜN EŞLEŞMESİ", "PRODUCT MATCH")}</Badge>
+                    <CardTitle className="text-xl text-slate-900">{result.name}</CardTitle>
+                    <p className="font-mono text-xs text-blue-700">
+                      SKU: {result.sku} {result.barcode ? `· ${t("Barkod", "Barcode")}: ${result.barcode}` : ""}
                     </p>
                   </div>
                   <div className="text-right">
-                    <div className="text-xs text-slate-400">Total On Hand</div>
-                    <div className="text-3xl font-bold text-emerald-400">{result.total_on_hand}</div>
+                    <div className="text-xs text-slate-500">{t("Toplam Mevcut", "Total On Hand")}</div>
+                    <div className="text-3xl font-bold text-emerald-600">{result.total_on_hand}</div>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
-                    <p className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-400">Bin Stock Locations</p>
+                    <p className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+                      {t("Raf Stok Lokasyonları", "Bin Stock Locations")}
+                    </p>
                     {result.locations.length === 0 ? (
-                      <p className="text-sm text-slate-500">No bin balance recorded yet.</p>
+                      <p className="text-sm text-slate-500">{t("Henüz raf bakiyesi kaydedilmedi.", "No bin balance recorded yet.")}</p>
                     ) : (
                       <div className="grid gap-2 sm:grid-cols-2">
                         {result.locations.map((loc) => (
@@ -365,15 +394,15 @@ export default function ScannerPage() {
                             onClick={() => setSelectedBin(loc.bin_id)}
                             className={`flex items-center justify-between rounded-lg border p-3 text-left transition ${
                               selectedBin === loc.bin_id
-                                ? "border-cyan-500 bg-cyan-500/10"
-                                : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
+                                ? "border-blue-500 bg-blue-50"
+                                : "border-slate-200 bg-slate-50 hover:border-slate-300"
                             }`}
                           >
-                            <span className="flex items-center gap-2 font-mono text-sm text-white">
-                              <MapPin className="h-4 w-4 text-cyan-400" />
+                            <span className="flex items-center gap-2 font-mono text-sm text-slate-900">
+                              <MapPin className="h-4 w-4 text-blue-600" />
                               {loc.bin_code}
                             </span>
-                            <Badge variant="outline">{loc.on_hand} units</Badge>
+                            <Badge variant="outline">{loc.on_hand} {t("adet", "units")}</Badge>
                           </button>
                         ))}
                       </div>
@@ -385,7 +414,9 @@ export default function ScannerPage() {
               {/* Quick Operator Stock Movement */}
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">Instant Floor Operation (Ledger Movement)</CardTitle>
+                  <CardTitle className="text-base">
+                    {t("Anlık Saha İşlemi (Stok Defteri Hareketi)", "Instant Floor Operation (Ledger Movement)")}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-3 gap-2">
@@ -396,7 +427,7 @@ export default function ScannerPage() {
                       onClick={() => setActionType("receive")}
                     >
                       <ArrowDownToLine className="mr-2 h-4 w-4" />
-                      Putaway (+)
+                      {t("Yerleştir (+)", "Putaway (+)")}
                     </Button>
                     <Button
                       type="button"
@@ -405,7 +436,7 @@ export default function ScannerPage() {
                       onClick={() => setActionType("issue")}
                     >
                       <ArrowUpFromLine className="mr-2 h-4 w-4" />
-                      Pick / Issue (-)
+                      {t("Topla / Çıkış (-)", "Pick / Issue (-)")}
                     </Button>
                     <Button
                       type="button"
@@ -414,15 +445,15 @@ export default function ScannerPage() {
                       onClick={() => setActionType("adjustment")}
                     >
                       <Package className="mr-2 h-4 w-4" />
-                      Adjust (+)
+                      {t("Düzelt (+)", "Adjust (+)")}
                     </Button>
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-xs text-slate-400">Warehouse</label>
+                      <label className="mb-1 block text-xs text-slate-500">{t("Depo", "Warehouse")}</label>
                       <Select value={activeWh} onValueChange={setSelectedWh}>
-                        <SelectTrigger><SelectValue placeholder="Warehouse" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder={t("Depo", "Warehouse")} /></SelectTrigger>
                         <SelectContent>
                           {warehouses.map((w) => (
                             <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>
@@ -431,9 +462,9 @@ export default function ScannerPage() {
                       </Select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs text-slate-400">Target Bin</label>
+                      <label className="mb-1 block text-xs text-slate-500">{t("Hedef Raf", "Target Bin")}</label>
                       <Select value={selectedBin || bins[0]?.id || ""} onValueChange={setSelectedBin}>
-                        <SelectTrigger><SelectValue placeholder="Select bin" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder={t("Raf seçin", "Select bin")} /></SelectTrigger>
                         <SelectContent>
                           {bins.map((b) => (
                             <SelectItem key={b.id} value={b.id}>{b.code}</SelectItem>
@@ -442,7 +473,7 @@ export default function ScannerPage() {
                       </Select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs text-slate-400">Quantity</label>
+                      <label className="mb-1 block text-xs text-slate-500">{t("Miktar", "Quantity")}</label>
                       <Input type="number" min="1" step="1" value={qty} onChange={(e) => setQty(e.target.value)} />
                     </div>
                   </div>
@@ -451,11 +482,11 @@ export default function ScannerPage() {
                     <Input
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
-                      placeholder="Operator note / reference"
+                      placeholder={t("Operatör notu / referans", "Operator note / reference")}
                       className="flex-1"
                     />
                     <Button onClick={() => moveMutation.mutate()} disabled={moveMutation.isPending} className="sm:w-48">
-                      {moveMutation.isPending ? "Posting..." : "Post Movement"}
+                      {moveMutation.isPending ? t("İşleniyor...", "Posting...") : t("Hareketi İşle", "Post Movement")}
                     </Button>
                   </div>
                 </CardContent>
@@ -464,29 +495,29 @@ export default function ScannerPage() {
           ) : result.match_type === "bin" ? (
             <Card>
               <CardHeader>
-                <Badge className="mb-2 w-fit bg-cyan-600/20 text-cyan-300">SHELF / BIN MATCH</Badge>
-                <CardTitle className="flex items-center gap-2 text-2xl font-mono text-white">
-                  <MapPin className="h-5 w-5 text-cyan-400" />
+                <Badge className="mb-2 w-fit bg-cyan-100 text-cyan-800">{t("RAF / GÖZ EŞLEŞMESİ", "SHELF / BIN MATCH")}</Badge>
+                <CardTitle className="flex items-center gap-2 font-mono text-2xl text-slate-900">
+                  <MapPin className="h-5 w-5 text-blue-600" />
                   {result.code}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="text-sm text-slate-400">
-                Bin ID: <span className="font-mono text-slate-200">{result.id}</span> · Warehouse ID:{" "}
-                <span className="font-mono text-slate-200">{result.warehouse_id}</span>
+              <CardContent className="text-sm text-slate-500">
+                {t("Raf ID:", "Bin ID:")} <span className="font-mono text-slate-800">{result.id}</span> · {t("Depo ID:", "Warehouse ID:")}{" "}
+                <span className="font-mono text-slate-800">{result.warehouse_id}</span>
               </CardContent>
             </Card>
           ) : (
             <Card>
               <CardHeader>
-                <Badge className="mb-2 w-fit bg-purple-600/20 text-purple-300">SERIAL NUMBER MATCH</Badge>
-                <CardTitle className="flex items-center gap-2 text-2xl font-mono text-white">
-                  <Hash className="h-5 w-5 text-purple-400" />
+                <Badge className="mb-2 w-fit bg-purple-100 text-purple-800">{t("SERİ NUMARASI EŞLEŞMESİ", "SERIAL NUMBER MATCH")}</Badge>
+                <CardTitle className="flex items-center gap-2 font-mono text-2xl text-slate-900">
+                  <Hash className="h-5 w-5 text-purple-600" />
                   {result.serial}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="text-sm text-slate-400">
-                Status: <Badge variant="outline">{result.status}</Badge> · Product ID:{" "}
-                <span className="font-mono text-slate-200">{result.product_id}</span>
+              <CardContent className="text-sm text-slate-500">
+                {t("Durum:", "Status:")} <Badge variant="outline">{result.status}</Badge> · {t("Ürün ID:", "Product ID:")}{" "}
+                <span className="font-mono text-slate-800">{result.product_id}</span>
               </CardContent>
             </Card>
           )}
@@ -497,35 +528,38 @@ export default function ScannerPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Printer className="h-4 w-4 text-cyan-400" />
-                Barcode Label &amp; ZPL Thermal Print
+                <Printer className="h-4 w-4 text-blue-600" />
+                {t("Barkod Etiketi ve ZPL Termal Yazdırma", "Barcode Label & ZPL Thermal Print")}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {labelCode ? (
                 <>
-                  <div className="flex flex-col items-center rounded-lg border border-slate-700 bg-slate-950 p-4 text-center">
-                    <span className="text-[10px] font-bold tracking-widest text-slate-400">BAYTWIN</span>
-                    <span className="mt-1 mb-3 text-sm font-semibold text-white">{labelTitle}</span>
+                  <div className="flex flex-col items-center rounded-lg border border-slate-200 bg-slate-50 p-4 text-center">
+                    <span className="text-[10px] font-bold tracking-widest text-slate-500">BAYTWIN</span>
+                    <span className="mt-1 mb-3 text-sm font-semibold text-slate-900">{labelTitle}</span>
                     <BarcodeSVG value={labelCode} />
                   </div>
                   <div className="flex gap-2">
                     <Button onClick={printLabel} className="flex-1">
                       <Printer className="mr-2 h-4 w-4" />
-                      Print Label
+                      {t("Etiket Yazdır", "Print Label")}
                     </Button>
                     <Button variant="outline" onClick={copyZpl}>
-                      {copiedZpl ? <Check className="mr-1.5 h-4 w-4 text-emerald-400" /> : <Copy className="mr-1.5 h-4 w-4" />}
-                      {copiedZpl ? "ZPL Copied" : "Copy ZPL"}
+                      {copiedZpl ? <Check className="mr-1.5 h-4 w-4 text-emerald-600" /> : <Copy className="mr-1.5 h-4 w-4" />}
+                      {copiedZpl ? t("ZPL Kopyalandı", "ZPL Copied") : t("ZPL Kopyala", "Copy ZPL")}
                     </Button>
                   </div>
-                  <pre className="overflow-x-auto rounded bg-slate-950 p-2.5 font-mono text-[10px] text-slate-400">
+                  <pre className="overflow-x-auto rounded border border-slate-200 bg-slate-50 p-2.5 font-mono text-[10px] text-slate-700">
                     {zplString}
                   </pre>
                 </>
               ) : (
                 <p className="text-xs text-slate-500">
-                  Scan a product, bin, or serial number to generate a printable barcode label and Zebra ZPL II thermal command.
+                  {t(
+                    "Yazdırılabilir barkod etiketi ve Zebra ZPL II termal komutu oluşturmak için bir ürün, raf veya seri numarası tarayın.",
+                    "Scan a product, bin, or serial number to generate a printable barcode label and Zebra ZPL II thermal command."
+                  )}
                 </p>
               )}
             </CardContent>
@@ -533,11 +567,11 @@ export default function ScannerPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Recent Scans</CardTitle>
+              <CardTitle className="text-base">{t("Son Taramalar", "Recent Scans")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
               {history.length === 0 ? (
-                <p className="text-xs text-slate-500">No scans in this session yet.</p>
+                <p className="text-xs text-slate-500">{t("Bu oturumda henüz tarama yapılmadı.", "No scans in this session yet.")}</p>
               ) : (
                 history.map((h, i) => (
                   <button
@@ -547,13 +581,13 @@ export default function ScannerPage() {
                       setCode(h.code);
                       scanMutation.mutate(h.code);
                     }}
-                    className="flex w-full items-center justify-between rounded-lg bg-slate-900/70 px-3 py-2 text-left text-xs transition hover:bg-slate-800"
+                    className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs transition hover:bg-slate-100"
                   >
                     <div className="truncate pr-2">
-                      <p className="truncate font-medium text-slate-200">{h.label}</p>
+                      <p className="truncate font-medium text-slate-800">{h.label}</p>
                       <p className="font-mono text-[10px] text-slate-500">{h.time}</p>
                     </div>
-                    <Badge variant="outline" className="shrink-0 text-[10px]">{h.type}</Badge>
+                    <Badge variant="outline" className="shrink-0 text-[10px]">{matchTypeLabel(h.type)}</Badge>
                   </button>
                 ))
               )}

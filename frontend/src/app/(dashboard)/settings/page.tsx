@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
+import { useLocaleStore } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
 
 interface Org {
@@ -45,6 +46,8 @@ const LOCALES: [string, string][] = [
 ];
 
 export default function SettingsPage() {
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const tr = (trText: string, enText: string) => (isTr ? trText : enText);
   const qc = useQueryClient();
   const [msg, setMsg] = useState("");
   const [mfaUri, setMfaUri] = useState<string | null>(null);
@@ -71,10 +74,10 @@ export default function SettingsPage() {
         timezone: form.timezone,
       }),
     onSuccess: () => {
-      setMsg("Organization settings saved.");
+      setMsg(tr("Kuruluş ayarları kaydedildi.", "Organization settings saved."));
       qc.invalidateQueries({ queryKey: ["org"] });
     },
-    onError: (e) => setMsg(e instanceof ApiError ? e.message : "Save failed"),
+    onError: (e) => setMsg(e instanceof ApiError ? e.message : tr("Kaydetme başarısız oldu", "Save failed")),
   });
 
   const setupMfa = useMutation({
@@ -83,7 +86,7 @@ export default function SettingsPage() {
       setMfaUri(r.provisioning_uri);
       qc.invalidateQueries({ queryKey: ["auth-me"] });
     },
-    onError: (e) => setMsg(e instanceof ApiError ? e.message : "MFA setup failed"),
+    onError: (e) => setMsg(e instanceof ApiError ? e.message : tr("MFA kurulumu başarısız oldu", "MFA setup failed")),
   });
 
   const copyUri = () => {
@@ -96,9 +99,12 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">Settings &amp; Security</h1>
-        <p className="text-sm text-slate-400">
-          Organization profile, localization, multi-factor authentication (TOTP), and compliance audit trail.
+        <h1 className="text-2xl font-bold text-slate-900">{tr("Ayarlar ve Güvenlik", "Settings & Security")}</h1>
+        <p className="text-sm text-slate-500">
+          {tr(
+            "Kuruluş profili, yerelleştirme, çok faktörlü kimlik doğrulama (TOTP) ve uyumluluk denetim kaydı.",
+            "Organization profile, localization, multi-factor authentication (TOTP), and compliance audit trail."
+          )}
         </p>
       </div>
 
@@ -106,12 +112,12 @@ export default function SettingsPage() {
         {/* Organization Profile */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Building2 className="h-4 w-4 text-blue-400" />
-              Organization
+            <CardTitle className="flex items-center gap-2 text-base text-slate-900">
+              <Building2 className="h-4 w-4 text-blue-600" />
+              {tr("Kuruluş", "Organization")}
               {org?.is_demo && (
-                <span className="ml-2 rounded bg-amber-600/20 px-1.5 py-0.5 text-[10px] text-amber-400">
-                  DEMO WORKSPACE
+                <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                  {tr("DEMO ÇALIŞMA ALANI", "DEMO WORKSPACE")}
                 </span>
               )}
             </CardTitle>
@@ -125,12 +131,12 @@ export default function SettingsPage() {
               }}
             >
               <div>
-                <label className="text-xs text-slate-400">Name</label>
+                <label className="text-xs font-medium text-slate-600">{tr("Ad", "Name")}</label>
                 <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required minLength={2} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs text-slate-400">Country (ISO-2)</label>
+                  <label className="text-xs font-medium text-slate-600">{tr("Ülke (ISO-2)", "Country (ISO-2)")}</label>
                   <Input
                     maxLength={2}
                     value={form.country}
@@ -138,12 +144,12 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-slate-400">Timezone (IANA)</label>
+                  <label className="text-xs font-medium text-slate-600">{tr("Saat Dilimi (IANA)", "Timezone (IANA)")}</label>
                   <Input value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} />
                 </div>
               </div>
               <div>
-                <label className="text-xs text-slate-400">Default language</label>
+                <label className="text-xs font-medium text-slate-600">{tr("Varsayılan dil", "Default language")}</label>
                 <Select value={form.default_locale} onValueChange={(v) => setForm({ ...form, default_locale: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -154,9 +160,9 @@ export default function SettingsPage() {
                 </Select>
               </div>
               <Button type="submit" disabled={save.isPending}>
-                {save.isPending ? "Saving..." : "Save Organization"}
+                {save.isPending ? tr("Kaydediliyor...", "Saving...") : tr("Kuruluşu Kaydet", "Save Organization")}
               </Button>
-              {msg && <p className="text-sm text-blue-300">{msg}</p>}
+              {msg && <p className="text-sm text-blue-700">{msg}</p>}
             </form>
           </CardContent>
         </Card>
@@ -164,46 +170,56 @@ export default function SettingsPage() {
         {/* Security & 2FA / MFA */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center justify-between text-base">
+            <CardTitle className="flex items-center justify-between text-base text-slate-900">
               <span className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-emerald-400" />
-                Account Security &amp; 2FA (MFA)
+                <Shield className="h-4 w-4 text-emerald-600" />
+                {tr("Hesap Güvenliği ve 2FA (MFA)", "Account Security & 2FA (MFA)")}
               </span>
               <Badge variant={me?.user.mfa_enabled ? "success" : "outline"}>
-                {me?.user.mfa_enabled ? "MFA Enabled" : "MFA Off"}
+                {me?.user.mfa_enabled ? tr("MFA Etkin", "MFA Enabled") : tr("MFA Kapalı", "MFA Off")}
               </Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-300">
-              <p>Signed in as: <b className="text-white">{me?.user.email ?? "—"}</b></p>
-              <p className="mt-1">Active RBAC Role: <Badge variant="outline" className="ml-1">{me?.role ?? "—"}</Badge></p>
-              <p className="mt-1 text-slate-400">
-                Permissions granted: <span className="font-mono text-cyan-400">{me?.permissions.length ?? 0}</span> server-enforced scopes
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+              <p>{tr("Oturum açan kullanıcı:", "Signed in as:")} <b className="text-slate-900">{me?.user.email ?? "—"}</b></p>
+              <p className="mt-1">{tr("Aktif RBAC Rolü:", "Active RBAC Role:")} <Badge variant="outline" className="ml-1">{me?.role ?? "—"}</Badge></p>
+              <p className="mt-1 text-slate-500">
+                {tr("Verilen yetkiler:", "Permissions granted:")} <span className="font-mono font-semibold text-blue-700">{me?.permissions.length ?? 0}</span> {tr("sunucu tarafından uygulanan kapsam", "server-enforced scopes")}
               </p>
             </div>
 
             <div className="space-y-2">
-              <p className="text-xs text-slate-400">
-                Protect your workspace with TOTP Authenticator (Google Authenticator, 1Password, Microsoft Authenticator).
+              <p className="text-xs text-slate-500">
+                {tr(
+                  "Çalışma alanınızı TOTP Authenticator (Google Authenticator, 1Password, Microsoft Authenticator) ile koruyun.",
+                  "Protect your workspace with TOTP Authenticator (Google Authenticator, 1Password, Microsoft Authenticator)."
+                )}
               </p>
               <Button onClick={() => setupMfa.mutate()} disabled={setupMfa.isPending} variant="outline">
-                <KeyRound className="mr-2 h-4 w-4 text-cyan-400" />
-                {setupMfa.isPending ? "Generating..." : me?.user.mfa_enabled ? "Rotate TOTP Secret" : "Enable 2FA / MFA"}
+                <KeyRound className="mr-2 h-4 w-4 text-blue-600" />
+                {setupMfa.isPending
+                  ? tr("Oluşturuluyor...", "Generating...")
+                  : me?.user.mfa_enabled
+                  ? tr("TOTP Anahtarını Yenile", "Rotate TOTP Secret")
+                  : tr("2FA / MFA Etkinleştir", "Enable 2FA / MFA")}
               </Button>
             </div>
 
             {mfaUri && (
-              <div className="space-y-2 rounded-lg border border-emerald-500/40 bg-emerald-600/10 p-3">
-                <p className="text-xs font-medium text-emerald-300">
-                  MFA activated! Add this provisioning URI to your Authenticator app:
+              <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                <p className="text-xs font-medium text-emerald-800">
+                  {tr(
+                    "MFA etkinleştirildi! Bu sağlama URI'sini Authenticator uygulamanıza ekleyin:",
+                    "MFA activated! Add this provisioning URI to your Authenticator app:"
+                  )}
                 </p>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 truncate rounded bg-slate-950 px-2 py-1.5 text-[11px] text-cyan-300">
+                  <code className="flex-1 truncate rounded border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-800">
                     {mfaUri}
                   </code>
                   <Button size="sm" variant="outline" onClick={copyUri}>
-                    {copiedUri ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedUri ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                   </Button>
                 </div>
               </div>
@@ -215,30 +231,30 @@ export default function SettingsPage() {
       {/* Compliance Audit Log */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <History className="h-4 w-4 text-cyan-400" />
-            Compliance Audit Trail (Latest 50 Events)
+          <CardTitle className="flex items-center gap-2 text-base text-slate-900">
+            <History className="h-4 w-4 text-blue-600" />
+            {tr("Uyumluluk Denetim Kaydı (Son 50 Olay)", "Compliance Audit Trail (Latest 50 Events)")}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {auditLogs.length === 0 ? (
-            <p className="p-6 text-center text-sm text-slate-500">No audit events recorded yet.</p>
+            <p className="p-6 text-center text-sm text-slate-500">{tr("Henüz denetim olayı kaydedilmedi.", "No audit events recorded yet.")}</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Timestamp</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Entity</TableHead>
-                  <TableHead>IP Address</TableHead>
+                  <TableHead>{tr("Zaman Damgası", "Timestamp")}</TableHead>
+                  <TableHead>{tr("İşlem", "Action")}</TableHead>
+                  <TableHead>{tr("Varlık", "Entity")}</TableHead>
+                  <TableHead>{tr("IP Adresi", "IP Address")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {auditLogs.slice(0, 20).map((log) => (
                   <TableRow key={log.id}>
-                    <TableCell className="text-xs text-slate-400">{formatDate(log.created_at)}</TableCell>
+                    <TableCell className="text-xs text-slate-500">{formatDate(log.created_at)}</TableCell>
                     <TableCell><Badge variant="outline" className="font-mono text-[11px]">{log.action}</Badge></TableCell>
-                    <TableCell className="font-mono text-xs text-slate-300">
+                    <TableCell className="font-mono text-xs text-slate-700">
                       {log.entity_type ? `${log.entity_type}:${log.entity_id?.slice(0, 8) ?? ""}` : "—"}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-slate-500">{log.ip_address ?? "—"}</TableCell>

@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { api, ApiError } from "@/lib/api";
+import { useLocaleStore } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
 
 type TabKey = "work-orders" | "downtime" | "returns";
@@ -79,10 +80,61 @@ interface ReturnItem {
 }
 
 export default function WorkOrdersPage() {
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const tr = (t: string, e: string) => (isTr ? t : e);
   const qc = useQueryClient();
   const [tab, setTab] = useState<TabKey>("work-orders");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  const woTypeLabel = (t: string) => {
+    if (!isTr) return t;
+    const map: Record<string, string> = {
+      production: "Üretim",
+      maintenance: "Bakım",
+      service_bay: "Servis Alanı",
+    };
+    return map[t] ?? t;
+  };
+  const priorityLabel = (p: string) => {
+    if (!isTr) return p;
+    const map: Record<string, string> = {
+      low: "Düşük",
+      medium: "Orta",
+      high: "Yüksek",
+      critical: "Kritik",
+    };
+    return map[p] ?? p;
+  };
+  const woStatusLabel = (s: string) => {
+    if (!isTr) return s;
+    const map: Record<string, string> = {
+      planned: "Planlandı",
+      in_progress: "Devam Ediyor",
+      completed: "Tamamlandı",
+      cancelled: "İptal Edildi",
+    };
+    return map[s] ?? s;
+  };
+  const dtCategoryLabel = (c: string) => {
+    if (!isTr) return c;
+    const map: Record<string, string> = {
+      mechanical: "Mekanik",
+      electrical: "Elektrik",
+      material_shortage: "Malzeme Eksikliği",
+      planned_maintenance: "Planlı Bakım",
+    };
+    return map[c] ?? c;
+  };
+  const qcStatusLabel = (s: string) => {
+    if (!isTr) return s;
+    const map: Record<string, string> = {
+      pending_qc: "KK Bekliyor",
+      approved_restock: "Onaylandı (Stoka Alındı)",
+      scrapped: "Hurdaya Ayrıldı",
+    };
+    return map[s] ?? s;
+  };
 
   const [woOpen, setWoOpen] = useState(false);
   const [woForm, setWoForm] = useState({
@@ -147,7 +199,7 @@ export default function WorkOrdersPage() {
 
   const fail = (e: unknown) => {
     setNotice("");
-    setError(e instanceof ApiError ? e.message : "Operation failed");
+    setError(e instanceof ApiError ? e.message : tr("İşlem başarısız", "Operation failed"));
   };
 
   const createWo = useMutation({
@@ -163,7 +215,7 @@ export default function WorkOrdersPage() {
       }),
     onSuccess: () => {
       setError("");
-      setNotice("Work order created.");
+      setNotice(tr("İş emri oluşturuldu.", "Work order created."));
       setWoOpen(false);
       qc.invalidateQueries({ queryKey: ["ops-work-orders"] });
       qc.invalidateQueries({ queryKey: ["ops-oee"] });
@@ -176,7 +228,7 @@ export default function WorkOrdersPage() {
       api.patch(`/operations/work-orders/${id}`, body),
     onSuccess: () => {
       setError("");
-      setNotice("Work order updated & OEE recalculated.");
+      setNotice(tr("İş emri güncellendi ve OEE yeniden hesaplandı.", "Work order updated & OEE recalculated."));
       qc.invalidateQueries({ queryKey: ["ops-work-orders"] });
       qc.invalidateQueries({ queryKey: ["ops-oee"] });
     },
@@ -194,7 +246,7 @@ export default function WorkOrdersPage() {
       }),
     onSuccess: () => {
       setError("");
-      setNotice("Downtime logged (linked 3D asset synced to maintenance).");
+      setNotice(tr("Duruş kaydedildi (bağlı 3D varlık bakım moduna alındı).", "Downtime logged (linked 3D asset synced to maintenance)."));
       setDtOpen(false);
       qc.invalidateQueries({ queryKey: ["ops-downtime"] });
       qc.invalidateQueries({ queryKey: ["ops-oee"] });
@@ -207,7 +259,7 @@ export default function WorkOrdersPage() {
     mutationFn: (id: string) => api.post(`/operations/downtime/${id}/resolve`),
     onSuccess: () => {
       setError("");
-      setNotice("Downtime resolved (linked 3D asset restored to operational).");
+      setNotice(tr("Duruş çözüldü (bağlı 3D varlık çalışır duruma döndürüldü).", "Downtime resolved (linked 3D asset restored to operational)."));
       qc.invalidateQueries({ queryKey: ["ops-downtime"] });
       qc.invalidateQueries({ queryKey: ["digital-twin"] });
     },
@@ -225,7 +277,7 @@ export default function WorkOrdersPage() {
       }),
     onSuccess: () => {
       setError("");
-      setNotice("Return (RMA) logged for QC inspection.");
+      setNotice(tr("İade (RMA) kalite kontrol incelemesi için kaydedildi.", "Return (RMA) logged for QC inspection."));
       setRmaOpen(false);
       qc.invalidateQueries({ queryKey: ["ops-returns"] });
     },
@@ -243,8 +295,8 @@ export default function WorkOrdersPage() {
       setError("");
       setNotice(
         vars.decision === "approved_restock"
-          ? "QC Approved — Stock transactionally restocked to immutable ledger."
-          : "QC Scrapped — Marked as non-sellable without altering live stock."
+          ? tr("KK Onaylandı — Stok değişmez deftere işlemsel olarak geri alındı.", "QC Approved — Stock transactionally restocked to immutable ledger.")
+          : tr("KK Hurdaya Ayrıldı — Canlı stok değiştirilmeden satılamaz olarak işaretlendi.", "QC Scrapped — Marked as non-sellable without altering live stock.")
       );
       qc.invalidateQueries({ queryKey: ["ops-returns"] });
       qc.invalidateQueries({ queryKey: ["inventory"] });
@@ -260,9 +312,12 @@ export default function WorkOrdersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-zinc-950">Work Orders, OEE &amp; Returns (RMA)</h1>
+        <h1 className="text-2xl font-bold text-zinc-950">{tr("İş Emirleri, OEE ve İadeler (RMA)", "Work Orders, OEE & Returns (RMA)")}</h1>
         <p className="text-sm text-zinc-500">
-          Multi-industry floor workflows: production/maintenance/service bay jobs, 3D-synced asset downtime, grounded OEE, and QC returns.
+          {tr(
+            "Çok sektörlü saha iş akışları: üretim/bakım/servis alanı işleri, 3D senkronize varlık duruşları, gerçek OEE ve KK iadeleri.",
+            "Multi-industry floor workflows: production/maintenance/service bay jobs, 3D-synced asset downtime, grounded OEE, and QC returns."
+          )}
         </p>
       </div>
 
@@ -271,7 +326,7 @@ export default function WorkOrdersPage() {
         <Card>
           <CardContent className="flex items-center justify-between pt-5">
             <div>
-              <p className="text-xs text-zinc-500">Overall OEE</p>
+              <p className="text-xs text-zinc-500">{tr("Genel OEE", "Overall OEE")}</p>
               <p className="text-2xl font-bold text-zinc-950">{oee?.has_data ? `${oee.oee_pct}%` : "—"}</p>
             </div>
             <Gauge className="h-7 w-7 text-blue-600" />
@@ -279,21 +334,23 @@ export default function WorkOrdersPage() {
         </Card>
         <Card>
           <CardContent className="pt-5">
-            <p className="text-xs text-zinc-500">Availability · Performance · Quality</p>
+            <p className="text-xs text-zinc-500">{tr("Kullanılabilirlik · Performans · Kalite", "Availability · Performance · Quality")}</p>
             <p className="mt-1 font-mono text-sm font-semibold text-zinc-900">
-              {oee?.has_data ? `${oee.availability_pct}% · ${oee.performance_pct}% · ${oee.quality_pct}%` : "No completed jobs yet"}
+              {oee?.has_data
+                ? `${oee.availability_pct}% · ${oee.performance_pct}% · ${oee.quality_pct}%`
+                : tr("Henüz tamamlanan iş yok", "No completed jobs yet")}
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-5">
-            <p className="text-xs text-zinc-500">Active Downtime</p>
+            <p className="text-xs text-zinc-500">{tr("Aktif Duruşlar", "Active Downtime")}</p>
             <p className="text-2xl font-bold text-amber-600">{downtime.filter((d) => !d.is_resolved).length}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-5">
-            <p className="text-xs text-zinc-500">Pending QC Returns (RMA)</p>
+            <p className="text-xs text-zinc-500">{tr("KK Bekleyen İadeler (RMA)", "Pending QC Returns (RMA)")}</p>
             <p className="text-2xl font-bold text-zinc-950">{returns.filter((r) => r.qc_status === "pending_qc").length}</p>
           </CardContent>
         </Card>
@@ -303,9 +360,9 @@ export default function WorkOrdersPage() {
       <div className="flex flex-wrap gap-2 border-b border-zinc-200 pb-3">
         {(
           [
-            ["work-orders", "Work Orders & Service Jobs", Wrench],
-            ["downtime", "Asset Downtime & Maintenance", Activity],
-            ["returns", "Returns (RMA) & QC", RotateCcw],
+            ["work-orders", tr("İş Emirleri ve Servis İşleri", "Work Orders & Service Jobs"), Wrench],
+            ["downtime", tr("Varlık Duruşu ve Bakım", "Asset Downtime & Maintenance"), Activity],
+            ["returns", tr("İadeler (RMA) ve KK", "Returns (RMA) & QC"), RotateCcw],
           ] as const
         ).map(([k, label, Icon]) => (
           <Button key={k} size="sm" variant={tab === k ? "default" : "outline"} onClick={() => setTab(k)}>
@@ -333,42 +390,46 @@ export default function WorkOrdersPage() {
         <div className="space-y-4">
           <div className="flex justify-end">
             <Dialog open={woOpen} onOpenChange={setWoOpen}>
-              <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" />New Work Order</Button></DialogTrigger>
+              <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" />{tr("Yeni İş Emri", "New Work Order")}</Button></DialogTrigger>
               <DialogContent>
-                <DialogHeader><DialogTitle>Create Work Order</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>{tr("İş Emri Oluştur", "Create Work Order")}</DialogTitle></DialogHeader>
                 <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); createWo.mutate(); }}>
                   <Select value={woForm.warehouse_id || warehouses[0]?.id || ""} onValueChange={(v) => setWoForm({ ...woForm, warehouse_id: v })}>
-                    <SelectTrigger><SelectValue placeholder="Facility" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={tr("Tesis", "Facility")} /></SelectTrigger>
                     <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
                   </Select>
                   <div className="grid grid-cols-2 gap-2">
                     <Select value={woForm.order_type} onValueChange={(v) => setWoForm({ ...woForm, order_type: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="production">Production Order</SelectItem>
-                        <SelectItem value="maintenance">Maintenance Job</SelectItem>
-                        <SelectItem value="service_bay">Automotive Service Bay</SelectItem>
+                        <SelectItem value="production">{tr("Üretim Emri", "Production Order")}</SelectItem>
+                        <SelectItem value="maintenance">{tr("Bakım İşi", "Maintenance Job")}</SelectItem>
+                        <SelectItem value="service_bay">{tr("Otomotiv Servis Alanı", "Automotive Service Bay")}</SelectItem>
                       </SelectContent>
                     </Select>
                     <Select value={woForm.priority} onValueChange={(v) => setWoForm({ ...woForm, priority: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        {["low", "medium", "high", "critical"].map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                        {["low", "medium", "high", "critical"].map((p) => (
+                          <SelectItem key={p} value={p}>{priorityLabel(p)}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
                   {digitalObjs.length > 0 && (
                     <Select value={woForm.digital_object_id} onValueChange={(v) => setWoForm({ ...woForm, digital_object_id: v })}>
-                      <SelectTrigger><SelectValue placeholder="Link to 3D Asset (optional)" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={tr("3D Varlığa Bağla (isteğe bağlı)", "Link to 3D Asset (optional)")} /></SelectTrigger>
                       <SelectContent>{digitalObjs.map((o) => <SelectItem key={o.id} value={o.id}>{o.code} — {o.name}</SelectItem>)}</SelectContent>
                     </Select>
                   )}
-                  <Input placeholder="Title" value={woForm.title} onChange={(e) => setWoForm({ ...woForm, title: e.target.value })} required />
+                  <Input placeholder={tr("Başlık", "Title")} value={woForm.title} onChange={(e) => setWoForm({ ...woForm, title: e.target.value })} required />
                   <div className="grid grid-cols-2 gap-2">
-                    <Input type="number" min="1" placeholder="Planned units" value={woForm.planned_units} onChange={(e) => setWoForm({ ...woForm, planned_units: e.target.value })} />
-                    <Input placeholder="Assigned technician" value={woForm.assigned_to} onChange={(e) => setWoForm({ ...woForm, assigned_to: e.target.value })} />
+                    <Input type="number" min="1" placeholder={tr("Planlanan adet", "Planned units")} value={woForm.planned_units} onChange={(e) => setWoForm({ ...woForm, planned_units: e.target.value })} />
+                    <Input placeholder={tr("Atanan teknisyen", "Assigned technician")} value={woForm.assigned_to} onChange={(e) => setWoForm({ ...woForm, assigned_to: e.target.value })} />
                   </div>
-                  <Button type="submit" className="w-full" disabled={createWo.isPending}>Create Work Order</Button>
+                  <Button type="submit" className="w-full" disabled={createWo.isPending}>
+                    {tr("İş Emri Oluştur", "Create Work Order")}
+                  </Button>
                 </form>
               </DialogContent>
             </Dialog>
@@ -377,37 +438,37 @@ export default function WorkOrdersPage() {
           <Card>
             <CardContent className="p-0">
               {workOrders.length === 0 ? (
-                <p className="p-8 text-center text-sm text-zinc-500">No work orders yet.</p>
+                <p className="p-8 text-center text-sm text-zinc-500">{tr("Henüz iş emri yok.", "No work orders yet.")}</p>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Order #</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Title</TableHead>
-                      <TableHead>Output / Defects</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead>{tr("Emir No", "Order #")}</TableHead>
+                      <TableHead>{tr("Tür", "Type")}</TableHead>
+                      <TableHead>{tr("Başlık", "Title")}</TableHead>
+                      <TableHead>{tr("Çıktı / Hatalı", "Output / Defects")}</TableHead>
+                      <TableHead>{tr("Durum", "Status")}</TableHead>
+                      <TableHead className="text-right">{tr("İşlemler", "Actions")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {workOrders.map((w) => (
                       <TableRow key={w.id}>
                         <TableCell className="font-mono text-blue-700">{w.order_number}</TableCell>
-                        <TableCell><Badge variant="outline">{w.order_type}</Badge></TableCell>
+                        <TableCell><Badge variant="outline">{woTypeLabel(w.order_type)}</Badge></TableCell>
                         <TableCell className="font-medium">{w.title}</TableCell>
                         <TableCell className="font-mono text-xs">
-                          {w.completed_units} / {w.planned_units} (defects: {w.defect_units})
+                          {w.completed_units} / {w.planned_units} ({tr("hatalı", "defects")}: {w.defect_units})
                         </TableCell>
                         <TableCell>
                           <Badge variant={w.status === "completed" ? "success" : w.status === "in_progress" ? "warning" : "outline"}>
-                            {w.status}
+                            {woStatusLabel(w.status)}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
                           {w.status === "planned" && (
                             <Button size="sm" variant="outline" onClick={() => updateWo.mutate({ id: w.id, body: { status: "in_progress" } })}>
-                              <Play className="mr-1 h-3 w-3" />Start
+                              <Play className="mr-1 h-3 w-3" />{tr("Başlat", "Start")}
                             </Button>
                           )}
                           {w.status === "in_progress" && (
@@ -420,7 +481,7 @@ export default function WorkOrdersPage() {
                                 })
                               }
                             >
-                              Complete
+                              {tr("Tamamla", "Complete")}
                             </Button>
                           )}
                         </TableCell>
@@ -439,32 +500,34 @@ export default function WorkOrdersPage() {
         <div className="space-y-4">
           <div className="flex justify-end">
             <Dialog open={dtOpen} onOpenChange={setDtOpen}>
-              <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" />Log Asset Downtime</Button></DialogTrigger>
+              <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" />{tr("Varlık Duruşu Kaydet", "Log Asset Downtime")}</Button></DialogTrigger>
               <DialogContent>
-                <DialogHeader><DialogTitle>Log Downtime Event</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>{tr("Duruş Olayı Kaydet", "Log Downtime Event")}</DialogTitle></DialogHeader>
                 <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); createDt.mutate(); }}>
                   <Select value={dtForm.warehouse_id || warehouses[0]?.id || ""} onValueChange={(v) => setDtForm({ ...dtForm, warehouse_id: v })}>
-                    <SelectTrigger><SelectValue placeholder="Facility" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={tr("Tesis", "Facility")} /></SelectTrigger>
                     <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
                   </Select>
                   {digitalObjs.length > 0 && (
                     <Select value={dtForm.digital_object_id} onValueChange={(v) => setDtForm({ ...dtForm, digital_object_id: v })}>
-                      <SelectTrigger><SelectValue placeholder="3D Asset (auto-switches to maintenance)" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={tr("3D Varlık (otomatik bakıma geçer)", "3D Asset (auto-switches to maintenance)")} /></SelectTrigger>
                       <SelectContent>{digitalObjs.map((o) => <SelectItem key={o.id} value={o.id}>{o.code} — {o.name}</SelectItem>)}</SelectContent>
                     </Select>
                   )}
                   <Select value={dtForm.category} onValueChange={(v) => setDtForm({ ...dtForm, category: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="mechanical">Mechanical</SelectItem>
-                      <SelectItem value="electrical">Electrical</SelectItem>
-                      <SelectItem value="material_shortage">Material Shortage</SelectItem>
-                      <SelectItem value="planned_maintenance">Planned Maintenance</SelectItem>
+                      <SelectItem value="mechanical">{tr("Mekanik", "Mechanical")}</SelectItem>
+                      <SelectItem value="electrical">{tr("Elektrik", "Electrical")}</SelectItem>
+                      <SelectItem value="material_shortage">{tr("Malzeme Eksikliği", "Material Shortage")}</SelectItem>
+                      <SelectItem value="planned_maintenance">{tr("Planlı Bakım", "Planned Maintenance")}</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Input placeholder="Reason" value={dtForm.reason} onChange={(e) => setDtForm({ ...dtForm, reason: e.target.value })} required />
-                  <Input type="number" min="1" placeholder="Duration (minutes)" value={dtForm.duration_minutes} onChange={(e) => setDtForm({ ...dtForm, duration_minutes: e.target.value })} required />
-                  <Button type="submit" className="w-full" disabled={createDt.isPending}>Log Downtime</Button>
+                  <Input placeholder={tr("Neden", "Reason")} value={dtForm.reason} onChange={(e) => setDtForm({ ...dtForm, reason: e.target.value })} required />
+                  <Input type="number" min="1" placeholder={tr("Süre (dakika)", "Duration (minutes)")} value={dtForm.duration_minutes} onChange={(e) => setDtForm({ ...dtForm, duration_minutes: e.target.value })} required />
+                  <Button type="submit" className="w-full" disabled={createDt.isPending}>
+                    {tr("Duruşu Kaydet", "Log Downtime")}
+                  </Button>
                 </form>
               </DialogContent>
             </Dialog>
@@ -473,30 +536,36 @@ export default function WorkOrdersPage() {
           <Card>
             <CardContent className="p-0">
               {downtime.length === 0 ? (
-                <p className="p-8 text-center text-sm text-zinc-500">No downtime events logged.</p>
+                <p className="p-8 text-center text-sm text-zinc-500">{tr("Kaydedilmiş duruş olayı yok.", "No downtime events logged.")}</p>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Category</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead>Duration</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Logged</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
+                      <TableHead>{tr("Kategori", "Category")}</TableHead>
+                      <TableHead>{tr("Neden", "Reason")}</TableHead>
+                      <TableHead>{tr("Süre", "Duration")}</TableHead>
+                      <TableHead>{tr("Durum", "Status")}</TableHead>
+                      <TableHead>{tr("Kayıt Tarihi", "Logged")}</TableHead>
+                      <TableHead className="text-right">{tr("İşlem", "Action")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {downtime.map((d) => (
                       <TableRow key={d.id}>
-                        <TableCell><Badge variant="outline">{d.category}</Badge></TableCell>
+                        <TableCell><Badge variant="outline">{dtCategoryLabel(d.category)}</Badge></TableCell>
                         <TableCell>{d.reason}</TableCell>
-                        <TableCell className="font-mono">{d.duration_minutes} min</TableCell>
-                        <TableCell><Badge variant={d.is_resolved ? "success" : "destructive"}>{d.is_resolved ? "resolved" : "active"}</Badge></TableCell>
+                        <TableCell className="font-mono">{d.duration_minutes} {tr("dk", "min")}</TableCell>
+                        <TableCell>
+                          <Badge variant={d.is_resolved ? "success" : "destructive"}>
+                            {d.is_resolved ? tr("Çözüldü", "resolved") : tr("Aktif", "active")}
+                          </Badge>
+                        </TableCell>
                         <TableCell className="text-xs text-zinc-500">{d.created_at ? formatDate(d.created_at) : "—"}</TableCell>
                         <TableCell className="text-right">
                           {!d.is_resolved && (
-                            <Button size="sm" onClick={() => resolveDt.mutate(d.id)}>Resolve</Button>
+                            <Button size="sm" onClick={() => resolveDt.mutate(d.id)}>
+                              {tr("Çözümle", "Resolve")}
+                            </Button>
                           )}
                         </TableCell>
                       </TableRow>
@@ -514,25 +583,27 @@ export default function WorkOrdersPage() {
         <div className="space-y-4">
           <div className="flex justify-end">
             <Dialog open={rmaOpen} onOpenChange={setRmaOpen}>
-              <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" />Register Return (RMA)</Button></DialogTrigger>
+              <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" />{tr("İade Kaydet (RMA)", "Register Return (RMA)")}</Button></DialogTrigger>
               <DialogContent>
-                <DialogHeader><DialogTitle>Register Customer Return (RMA)</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>{tr("Müşteri İadesi Kaydet (RMA)", "Register Customer Return (RMA)")}</DialogTitle></DialogHeader>
                 <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); createRma.mutate(); }}>
                   <Select value={rmaForm.warehouse_id || warehouses[0]?.id || ""} onValueChange={(v) => setRmaForm({ ...rmaForm, warehouse_id: v })}>
-                    <SelectTrigger><SelectValue placeholder="Facility" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={tr("Tesis", "Facility")} /></SelectTrigger>
                     <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
                   </Select>
                   <Select value={rmaForm.product_id || products[0]?.id || ""} onValueChange={(v) => setRmaForm({ ...rmaForm, product_id: v })}>
-                    <SelectTrigger><SelectValue placeholder="Product" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={tr("Ürün", "Product")} /></SelectTrigger>
                     <SelectContent>{products.map((p) => <SelectItem key={p.id} value={p.id}>{p.sku} — {p.name}</SelectItem>)}</SelectContent>
                   </Select>
                   <Select value={rmaForm.bin_id || bins[0]?.id || ""} onValueChange={(v) => setRmaForm({ ...rmaForm, bin_id: v })}>
-                    <SelectTrigger><SelectValue placeholder="Restock Bin" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder={tr("Stoka Geri Alma Rafı", "Restock Bin")} /></SelectTrigger>
                     <SelectContent>{bins.map((b) => <SelectItem key={b.id} value={b.id}>{b.code}</SelectItem>)}</SelectContent>
                   </Select>
-                  <Input type="number" min="1" placeholder="Quantity" value={rmaForm.quantity} onChange={(e) => setRmaForm({ ...rmaForm, quantity: e.target.value })} required />
-                  <Input placeholder="Return reason" value={rmaForm.reason} onChange={(e) => setRmaForm({ ...rmaForm, reason: e.target.value })} required />
-                  <Button type="submit" className="w-full" disabled={createRma.isPending}>Submit for QC</Button>
+                  <Input type="number" min="1" placeholder={tr("Miktar", "Quantity")} value={rmaForm.quantity} onChange={(e) => setRmaForm({ ...rmaForm, quantity: e.target.value })} required />
+                  <Input placeholder={tr("İade nedeni", "Return reason")} value={rmaForm.reason} onChange={(e) => setRmaForm({ ...rmaForm, reason: e.target.value })} required />
+                  <Button type="submit" className="w-full" disabled={createRma.isPending}>
+                    {tr("KK İncelemesine Gönder", "Submit for QC")}
+                  </Button>
                 </form>
               </DialogContent>
             </Dialog>
@@ -541,17 +612,17 @@ export default function WorkOrdersPage() {
           <Card>
             <CardContent className="p-0">
               {returns.length === 0 ? (
-                <p className="p-8 text-center text-sm text-zinc-500">No returns registered yet.</p>
+                <p className="p-8 text-center text-sm text-zinc-500">{tr("Henüz kayıtlı iade yok.", "No returns registered yet.")}</p>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>RMA #</TableHead>
-                      <TableHead>Product</TableHead>
-                      <TableHead>Qty</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead>QC Status</TableHead>
-                      <TableHead className="text-right">QC Decision</TableHead>
+                      <TableHead>{tr("Ürün", "Product")}</TableHead>
+                      <TableHead>{tr("Adet", "Qty")}</TableHead>
+                      <TableHead>{tr("Neden", "Reason")}</TableHead>
+                      <TableHead>{tr("KK Durumu", "QC Status")}</TableHead>
+                      <TableHead className="text-right">{tr("KK Kararı", "QC Decision")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -563,17 +634,17 @@ export default function WorkOrdersPage() {
                         <TableCell className="text-xs text-zinc-600">{r.reason}</TableCell>
                         <TableCell>
                           <Badge variant={r.qc_status === "approved_restock" ? "success" : r.qc_status === "scrapped" ? "destructive" : "warning"}>
-                            {r.qc_status}
+                            {qcStatusLabel(r.qc_status)}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right">
                           {r.qc_status === "pending_qc" && (
                             <div className="flex justify-end gap-2">
                               <Button size="sm" onClick={() => inspectRma.mutate({ id: r.id, decision: "approved_restock", binId: r.bin_id || undefined })}>
-                                Approve &amp; Restock
+                                {tr("Onayla ve Stoka Al", "Approve & Restock")}
                               </Button>
                               <Button size="sm" variant="outline" onClick={() => inspectRma.mutate({ id: r.id, decision: "scrapped" })}>
-                                Scrap
+                                {tr("Hurdaya Ayır", "Scrap")}
                               </Button>
                             </div>
                           )}

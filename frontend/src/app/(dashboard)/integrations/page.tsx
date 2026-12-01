@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { api, ApiError } from "@/lib/api";
+import { useLocaleStore } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
 
 interface CatalogItem {
@@ -80,12 +81,12 @@ interface WebhookTestResponse {
   error?: string | null;
 }
 
-function Jobs({ id }: { id: string }) {
+function Jobs({ id, isTr }: { id: string; isTr: boolean }) {
   const { data: jobs = [] } = useQuery<Job[]>({
     queryKey: ["jobs", id],
     queryFn: () => api.get(`/integrations/${id}/jobs`),
   });
-  if (jobs.length === 0) return <p className="text-xs text-slate-500">No sync jobs yet.</p>;
+  if (jobs.length === 0) return <p className="text-xs text-slate-500">{isTr ? "Henüz senkronizasyon görevi yok." : "No sync jobs yet."}</p>;
   return (
     <div className="space-y-1.5">
       {jobs.slice(0, 4).map((j) => (
@@ -95,7 +96,7 @@ function Jobs({ id }: { id: string }) {
         >
           <span className="text-slate-500">{formatDate(j.started_at)}</span>
           <span className="font-mono text-[11px]">
-            {j.records_processed} rec · +{j.records_created} · ~{j.records_updated} · ✗{j.records_failed} · ⚠{j.conflicts}
+            {j.records_processed} {isTr ? "kayıt" : "rec"} · +{j.records_created} · ~{j.records_updated} · ✗{j.records_failed} · ⚠{j.conflicts}
           </span>
           <Badge variant={j.status.startsWith("completed") ? "success" : "destructive"}>{j.status}</Badge>
         </div>
@@ -121,6 +122,8 @@ const INITIAL_FORM = {
 };
 
 export default function IntegrationsPage() {
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const tr = (trText: string, enText: string) => (isTr ? trText : enText);
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState("");
@@ -143,7 +146,7 @@ export default function IntegrationsPage() {
     queryFn: () => api.get("/integrations/webhooks"),
   });
 
-  const fail = (e: unknown) => setMsg(e instanceof ApiError ? e.message : "Request failed");
+  const fail = (e: unknown) => setMsg(e instanceof ApiError ? e.message : tr("İstek başarısız oldu", "Request failed"));
 
   const create = useMutation({
     mutationFn: () => {
@@ -176,7 +179,12 @@ export default function IntegrationsPage() {
       qc.invalidateQueries({ queryKey: ["integrations"] });
       setForm(INITIAL_FORM);
       setOpen(false);
-      setMsg("Connection created. Secrets are encrypted at rest with Fernet and masked in responses.");
+      setMsg(
+        tr(
+          "Bağlantı oluşturuldu. Gizli anahtarlar Fernet ile şifrelenir ve yanıtlarda maskelenir.",
+          "Connection created. Secrets are encrypted at rest with Fernet and masked in responses."
+        )
+      );
     },
     onError: fail,
   });
@@ -185,7 +193,7 @@ export default function IntegrationsPage() {
     mutationFn: (id: string) => api.post<{ ok: boolean; simulated?: boolean; message?: string }>(`/integrations/${id}/test`),
     onSuccess: (r) => {
       setMsg(
-        `${r.ok ? "Connection OK" : "Connection failed"}${r.simulated ? " (sandbox simulated)" : ""}${r.message ? ` — ${r.message}` : ""}`
+        `${r.ok ? tr("Bağlantı başarılı", "Connection OK") : tr("Bağlantı başarısız", "Connection failed")}${r.simulated ? tr(" (sandbox simülasyonu)", " (sandbox simulated)") : ""}${r.message ? ` — ${r.message}` : ""}`
       );
       qc.invalidateQueries({ queryKey: ["integrations"] });
     },
@@ -195,7 +203,7 @@ export default function IntegrationsPage() {
   const sync = useMutation({
     mutationFn: (id: string) => api.post(`/integrations/${id}/sync`, { sync_type: "full" }),
     onSuccess: (_r, id) => {
-      setMsg("Sync completed");
+      setMsg(tr("Senkronizasyon tamamlandı", "Sync completed"));
       qc.invalidateQueries({ queryKey: ["jobs", id] });
       qc.invalidateQueries({ queryKey: ["integrations"] });
       qc.invalidateQueries({ queryKey: ["products"] });
@@ -222,21 +230,24 @@ export default function IntegrationsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Integrations Hub</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{tr("Entegrasyon Merkezi", "Integrations Hub")}</h1>
           <p className="text-sm text-slate-500">
-            SAP, Odoo, Dynamics 365, Oracle SCM, REST &amp; HMAC Webhooks. Sandbox vs Live Configured status is strictly labeled.
+            {tr(
+              "SAP, Odoo, Dynamics 365, Oracle SCM, REST ve HMAC Webhook'lar. Sandbox ve Canlı Yapılandırma durumu açıkça etiketlenir.",
+              "SAP, Odoo, Dynamics 365, Oracle SCM, REST & HMAC Webhooks. Sandbox vs Live Configured status is strictly labeled."
+            )}
           </p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button>
               <Plus className="mr-2 h-4 w-4" />
-              Add Connection
+              {tr("Bağlantı Ekle", "Add Connection")}
             </Button>
           </DialogTrigger>
           <DialogContent className="max-h-[85vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>New Enterprise Connection</DialogTitle>
+              <DialogTitle>{tr("Yeni Kurumsal Bağlantı", "New Enterprise Connection")}</DialogTitle>
             </DialogHeader>
             <form
               className="mt-4 space-y-3"
@@ -246,7 +257,7 @@ export default function IntegrationsPage() {
               }}
             >
               <Input
-                placeholder="Connection name (e.g. SAP S/4HANA Prod)"
+                placeholder={tr("Bağlantı adı (örn. SAP S/4HANA Canlı)", "Connection name (e.g. SAP S/4HANA Prod)")}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
@@ -266,7 +277,7 @@ export default function IntegrationsPage() {
                 </Select>
                 <Select value={form.variant} onValueChange={(v) => setForm({ ...form, variant: v })}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Variant" />
+                    <SelectValue placeholder={tr("Varyant", "Variant")} />
                   </SelectTrigger>
                   <SelectContent>
                     {variants.map((v) => (
@@ -284,8 +295,8 @@ export default function IntegrationsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="sandbox">Sandbox (simulated)</SelectItem>
-                    <SelectItem value="live">Live (credentials + SSRF guard)</SelectItem>
+                    <SelectItem value="sandbox">{tr("Sandbox (simülasyon)", "Sandbox (simulated)")}</SelectItem>
+                    <SelectItem value="live">{tr("Canlı (kimlik + SSRF koruması)", "Live (credentials + SSRF guard)")}</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select value={form.access_mode} onValueChange={(v) => setForm({ ...form, access_mode: v })}>
@@ -293,15 +304,15 @@ export default function IntegrationsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="read_only">Read-only</SelectItem>
-                    <SelectItem value="read_write">Read / Write</SelectItem>
+                    <SelectItem value="read_only">{tr("Salt okunur", "Read-only")}</SelectItem>
+                    <SelectItem value="read_write">{tr("Okuma / Yazma", "Read / Write")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <Select value={form.target_warehouse_id} onValueChange={(v) => setForm({ ...form, target_warehouse_id: v })}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Target warehouse (optional)" />
+                  <SelectValue placeholder={tr("Hedef depo (isteğe bağlı)", "Target warehouse (optional)")} />
                 </SelectTrigger>
                 <SelectContent>
                   {warehouses.map((w) => (
@@ -316,33 +327,33 @@ export default function IntegrationsPage() {
                 <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                     <KeyRound className="h-3.5 w-3.5 text-blue-600" />
-                    Live Credentials &amp; Endpoint (Fernet-encrypted, SSRF-validated)
+                    {tr("Canlı Kimlik Bilgileri ve Uç Nokta (Fernet şifreli, SSRF doğrulamalı)", "Live Credentials & Endpoint (Fernet-encrypted, SSRF-validated)")}
                   </p>
                   <Input
-                    placeholder="Base URL (https://erp.company.com/api)"
+                    placeholder={tr("Temel URL (https://erp.sirket.com/api)", "Base URL (https://erp.company.com/api)")}
                     value={form.base_url}
                     onChange={(e) => setForm({ ...form, base_url: e.target.value })}
                   />
                   <Input
                     type="password"
-                    placeholder="API Key / Bearer Token (encrypted at rest)"
+                    placeholder={tr("API Anahtarı / Bearer Token (şifreli saklanır)", "API Key / Bearer Token (encrypted at rest)")}
                     value={form.api_key}
                     onChange={(e) => setForm({ ...form, api_key: e.target.value })}
                   />
-                  <p className="pt-1 text-xs font-semibold text-slate-700">Field Mapping</p>
+                  <p className="pt-1 text-xs font-semibold text-slate-700">{tr("Alan Eşleme", "Field Mapping")}</p>
                   <div className="grid grid-cols-3 gap-2">
                     <Input
-                      placeholder="SKU field"
+                      placeholder={tr("SKU alanı", "SKU field")}
                       value={form.sku_field}
                       onChange={(e) => setForm({ ...form, sku_field: e.target.value })}
                     />
                     <Input
-                      placeholder="Qty field"
+                      placeholder={tr("Miktar alanı", "Qty field")}
                       value={form.qty_field}
                       onChange={(e) => setForm({ ...form, qty_field: e.target.value })}
                     />
                     <Input
-                      placeholder="Bin field"
+                      placeholder={tr("Göz alanı", "Bin field")}
                       value={form.location_field}
                       onChange={(e) => setForm({ ...form, location_field: e.target.value })}
                     />
@@ -353,23 +364,23 @@ export default function IntegrationsPage() {
               <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                   <Webhook className="h-3.5 w-3.5 text-indigo-600" />
-                  Outbound Webhook (HMAC-SHA256)
+                  {tr("Giden Webhook (HMAC-SHA256)", "Outbound Webhook (HMAC-SHA256)")}
                 </p>
                 <Input
-                  placeholder="Webhook URL (https://hooks.company.com/baytwin)"
+                  placeholder={tr("Webhook URL (https://hooks.sirket.com/baytwin)", "Webhook URL (https://hooks.company.com/baytwin)")}
                   value={form.webhook_url}
                   onChange={(e) => setForm({ ...form, webhook_url: e.target.value })}
                 />
                 <Input
                   type="password"
-                  placeholder="Webhook HMAC Secret (optional, encrypted)"
+                  placeholder={tr("Webhook HMAC Gizli Anahtarı (isteğe bağlı, şifreli)", "Webhook HMAC Secret (optional, encrypted)")}
                   value={form.webhook_secret}
                   onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })}
                 />
               </div>
 
               <Button type="submit" className="w-full" disabled={create.isPending}>
-                Create Connection
+                {tr("Bağlantı Oluştur", "Create Connection")}
               </Button>
             </form>
           </DialogContent>
@@ -388,7 +399,7 @@ export default function IntegrationsPage() {
                 <Plug className="h-4 w-4 text-blue-600" />
                 {c.name}
               </p>
-              <p className="text-xs text-slate-600">Auth: {c.auth}</p>
+              <p className="text-xs text-slate-600">{tr("Kimlik:", "Auth:")} {c.auth}</p>
               <p className="text-xs text-slate-500">{c.protocols.join(" · ")}</p>
             </CardContent>
           </Card>
@@ -399,7 +410,11 @@ export default function IntegrationsPage() {
         {conns.length === 0 && (
           <Card>
             <CardContent className="p-6 text-sm text-slate-500">
-              No connections configured yet. Click <strong>Add Connection</strong> to configure a sandbox or live connector.
+              {isTr ? (
+                <>Henüz yapılandırılmış bağlantı yok. Sandbox veya canlı bağlayıcı eklemek için <strong>Bağlantı Ekle</strong> düğmesine tıklayın.</>
+              ) : (
+                <>No connections configured yet. Click <strong>Add Connection</strong> to configure a sandbox or live connector.</>
+              )}
             </CardContent>
           </Card>
         )}
@@ -419,9 +434,9 @@ export default function IntegrationsPage() {
                   </span>
                   <span className="flex flex-wrap gap-1.5">
                     <Badge variant={c.mode === "sandbox" ? "warning" : "success"}>
-                      {c.mode === "sandbox" ? "SANDBOX" : "LIVE CONFIGURED"}
+                      {c.mode === "sandbox" ? "SANDBOX" : tr("CANLI YAPILANDIRILDI", "LIVE CONFIGURED")}
                     </Badge>
-                    <Badge variant="outline">{c.access_mode}</Badge>
+                    <Badge variant="outline">{c.access_mode === "read_only" ? tr("salt okunur", "read_only") : c.access_mode === "read_write" ? tr("okuma/yazma", "read_write") : c.access_mode}</Badge>
                     <Badge variant={c.status === "error" ? "destructive" : "default"}>{c.status}</Badge>
                   </span>
                 </CardTitle>
@@ -430,18 +445,18 @@ export default function IntegrationsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Button size="sm" variant="outline" onClick={() => test.mutate(c.id)} disabled={test.isPending}>
                     <Activity className="mr-1 h-3.5 w-3.5" />
-                    Test
+                    {tr("Test Et", "Test")}
                   </Button>
                   <Button size="sm" onClick={() => sync.mutate(c.id)} disabled={sync.isPending}>
                     <RefreshCw className="mr-1 h-3.5 w-3.5" />
-                    Sync Now
+                    {tr("Şimdi Eşitle", "Sync Now")}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => testWebhook.mutate(c.id)} disabled={testWebhook.isPending}>
                     <Webhook className="mr-1 h-3.5 w-3.5" />
-                    Test Webhook (HMAC)
+                    {tr("Webhook Testi (HMAC)", "Test Webhook (HMAC)")}
                   </Button>
                   {c.last_successful_sync_at && (
-                    <span className="text-xs text-slate-500">Last sync {formatDate(c.last_successful_sync_at)}</span>
+                    <span className="text-xs text-slate-500">{tr("Son eşitleme:", "Last sync")} {formatDate(c.last_successful_sync_at)}</span>
                   )}
                 </div>
 
@@ -449,7 +464,7 @@ export default function IntegrationsPage() {
                   <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 md:grid-cols-2">
                     {c.config?.base_url && (
                       <div>
-                        <span className="font-semibold text-slate-500">Endpoint: </span>
+                        <span className="font-semibold text-slate-500">{tr("Uç Nokta:", "Endpoint:")} </span>
                         <span className="font-mono">{c.config.base_url}</span>
                       </div>
                     )}
@@ -462,7 +477,7 @@ export default function IntegrationsPage() {
                     {maskedEntries.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                        <span className="font-semibold text-slate-500">Encrypted Secrets:</span>
+                        <span className="font-semibold text-slate-500">{tr("Şifreli Anahtarlar:", "Encrypted Secrets:")}</span>
                         {maskedEntries.map(([k, v]) => (
                           <span key={k} className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] ring-1 ring-slate-200">
                             {k}: {v}
@@ -472,7 +487,7 @@ export default function IntegrationsPage() {
                     )}
                     {mapping && (
                       <div>
-                        <span className="font-semibold text-slate-500">Field Mapping: </span>
+                        <span className="font-semibold text-slate-500">{tr("Alan Eşleme:", "Field Mapping:")} </span>
                         <span className="font-mono">
                           sku→{mapping.sku_field ?? "sku"}, qty→{mapping.qty_field ?? "quantity"}, bin→{mapping.location_field ?? "bin_code"}
                         </span>
@@ -482,7 +497,7 @@ export default function IntegrationsPage() {
                 )}
 
                 {c.last_error && <p className="text-xs text-red-600">{c.last_error}</p>}
-                <Jobs id={c.id} />
+                <Jobs id={c.id} isTr={isTr} />
               </CardContent>
             </Card>
           );
@@ -493,13 +508,17 @@ export default function IntegrationsPage() {
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base text-slate-900">
             <Webhook className="h-4 w-4 text-indigo-600" />
-            Webhook Delivery Logs (HMAC-SHA256)
+            {tr("Webhook Teslimat Kayıtları (HMAC-SHA256)", "Webhook Delivery Logs (HMAC-SHA256)")}
           </CardTitle>
         </CardHeader>
         <CardContent>
           {webhookLogs.length === 0 ? (
             <p className="text-xs text-slate-500">
-              No webhook deliveries logged yet. Click <strong>Test Webhook (HMAC)</strong> on any connection to sign and record an event.
+              {isTr ? (
+                <>Henüz webhook teslimatı kaydedilmedi. Bir olayı imzalayıp kaydetmek için herhangi bir bağlantıda <strong>Webhook Testi (HMAC)</strong> düğmesine tıklayın.</>
+              ) : (
+                <>No webhook deliveries logged yet. Click <strong>Test Webhook (HMAC)</strong> on any connection to sign and record an event.</>
+              )}
             </p>
           ) : (
             <div className="space-y-2">
