@@ -31,6 +31,9 @@ class SimulationCreateRequest(BaseModel):
     order_volume_multiplier: float = Field(default=1.0, ge=0.2, le=5.0)
     storage_strategy: str = Field(default="current", pattern="^(current|abc_velocity|zone_balanced)$")
     extra_capacity_per_bin: float = Field(default=0.0, ge=-50, le=200)
+    picker_count: int = Field(default=4, ge=1, le=100)
+    forklift_count: int = Field(default=2, ge=0, le=50)
+    expansion_pct: float = Field(default=0.0, ge=0.0, le=200.0)
 
 
 @router.post("/routing/optimize")
@@ -93,20 +96,35 @@ def run_simulation(payload: SimulationCreateRequest, ctx: TenantContext = Depend
     base_handling_min = round((base_dist / 45.0 + max(len(sample_bins), 4) * 0.45) * max(order_count / 4.0, 1.0), 2)
     base_congestion = round(min(100.0, (order_count * 4.5) / max(avg_aisle_width, 1.5)), 1)
 
-    # Simulated changes
+    # Baseline workforce & throughput (4 pickers, 2 forklifts, 0% expansion)
+    base_pickers = 4
+    base_forklifts = 2
+    base_throughput = round((base_pickers * 11.5 + base_forklifts * 4.5) * (65.0 / max(base_dist, 20.0)), 1)
+    base_labor_util = round(min(150.0, (max(order_count, 5) * 4.0) / max(base_throughput, 1.0) * 100.0), 1)
+    base_labor_cost = round(base_pickers * 3800.0 + base_forklifts * 1200.0, 2)
+
+    # Simulated changes (racks + warehouse expansion + workforce + forklifts)
     bins_per_rack = round(bin_count / max(rack_count, 1), 2) or 8.0
     avg_bin_cap = round(total_cap / max(bin_count, 1), 2) or 120.0
-    sim_cap = round(max(1.0, total_cap + payload.added_racks * bins_per_rack * avg_bin_cap + bin_count * payload.extra_capacity_per_bin), 2)
+    expansion_cap = total_cap * (payload.expansion_pct / 100.0)
+    sim_cap = round(max(1.0, total_cap + expansion_cap + payload.added_racks * bins_per_rack * avg_bin_cap + bin_count * payload.extra_capacity_per_bin), 2)
     sim_qty = round(total_qty * (1.0 + (payload.order_volume_multiplier - 1.0) * 0.35), 2)
     sim_util = round(min(150.0, (sim_qty / sim_cap * 100.0) if sim_cap > 0 else 0.0), 2)
 
     strategy_factor = 0.82 if payload.storage_strategy == "abc_velocity" else 0.91 if payload.storage_strategy == "zone_balanced" else 1.0
     new_aisle_w = payload.aisle_width_m or avg_aisle_width
     aisle_factor = 1.0 + (new_aisle_w - avg_aisle_width) * 0.04
-    rack_factor = 1.0 + payload.added_racks * 0.012
+    rack_factor = 1.0 + payload.added_racks * 0.012 + (payload.expansion_pct / 100.0) * 0.12
     sim_dist = round(base_dist * strategy_factor * aisle_factor * rack_factor, 2)
-    sim_handling_min = round((sim_dist / 45.0 + max(len(sample_bins), 4) * 0.45) * max(order_count / 4.0, 1.0) * payload.order_volume_multiplier, 2)
-    sim_congestion = round(min(100.0, (order_count * payload.order_volume_multiplier * 4.5) / max(new_aisle_w, 1.5) * (0.85 if payload.storage_strategy == "zone_balanced" else 1.0)), 1)
+
+    sim_throughput = round((payload.picker_count * 11.5 + payload.forklift_count * 4.5) * (65.0 / max(sim_dist, 20.0)), 1)
+    sim_labor_util = round(min(150.0, (max(order_count, 5) * payload.order_volume_multiplier * 4.0) / max(sim_throughput, 1.0) * 100.0), 1)
+    sim_labor_cost = round(payload.picker_count * 3800.0 + payload.forklift_count * 1200.0, 2)
+
+    workforce_speedup = max(0.35, base_throughput / max(sim_throughput, 1.0))
+    sim_handling_min = round((sim_dist / 45.0 + max(len(sample_bins), 4) * 0.45) * max(order_count / 4.0, 1.0) * payload.order_volume_multiplier * workforce_speedup, 2)
+    traffic_factor = 1.0 + max(0, payload.forklift_count - base_forklifts) * 0.06 - (payload.expansion_pct / 100.0) * 0.15
+    sim_congestion = round(min(100.0, max(1.0, (order_count * payload.order_volume_multiplier * 4.5) / max(new_aisle_w, 1.5) * (0.85 if payload.storage_strategy == "zone_balanced" else 1.0) * max(0.5, traffic_factor))), 1)
 
     baseline = {
         "total_capacity_units": round(total_cap, 2),
@@ -115,6 +133,9 @@ def run_simulation(payload: SimulationCreateRequest, ctx: TenantContext = Depend
         "estimated_picking_distance_m": base_dist,
         "estimated_handling_time_min": base_handling_min,
         "congestion_risk_score": base_congestion,
+        "throughput_orders_per_hr": base_throughput,
+        "labor_utilization_pct": base_labor_util,
+        "monthly_labor_cost_usd": base_labor_cost,
     }
     simulated = {
         "total_capacity_units": sim_cap,
@@ -123,6 +144,9 @@ def run_simulation(payload: SimulationCreateRequest, ctx: TenantContext = Depend
         "estimated_picking_distance_m": sim_dist,
         "estimated_handling_time_min": sim_handling_min,
         "congestion_risk_score": sim_congestion,
+        "throughput_orders_per_hr": sim_throughput,
+        "labor_utilization_pct": sim_labor_util,
+        "monthly_labor_cost_usd": sim_labor_cost,
     }
     deltas = {
         "capacity_delta_units": round(sim_cap - total_cap, 2),
@@ -130,6 +154,9 @@ def run_simulation(payload: SimulationCreateRequest, ctx: TenantContext = Depend
         "picking_distance_delta_m": round(sim_dist - base_dist, 2),
         "handling_time_delta_min": round(sim_handling_min - base_handling_min, 2),
         "congestion_delta": round(sim_congestion - base_congestion, 1),
+        "throughput_delta_orders_hr": round(sim_throughput - base_throughput, 1),
+        "labor_utilization_delta_pct": round(sim_labor_util - base_labor_util, 1),
+        "labor_cost_delta_usd": round(sim_labor_cost - base_labor_cost, 2),
     }
 
     scenario = SimulationScenario(
