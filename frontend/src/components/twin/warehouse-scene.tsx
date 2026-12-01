@@ -478,57 +478,212 @@ function InstancedRacks({
   onSelectRack: (rack: TwinRack) => void;
   layerMode?: SceneLayerMode;
 }) {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const LEVELS = 4;
+  const BAYS_PER_LEVEL = 2;
+  const SLOTS_PER_RACK = LEVELS * BAYS_PER_LEVEL;
+
+  const uprightsRef = useRef<THREE.InstancedMesh>(null);
+  const beamsRef = useRef<THREE.InstancedMesh>(null);
+  const palletsRef = useRef<THREE.InstancedMesh>(null);
+  const boxesRef = useRef<THREE.InstancedMesh>(null);
+  const hitRef = useRef<THREE.InstancedMesh>(null);
+
   const tempObj = useMemo(() => new THREE.Object3D(), []);
   const tempColor = useMemo(() => new THREE.Color(), []);
 
   useEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
-    racks.forEach((rack, i) => {
-      tempObj.position.set(rack.x + rack.length_m / 2, rack.height_m / 2, rack.y + rack.depth_m / 2);
-      tempObj.scale.set(rack.length_m, rack.height_m, rack.depth_m);
+    const uprights = uprightsRef.current;
+    const beams = beamsRef.current;
+    const pallets = palletsRef.current;
+    const boxes = boxesRef.current;
+    const hits = hitRef.current;
+    if (!uprights || !beams || !pallets || !boxes || !hits) return;
+
+    const postThick = 0.09;
+    const beamH = 0.09;
+    const beamD = 0.08;
+    const palletH = 0.12;
+
+    racks.forEach((rack, ri) => {
+      const rx = rack.x;
+      const rz = rack.y;
+      const len = Math.max(0.8, rack.length_m);
+      const dep = Math.max(0.6, rack.depth_m);
+      const hgt = Math.max(1.8, rack.height_m);
+      const isSelected = rack.id === selectedId || Boolean(highlightedRackIds?.has(rack.id));
+
+      // Invisible full-rack hitbox for reliable 1-click selection
+      tempObj.position.set(rx + len / 2, hgt / 2, rz + dep / 2);
+      tempObj.scale.set(len, hgt, dep);
       tempObj.updateMatrix();
-      mesh.setMatrixAt(i, tempObj.matrix);
-      let c = rack.color;
-      if (rack.id === selectedId || highlightedRackIds?.has(rack.id)) {
-        c = "#3b82f6";
-      } else if (layerMode === "heatmap") {
-        c =
+      hits.setMatrixAt(ri, tempObj.matrix);
+
+      // 1. 4 Vertical Steel Uprights (industrial blue steel)
+      const uprightColor = isSelected ? "#2563eb" : "#1e3a8a";
+      tempColor.set(uprightColor);
+      const corners: [number, number][] = [
+        [rx + postThick / 2, rz + postThick / 2],
+        [rx + len - postThick / 2, rz + postThick / 2],
+        [rx + postThick / 2, rz + dep - postThick / 2],
+        [rx + len - postThick / 2, rz + dep - postThick / 2],
+      ];
+      corners.forEach(([cx, cz], ci) => {
+        const idx = ri * 4 + ci;
+        tempObj.position.set(cx, hgt / 2, cz);
+        tempObj.scale.set(postThick, hgt, postThick);
+        tempObj.updateMatrix();
+        uprights.setMatrixAt(idx, tempObj.matrix);
+        uprights.setColorAt(idx, tempColor);
+      });
+
+      // Determine beam & cargo accent colors based on layer mode
+      let beamHex = isSelected ? "#3b82f6" : "#ea580c"; // classic industrial safety orange
+      if (!isSelected && layerMode === "heatmap") {
+        beamHex =
           rack.utilization_pct >= 75
             ? "#f43f5e"
             : rack.utilization_pct >= 40
             ? "#fb923c"
             : rack.utilization_pct > 0
-            ? "#fde047"
-            : "#1e293b";
-      } else if (layerMode === "traffic") {
-        c = rack.items.length >= 3 ? "#a855f7" : rack.items.length >= 1 ? "#06b6d4" : "#1e293b";
+            ? "#eab308"
+            : "#64748b";
+      } else if (!isSelected && layerMode === "traffic") {
+        beamHex = rack.items.length >= 3 ? "#a855f7" : rack.items.length >= 1 ? "#06b6d4" : "#64748b";
+      } else if (!isSelected && rack.utilization_pct >= 85) {
+        beamHex = "#ef4444";
       }
-      tempColor.set(c);
-      mesh.setColorAt(i, tempColor);
+
+      // 2. Horizontal Load Beams (4 levels × front & back)
+      const levelSpacing = (hgt - 0.45) / LEVELS;
+      tempColor.set(beamHex);
+      for (let lv = 0; lv < LEVELS; lv++) {
+        const by = 0.18 + lv * levelSpacing;
+        const frontIdx = ri * (LEVELS * 2) + lv * 2;
+        const backIdx = frontIdx + 1;
+
+        tempObj.position.set(rx + len / 2, by, rz + beamD / 2);
+        tempObj.scale.set(len, beamH, beamD);
+        tempObj.updateMatrix();
+        beams.setMatrixAt(frontIdx, tempObj.matrix);
+        beams.setColorAt(frontIdx, tempColor);
+
+        tempObj.position.set(rx + len / 2, by, rz + dep - beamD / 2);
+        tempObj.scale.set(len, beamH, beamD);
+        tempObj.updateMatrix();
+        beams.setMatrixAt(backIdx, tempObj.matrix);
+        beams.setColorAt(backIdx, tempColor);
+      }
+
+      // 3 & 4. Wooden Pallets & Cardboard Cartons proportional to actual utilization_pct
+      const pct = Math.max(0, Math.min(100, rack.utilization_pct || 0));
+      let filledSlots = Math.round((pct / 100) * SLOTS_PER_RACK);
+      if (filledSlots === 0 && (pct > 0 || rack.items.length > 0)) {
+        filledSlots = 1;
+      }
+
+      const bayW = (len - postThick * 2 - 0.14) / BAYS_PER_LEVEL;
+      const palletW = Math.max(0.35, bayW - 0.08);
+      const palletD = Math.max(0.45, dep - 0.12);
+      const maxBoxH = Math.max(0.35, levelSpacing - beamH - palletH - 0.14);
+
+      for (let slot = 0; slot < SLOTS_PER_RACK; slot++) {
+        const idx = ri * SLOTS_PER_RACK + slot;
+        if (slot < filledSlots) {
+          const lv = Math.floor(slot / BAYS_PER_LEVEL);
+          const bay = slot % BAYS_PER_LEVEL;
+          const by = 0.18 + lv * levelSpacing;
+          const px = rx + postThick + 0.07 + bay * bayW + bayW / 2;
+          const pz = rz + dep / 2;
+
+          // Wooden pallet
+          tempObj.position.set(px, by + beamH / 2 + palletH / 2, pz);
+          tempObj.scale.set(palletW, palletH, palletD);
+          tempObj.updateMatrix();
+          pallets.setMatrixAt(idx, tempObj.matrix);
+          tempColor.set("#b88b4a");
+          pallets.setColorAt(idx, tempColor);
+
+          // Cardboard carton / cargo on top of pallet (subtle height variation per slot)
+          const hFactor = 0.68 + ((ri * 7 + slot * 3) % 4) * 0.08;
+          const boxH = Math.min(maxBoxH, maxBoxH * hFactor);
+          const boxW = palletW * 0.9;
+          const boxD = palletD * 0.88;
+          tempObj.position.set(px, by + beamH / 2 + palletH + boxH / 2, pz);
+          tempObj.scale.set(boxW, boxH, boxD);
+          tempObj.updateMatrix();
+          boxes.setMatrixAt(idx, tempObj.matrix);
+
+          if (isSelected) {
+            tempColor.set("#60a5fa");
+          } else if (layerMode === "heatmap") {
+            tempColor.set(pct >= 75 ? "#f43f5e" : pct >= 40 ? "#fb923c" : "#facc15");
+          } else if (layerMode === "traffic") {
+            tempColor.set(rack.items.length >= 3 ? "#c084fc" : "#22d3ee");
+          } else {
+            // Realistic kraft cardboard palette with slight natural box-to-box tone variation
+            const tones = ["#d4a373", "#c89666", "#ddb892", "#b08968"];
+            tempColor.set(tones[(ri + slot) % tones.length]);
+          }
+          boxes.setColorAt(idx, tempColor);
+        } else {
+          // Hide empty slots (open empty shelf!)
+          tempObj.position.set(0, -100, 0);
+          tempObj.scale.set(0.0001, 0.0001, 0.0001);
+          tempObj.updateMatrix();
+          pallets.setMatrixAt(idx, tempObj.matrix);
+          boxes.setMatrixAt(idx, tempObj.matrix);
+        }
+      }
     });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [racks, selectedId, highlightedRackIds, layerMode, tempObj, tempColor]);
+
+    for (const m of [uprights, beams, pallets, boxes, hits]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  }, [racks, selectedId, highlightedRackIds, layerMode, tempObj, tempColor, LEVELS, BAYS_PER_LEVEL, SLOTS_PER_RACK]);
 
   if (racks.length === 0) return null;
 
   return (
-    <instancedMesh
-      key={racks.length}
-      ref={meshRef}
-      args={[undefined, undefined, racks.length]}
-      onClick={(e: ThreeEvent<MouseEvent>) => {
-        e.stopPropagation();
-        if (e.instanceId !== undefined && racks[e.instanceId]) onSelectRack(racks[e.instanceId]);
-      }}
-      castShadow
-      receiveShadow
-    >
-      <boxGeometry args={[1, 1, 1]} />
-      <meshStandardMaterial roughness={0.55} metalness={0.22} />
-    </instancedMesh>
+    <group>
+      {/* 1. Steel Vertical Uprights */}
+      <instancedMesh key={`up-${racks.length}`} ref={uprightsRef} args={[undefined, undefined, racks.length * 4]} castShadow receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial roughness={0.35} metalness={0.55} />
+      </instancedMesh>
+
+      {/* 2. Horizontal Load Beams */}
+      <instancedMesh key={`bm-${racks.length}`} ref={beamsRef} args={[undefined, undefined, racks.length * LEVELS * 2]} castShadow receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial roughness={0.4} metalness={0.4} />
+      </instancedMesh>
+
+      {/* 3. Wooden Pallets */}
+      <instancedMesh key={`pl-${racks.length}`} ref={palletsRef} args={[undefined, undefined, racks.length * SLOTS_PER_RACK]} castShadow receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial roughness={0.85} metalness={0.05} />
+      </instancedMesh>
+
+      {/* 4. Cardboard Cartons / Inventory */}
+      <instancedMesh key={`bx-${racks.length}`} ref={boxesRef} args={[undefined, undefined, racks.length * SLOTS_PER_RACK]} castShadow receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial roughness={0.78} metalness={0.05} />
+      </instancedMesh>
+
+      {/* 5. Invisible Click Hitbox per Rack */}
+      <instancedMesh
+        key={`hit-${racks.length}`}
+        ref={hitRef}
+        args={[undefined, undefined, racks.length]}
+        onClick={(e: ThreeEvent<MouseEvent>) => {
+          e.stopPropagation();
+          if (e.instanceId !== undefined && racks[e.instanceId]) onSelectRack(racks[e.instanceId]);
+        }}
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </instancedMesh>
+    </group>
   );
 }
 
