@@ -324,21 +324,91 @@ function OperationalStations({
   width,
   activeStageIndex,
   onSelectStage,
+  lightMode = false,
 }: {
   length: number;
   width: number;
   activeStageIndex: number;
   onSelectStage: (stage: JourneyStage) => void;
+  lightMode?: boolean;
 }) {
   const stagePts = useMemo(
     () => JOURNEY_STAGES.map((s) => stageWorldPos(s, length, width)),
     [length, width]
   );
 
+  // Physical elevated conveyor segment between Consolidation (4) -> Packing (5) -> Shipping (6)
+  const conveyorPairs = useMemo(() => {
+    const pairs: { mid: [number, number, number]; len: number; rotY: number }[] = [];
+    for (const [aIdx, bIdx] of [[4, 5], [5, 6]]) {
+      const a = stagePts[aIdx];
+      const b = stagePts[bIdx];
+      if (!a || !b) continue;
+      const dx = b[0] - a[0];
+      const dz = b[2] - a[2];
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.5) {
+        pairs.push({
+          mid: [(a[0] + b[0]) / 2, 0.72, (a[2] + b[2]) / 2],
+          len: dist,
+          rotY: -Math.atan2(dz, dx),
+        });
+      }
+    }
+    return pairs;
+  }, [stagePts]);
+
   return (
     <group>
-      {/* Conveyor belt between Consolidation -> Packing -> Outbound */}
-      <Line points={stagePts} color="#38bdf8" lineWidth={1.5} dashed dashSize={0.8} gapSize={0.5} />
+      {/* Safety Yellow Perimeter Walkway & Main Aisle Markings */}
+      <group position={[0, 0.015, 0]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[length / 2, 0, 1.4]}>
+          <planeGeometry args={[Math.max(4, length - 2), 0.14]} />
+          <meshStandardMaterial color="#eab308" roughness={0.6} />
+        </mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[length / 2, 0, width - 1.4]}>
+          <planeGeometry args={[Math.max(4, length - 2), 0.14]} />
+          <meshStandardMaterial color="#eab308" roughness={0.6} />
+        </mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[1.4, 0, width / 2]}>
+          <planeGeometry args={[0.14, Math.max(4, width - 2)]} />
+          <meshStandardMaterial color="#eab308" roughness={0.6} />
+        </mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[length - 1.4, 0, width / 2]}>
+          <planeGeometry args={[0.14, Math.max(4, width - 2)]} />
+          <meshStandardMaterial color="#eab308" roughness={0.6} />
+        </mesh>
+      </group>
+
+      {/* Dashed flow guide between all 7 stages */}
+      <Line points={stagePts} color="#2563eb" lineWidth={1.6} dashed dashSize={0.8} gapSize={0.5} />
+
+      {/* Physical 3D Roller Conveyor Bed (Consolidation -> Packing -> Shipping) */}
+      {conveyorPairs.map((seg, si) => (
+        <group key={`conv-${si}`} position={seg.mid} rotation={[0, seg.rotY, 0]}>
+          {/* Steel conveyor bed */}
+          <mesh castShadow receiveShadow>
+            <boxGeometry args={[seg.len, 0.12, 0.95]} />
+            <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.55} />
+          </mesh>
+          {/* Side guide rails */}
+          <mesh position={[0, 0.1, 0.48]}>
+            <boxGeometry args={[seg.len, 0.08, 0.06]} />
+            <meshStandardMaterial color="#f59e0b" roughness={0.4} metalness={0.3} />
+          </mesh>
+          <mesh position={[0, 0.1, -0.48]}>
+            <boxGeometry args={[seg.len, 0.08, 0.06]} />
+            <meshStandardMaterial color="#f59e0b" roughness={0.4} metalness={0.3} />
+          </mesh>
+          {/* Support legs */}
+          {[-0.38, 0, 0.38].map((frac, li) => (
+            <mesh key={li} position={[seg.len * frac, -0.36, 0]}>
+              <boxGeometry args={[0.1, 0.68, 0.85]} />
+              <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.5} />
+            </mesh>
+          ))}
+        </group>
+      ))}
 
       {/* Operations Office Glass Cube */}
       <mesh position={[length * 0.92, 1.8, width * 0.9]}>
@@ -349,29 +419,87 @@ function OperationalStations({
       {JOURNEY_STAGES.map((stage, idx) => {
         const [x, , z] = stagePts[idx];
         const isActive = idx === activeStageIndex;
+        const isBenchStage = idx === 1 || idx === 4 || idx === 5; // QC, Consolidation, Packing
+        const isDockStage = idx === 0 || idx === 6; // Receiving, Shipping
         return (
           <group
             key={stage.id}
-            position={[x, 0.08, z]}
+            position={[x, 0.06, z]}
             onClick={(e: ThreeEvent<MouseEvent>) => {
               e.stopPropagation();
               onSelectStage(stage);
             }}
           >
+            {/* Floor zone ring */}
             <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[1.1, 1.55, 24]} />
+              <ringGeometry args={[1.45, 1.85, 28]} />
               <meshStandardMaterial
                 color={stage.color}
                 emissive={stage.color}
-                emissiveIntensity={isActive ? 1.1 : 0.35}
+                emissiveIntensity={isActive ? 0.9 : 0.25}
                 side={THREE.DoubleSide}
               />
             </mesh>
-            <mesh position={[0, 0.35, 0]}>
-              <cylinderGeometry args={[0.9, 1.0, 0.5, 16]} />
-              <meshStandardMaterial color={stage.color} transparent opacity={isActive ? 0.55 : 0.22} />
-            </mesh>
-            <Text position={[0, 1.4, 0]} fontSize={0.75} color="#e2e8f0" anchorX="center" anchorY="middle">
+
+            {/* Physical 3D Workbench for QC / Consolidation / Packing */}
+            {isBenchStage && (
+              <group position={[0, 0, 0]}>
+                <mesh position={[0, 0.88, 0]} castShadow receiveShadow>
+                  <boxGeometry args={[2.2, 0.1, 1.1]} />
+                  <meshStandardMaterial color="#cbd5e1" roughness={0.45} metalness={0.3} />
+                </mesh>
+                {[-0.95, 0.95].map((lx, li) => (
+                  <mesh key={li} position={[lx, 0.42, 0]} castShadow>
+                    <boxGeometry args={[0.1, 0.84, 0.96]} />
+                    <meshStandardMaterial color="#1e293b" roughness={0.5} metalness={0.5} />
+                  </mesh>
+                ))}
+                {/* Monitor & carton on bench */}
+                <mesh position={[-0.65, 1.22, -0.25]} castShadow>
+                  <boxGeometry args={[0.55, 0.4, 0.08]} />
+                  <meshStandardMaterial color="#0f172a" emissive="#38bdf8" emissiveIntensity={0.4} />
+                </mesh>
+                <mesh position={[0.45, 1.16, 0.05]} castShadow>
+                  <boxGeometry args={[0.65, 0.45, 0.55]} />
+                  <meshStandardMaterial color="#d4a373" roughness={0.8} />
+                </mesh>
+              </group>
+            )}
+
+            {/* Physical Staging Pallets & Safety Bollards for Receiving / Shipping */}
+            {isDockStage && (
+              <group>
+                {[-0.65, 0.65].map((px, pi) => (
+                  <group key={pi} position={[px, 0, 0]}>
+                    <mesh position={[0, 0.08, 0]} castShadow receiveShadow>
+                      <boxGeometry args={[1.05, 0.14, 1.05]} />
+                      <meshStandardMaterial color="#b88b4a" roughness={0.85} />
+                    </mesh>
+                    <mesh position={[0, 0.48, 0]} castShadow>
+                      <boxGeometry args={[0.92, 0.66, 0.92]} />
+                      <meshStandardMaterial color={pi === 0 ? "#d4a373" : "#c89666"} roughness={0.8} />
+                    </mesh>
+                  </group>
+                ))}
+                {[-1.55, 1.55].map((bx, bi) => (
+                  <mesh key={bi} position={[bx, 0.45, -1.1]} castShadow>
+                    <cylinderGeometry args={[0.08, 0.08, 0.9, 10]} />
+                    <meshStandardMaterial color="#eab308" roughness={0.4} metalness={0.3} />
+                  </mesh>
+                ))}
+              </group>
+            )}
+
+            {/* High-contrast 3D label (dark ink in daylight mode, light in dark mode) */}
+            <Text
+              position={[0, 1.95, 0]}
+              fontSize={0.72}
+              color={lightMode ? "#0f172a" : "#f1f5f9"}
+              outlineWidth={0.04}
+              outlineColor={lightMode ? "#ffffff" : "#020617"}
+              anchorX="center"
+              anchorY="middle"
+            >
               {`${idx + 1}. ${stage.shortName}`}
             </Text>
           </group>
@@ -1010,6 +1138,7 @@ export function WarehouseScene({
                 width={wh.width_m}
                 activeStageIndex={journeyStageIndex}
                 onSelectStage={(s) => onSelectStage?.(s)}
+                lightMode={lightMode}
               />
               <PackageJourneyParcel
                 length={wh.length_m}
