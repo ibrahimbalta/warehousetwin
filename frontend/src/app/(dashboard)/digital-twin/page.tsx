@@ -104,7 +104,7 @@ export default function DigitalTwinPage() {
   const sector = SECTOR_TEMPLATES[sectorId];
 
   // Live Authorized Backend Queries
-  const { data: warehouses = [] } = useQuery<WarehouseItem[]>({ queryKey: ["warehouses"], queryFn: () => api.get("/warehouses") });
+  const { data: warehouses = [], isLoading: warehousesLoading } = useQuery<WarehouseItem[]>({ queryKey: ["warehouses"], queryFn: () => api.get("/warehouses") });
   const whId = selectedWarehouseId || warehouses[0]?.id || null;
 
   const { data: twinData, isLoading } = useQuery<TwinData>({
@@ -398,7 +398,7 @@ export default function DigitalTwinPage() {
       <div className="relative flex-1 overflow-hidden">
         {/* CENTER FULL-SCREEN 3D / 2D CANVAS */}
         <div className="absolute inset-0">
-          {isLoading ? (
+          {warehousesLoading || isLoading ? (
             <div className="flex h-full items-center justify-center"><div className="h-9 w-9 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" /></div>
           ) : twinData ? (
             viewMode === "2d" ? (
@@ -440,12 +440,14 @@ export default function DigitalTwinPage() {
               </Suspense>
             )
           ) : (
-            <OnboardingWizard
-              onComplete={(newWhId, newSectorId) => {
-                setSectorId(newSectorId);
-                setSelectedWarehouseId(newWhId);
-              }}
-            />
+            <div className="absolute inset-0 z-40">
+              <OnboardingWizard
+                onComplete={(newWhId, newSectorId) => {
+                  setSectorId(newSectorId);
+                  setSelectedWarehouseId(newWhId);
+                }}
+              />
+            </div>
           )}
         </div>
 
@@ -586,8 +588,8 @@ export default function DigitalTwinPage() {
                     : rightPanel === "ai"
                       ? t("twin.inspector.ai")
                       : rightPanel === "timeline"
-                        ? `Operational Events (${timeRange})`
-                        : "Modeling & Layout Studio"}
+                        ? locale === "tr" ? `Operasyon Olayları (${timeRange})` : `Operational Events (${timeRange})`
+                        : locale === "tr" ? "Modelleme & Yerleşim Stüdyosu" : "Modeling & Layout Studio"}
               </span>
               <button onClick={() => setRightPanel("none")} className={`${mutedTextCls} hover:text-blue-600`}><X className="h-4 w-4" /></button>
             </div>
@@ -700,6 +702,7 @@ export default function DigitalTwinPage() {
         )}
 
         {/* BOTTOM TIMELINE & STUDIO PLAYBACK BAR */}
+        {twinData && (
         <div className={`absolute inset-x-3 bottom-3 z-20 space-y-2 rounded-xl border p-2.5 backdrop-blur-md ${panelCls}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -791,6 +794,7 @@ export default function DigitalTwinPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

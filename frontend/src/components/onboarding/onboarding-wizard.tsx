@@ -14,6 +14,41 @@ interface OnboardingWizardProps {
   onComplete: (warehouseId: string, sectorId: SectorId) => void;
 }
 
+const SECTOR_TR: Record<SectorId, { name: string; description: string }> = {
+  warehousing: {
+    name: "Lojistik & Depolama",
+    description: "Yüksek raf sistemleri, paletler, forkliftler, AMR robotlar, mal kabul ve sevkiyat rampaları.",
+  },
+  manufacturing: {
+    name: "Üretim & Fabrika",
+    description: "Üretim hatları, CNC istasyonları, yarı mamul tamponları, arıza ve OEE takibi.",
+  },
+  ecommerce: {
+    name: "E-Ticaret Fulfillment",
+    description: "Hızlı sipariş toplama, ayırma konveyörleri, paketleme tezgahları ve iade yönetimi.",
+  },
+  retail: {
+    name: "Perakende & Süpermarket",
+    description: "Satış reyonları, teşhir gondolları, arka depo stoğu ve otomatik ikmal.",
+  },
+  automotive: {
+    name: "Otomotiv & Servis Merkezleri",
+    description: "Servis peronları, hidrolik liftler, arıza tespit üniteleri ve yedek parça yönetimi.",
+  },
+  cold_storage: {
+    name: "Soğuk Hava & İlaç Depolama",
+    description: "Sıcaklık kontrollü odalar (-25°C ile +8°C), nem telemetrisi ve FEFO parti takibi.",
+  },
+  wholesale: {
+    name: "Toptan & Dağıtım",
+    description: "Toplu palet depolama, çapraz sevkiyat (cross-docking) ve bölgesel dağıtım merkezi.",
+  },
+  construction: {
+    name: "İnşaat & Tesis Yönetimi",
+    description: "Malzeme sahaları, ağır ekipman parkları, takım odaları ve güvenlik çevreleri.",
+  },
+};
+
 export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const qc = useQueryClient();
   const locale = useLocaleStore((s) => s.locale);
@@ -55,13 +90,13 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
       onComplete(created.id, sectorId);
     },
     onError: (e) => {
-      setError(e instanceof ApiError ? e.message : "Failed to create facility");
+      setError(e instanceof ApiError ? e.message : isTr ? "Tesis oluşturulamadı" : "Failed to create facility");
     },
   });
 
   return (
-    <div className="flex h-full w-full items-center justify-center overflow-y-auto bg-[#f8fafc] p-6">
-      <Card className="w-full max-w-2xl border-zinc-200 bg-white shadow-lg">
+    <div className="flex h-full w-full items-start justify-center overflow-y-auto bg-[#f8fafc] px-4 py-6 sm:p-8">
+      <Card className="my-auto w-full max-w-2xl border-zinc-200 bg-white shadow-lg">
         <CardHeader className="border-b border-zinc-100 pb-4">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
@@ -100,23 +135,27 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
           {step === 1 && (
             <div className="space-y-5">
               <div className="grid gap-2.5 sm:grid-cols-2">
-                {SECTOR_LIST.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setSectorId(s.id)}
-                    className={`rounded-lg border p-3.5 text-left transition ${
-                      sectorId === s.id
-                        ? "border-zinc-950 bg-zinc-950 text-white"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-900 hover:border-zinc-400"
-                    }`}
-                  >
-                    <p className="text-sm font-semibold">{s.name}</p>
-                    <p className={`mt-1 text-xs ${sectorId === s.id ? "text-zinc-300" : "text-zinc-500"}`}>
-                      {s.description}
-                    </p>
-                  </button>
-                ))}
+                {SECTOR_LIST.map((s) => {
+                  const label = isTr ? SECTOR_TR[s.id]?.name ?? s.name : s.name;
+                  const desc = isTr ? SECTOR_TR[s.id]?.description ?? s.description : s.description;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSectorId(s.id)}
+                      className={`rounded-lg border p-3.5 text-left transition ${
+                        sectorId === s.id
+                          ? "border-zinc-950 bg-zinc-950 text-white"
+                          : "border-zinc-200 bg-zinc-50 text-zinc-900 hover:border-zinc-400"
+                      }`}
+                    >
+                      <p className="text-sm font-semibold">{label}</p>
+                      <p className={`mt-1 text-xs ${sectorId === s.id ? "text-zinc-300" : "text-zinc-500"}`}>
+                        {desc}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
               <div className="flex justify-end">
                 <Button onClick={() => setStep(2)}>
@@ -186,9 +225,19 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                   {isTr ? "Oluşturulacak Kalıcı Veritabanı Varlıkları:" : "Persisted Entities to Generate:"}
                 </p>
                 <p className="mt-1">
-                  1 Facility ({form.length_m}m × {form.width_m}m × {form.height_m}m) ·{" "}
-                  {Number(form.aisle_count) * Number(form.racks_per_aisle_side) * 2} Racks ·{" "}
-                  {Number(form.aisle_count) * Number(form.racks_per_aisle_side) * 2 * Number(form.shelf_count) * 2} Addressable Bins
+                  {isTr ? (
+                    <>
+                      1 Tesis ({form.length_m}m × {form.width_m}m × {form.height_m}m) ·{" "}
+                      {Number(form.aisle_count) * Number(form.racks_per_aisle_side) * 2} Raf ·{" "}
+                      {Number(form.aisle_count) * Number(form.racks_per_aisle_side) * 2 * Number(form.shelf_count) * 2} Adreslenebilir Raf Gözü
+                    </>
+                  ) : (
+                    <>
+                      1 Facility ({form.length_m}m × {form.width_m}m × {form.height_m}m) ·{" "}
+                      {Number(form.aisle_count) * Number(form.racks_per_aisle_side) * 2} Racks ·{" "}
+                      {Number(form.aisle_count) * Number(form.racks_per_aisle_side) * 2 * Number(form.shelf_count) * 2} Addressable Bins
+                    </>
+                  )}
                 </p>
               </div>
 
