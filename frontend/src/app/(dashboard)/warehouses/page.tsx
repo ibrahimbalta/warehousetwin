@@ -97,6 +97,42 @@ export default function WarehousesPage() {
               }}
               className="mt-4 space-y-4"
             >
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-slate-600">
+                  {tr("Hızlı Ölçek Şablonu (Küçük Depo → Mega 3PL)", "Quick Size Preset (Small Shop → Mega 3PL)")}
+                </p>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {[
+                    { id: "s", label: tr("Küçük (~100m²)", "Small (~100m²)"), l: "12", w: "8", h: "4", a: "1", r: "3", sh: "3" },
+                    { id: "m", label: tr("Orta (~500m²)", "SMB (~500m²)"), l: "25", w: "20", h: "6", a: "3", r: "4", sh: "4" },
+                    { id: "l", label: tr("Büyük (~2.400m²)", "Large (~2.4k m²)"), l: "60", w: "40", h: "12", a: "5", r: "6", sh: "5" },
+                    { id: "xl", label: tr("Mega (~10k m²)", "Mega (~10k m²)"), l: "120", w: "80", h: "14", a: "8", r: "8", sh: "6" },
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          length_m: p.l,
+                          width_m: p.w,
+                          height_m: p.h,
+                          aisle_count: p.a,
+                          racks_per_aisle_side: p.r,
+                          shelf_count: p.sh,
+                        })
+                      }
+                      className={`rounded-md border px-2 py-1.5 text-[11px] font-semibold transition ${
+                        form.length_m === p.l && form.width_m === p.w
+                          ? "border-zinc-950 bg-zinc-950 text-white"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-400"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs text-slate-500">{tr("Kod", "Code")}</label>

@@ -1,23 +1,29 @@
 ﻿"use client";
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Package, Upload, ArrowRightLeft } from "lucide-react";
+import { Package, Upload, ArrowRightLeft, Search, Download, Plus, AlertTriangle, FileSpreadsheet } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/lib/api";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { api, ApiError } from "@/lib/api";
 import { useLocaleStore } from "@/lib/i18n";
 import { formatDate, formatNumber } from "@/lib/utils";
 
 interface BalanceItem {
   id: string;
+  warehouse_id?: string;
   sku: string;
   product_name: string;
   warehouse_code: string;
   bin_code: string;
+  min_stock?: number;
+  batch_number?: string | null;
+  expires_on?: string | null;
   quantity_on_hand: number;
   quantity_reserved: number;
   quantity_available: number;
@@ -33,12 +39,33 @@ interface MovementItem {
   created_at: string;
 }
 
+interface WarehouseItem { id: string; code: string; name: string }
+interface ProductItem { id: string; sku: string; name: string; unit: string }
+interface BinItem { id: string; code: string }
+
 export default function InventoryPage() {
   const isTr = useLocaleStore((s) => s.locale) === "tr";
   const tr = (t: string, e: string) => (isTr ? t : e);
   const qc = useQueryClient();
+
   const [file, setFile] = useState<File | null>(null);
   const [importResult, setImportResult] = useState<{ success_count: number; failed_count: number; duplicate_count: number } | null>(null);
+  const [search, setSearch] = useState("");
+  const [lowStockOnly, setLowStockOnly] = useState(false);
+
+  // Quick Stock In/Out Modal state
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickError, setQuickError] = useState("");
+  const [quickForm, setQuickForm] = useState({
+    movement_type: "receipt" as "receipt" | "issue" | "adjustment",
+    warehouse_id: "",
+    bin_id: "",
+    product_id: "",
+    quantity: "10",
+    batch_number: "",
+    expires_on: "",
+    reason: "",
+  });
 
   const movementTypeLabel = (t: string) => {
     if (!isTr) return t;
@@ -65,6 +92,69 @@ export default function InventoryPage() {
     queryFn: () => api.get("/inventory/movements"),
   });
 
+  const { data: warehouses = [] } = useQuery<WarehouseItem[]>({
+    queryKey: ["warehouses"],
+    queryFn: () => api.get("/warehouses"),
+  });
+
+  const { data: products = [] } = useQuery<ProductItem[]>({
+    queryKey: ["products"],
+    queryFn: () => api.get("/products"),
+  });
+
+  const activeWhId = quickForm.warehouse_id || warehouses[0]?.id || "";
+  const { data: bins = [] } = useQuery<BinItem[]>({
+    queryKey: ["warehouse-bins", activeWhId],
+    queryFn: () => api.get(`/warehouses/${activeWhId}/bins`),
+    enabled: !!activeWhId && quickOpen,
+  });
+
+  const filteredBalances = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return balances.filter((b) => {
+      if (lowStockOnly && b.min_stock !== undefined && b.quantity_available >= b.min_stock) return false;
+      if (!q) return true;
+      return (
+        b.sku.toLowerCase().includes(q) ||
+        b.product_name.toLowerCase().includes(q) ||
+        b.warehouse_code.toLowerCase().includes(q) ||
+        b.bin_code.toLowerCase().includes(q) ||
+        (b.batch_number && b.batch_number.toLowerCase().includes(q))
+      );
+    });
+  }, [balances, search, lowStockOnly]);
+
+  const quickAdjustMutation = useMutation({
+    mutationFn: () => {
+      const qty = Number(quickForm.quantity);
+      if (!activeWhId || !quickForm.product_id || !quickForm.bin_id || !qty) {
+        throw new Error(tr("Lütfen depo, raf, ürün ve miktar seçin.", "Please select warehouse, bin, product, and quantity."));
+      }
+      return api.post("/inventory/adjust", {
+        warehouse_id: activeWhId,
+        product_id: quickForm.product_id,
+        bin_id: quickForm.bin_id,
+        movement_type: quickForm.movement_type,
+        quantity_delta: quickForm.movement_type === "issue" ? -Math.abs(qty) : qty,
+        batch_number: quickForm.batch_number.trim() || null,
+        expires_on: quickForm.expires_on.trim() || null,
+        reason: quickForm.reason.trim() || (isTr ? "Hızlı stok işlemi" : "Quick stock action"),
+      });
+    },
+    onSuccess: () => {
+      setQuickError("");
+      setQuickOpen(false);
+      setQuickForm((prev) => ({ ...prev, quantity: "10", batch_number: "", expires_on: "", reason: "" }));
+      qc.invalidateQueries({ queryKey: ["inventory-balances"] });
+      qc.invalidateQueries({ queryKey: ["inventory-movements"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+    },
+    onError: (e: unknown) => {
+      setQuickError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : tr("İşlem başarısız", "Action failed"));
+    },
+  });
+
   const importMutation = useMutation({
     mutationFn: async () => {
       if (!file) throw new Error(tr("Dosya seçilmedi", "No file selected"));
@@ -80,42 +170,205 @@ export default function InventoryPage() {
     },
   });
 
+  const exportBalancesCsv = () => {
+    const header = "sku,product_name,warehouse,bin,batch,expires_on,on_hand,reserved,available\n";
+    const rows = filteredBalances
+      .map(
+        (b) =>
+          `"${b.sku}","${b.product_name.replace(/"/g, '""')}","${b.warehouse_code}","${b.bin_code}","${b.batch_number ?? ""}","${b.expires_on ?? ""}",${b.quantity_on_hand},${b.quantity_reserved},${b.quantity_available}`
+      )
+      .join("\n");
+    const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "baytwin-envanter.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadImportTemplate = () => {
+    const sample =
+      "sku,name,unit,min_stock,reorder_point,unit_cost\n" +
+      "SKU-1001,Koli Bantı 45mm,ADET,50,100,18.50\n" +
+      "SKU-1002,Streç Film 300m,RULO,20,40,145.00\n" +
+      "SKU-1003,Euro Palet 80x120,ADET,15,30,320.00\n";
+    const blob = new Blob(["\uFEFF" + sample], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "baytwin-urun-sablonu.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">{tr("Envanter", "Inventory")}</h1>
-        <p className="text-sm text-slate-500">
-          {tr(
-            "Gerçek zamanlı bakiyeler, değişmez hareket defteri ve toplu içe aktarma",
-            "Real-time balances, immutable movement ledger, and bulk import"
-          )}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">{tr("Envanter", "Inventory")}</h1>
+          <p className="text-sm text-slate-500">
+            {tr(
+              "Gerçek zamanlı bakiyeler, hızlı stok giriş/çıkış, hareket defteri ve Excel/CSV aktarımı",
+              "Real-time balances, quick stock in/out, movement ledger, and Excel/CSV import/export"
+            )}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={exportBalancesCsv} disabled={filteredBalances.length === 0}>
+            <Download className="mr-2 h-4 w-4" />
+            {tr("CSV / Excel İndir", "Export CSV")}
+          </Button>
+          <Dialog open={quickOpen} onOpenChange={setQuickOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="mr-2 h-4 w-4" />
+                {tr("Hızlı Stok Giriş / Çıkış", "Quick Stock In / Out")}
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{tr("Hızlı Stok Giriş / Çıkış", "Quick Stock In / Out")}</DialogTitle>
+              </DialogHeader>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  quickAdjustMutation.mutate();
+                }}
+                className="mt-3 space-y-3"
+              >
+                {quickError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">{quickError}</div>
+                )}
+                <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-1">
+                  {(
+                    [
+                      ["receipt", tr("+ Stok Giriş", "+ Stock In")],
+                      ["issue", tr("- Stok Çıkış", "- Stock Out")],
+                      ["adjustment", tr("± Düzeltme", "± Adjust")],
+                    ] as const
+                  ).map(([mt, lbl]) => (
+                    <button
+                      key={mt}
+                      type="button"
+                      onClick={() => setQuickForm({ ...quickForm, movement_type: mt })}
+                      className={`rounded-md py-1.5 text-xs font-semibold transition ${
+                        quickForm.movement_type === mt ? "bg-zinc-950 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-medium text-slate-600">{tr("Depo", "Warehouse")}</label>
+                    <Select value={activeWhId} onValueChange={(v) => setQuickForm({ ...quickForm, warehouse_id: v, bin_id: "" })}>
+                      <SelectTrigger><SelectValue placeholder={tr("Depo seçin", "Select warehouse")} /></SelectTrigger>
+                      <SelectContent>
+                        {warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.code} — {w.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-slate-600">{tr("Raf / Lokasyon", "Bin / Location")}</label>
+                    <Select value={quickForm.bin_id} onValueChange={(v) => setQuickForm({ ...quickForm, bin_id: v })}>
+                      <SelectTrigger><SelectValue placeholder={tr("Raf seçin", "Select bin")} /></SelectTrigger>
+                      <SelectContent>
+                        {bins.slice(0, 120).map((b) => <SelectItem key={b.id} value={b.id}>{b.code}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-slate-600">{tr("Ürün", "Product")}</label>
+                  <Select value={quickForm.product_id} onValueChange={(v) => setQuickForm({ ...quickForm, product_id: v })}>
+                    <SelectTrigger><SelectValue placeholder={tr("Ürün seçin", "Select product")} /></SelectTrigger>
+                    <SelectContent>
+                      {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.sku} — {p.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-xs font-medium text-slate-600">{tr("Miktar", "Quantity")}</label>
+                    <Input type="number" step="any" value={quickForm.quantity} onChange={(e) => setQuickForm({ ...quickForm, quantity: e.target.value })} required />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-slate-600">{tr("Parti No (opsiyonel)", "Batch (opt)")}</label>
+                    <Input value={quickForm.batch_number} onChange={(e) => setQuickForm({ ...quickForm, batch_number: e.target.value })} placeholder="LOT-01" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-slate-600">{tr("SKT (opsiyonel)", "Expiry (opt)")}</label>
+                    <Input type="date" value={quickForm.expires_on} onChange={(e) => setQuickForm({ ...quickForm, expires_on: e.target.value })} />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-slate-600">{tr("Açıklama / Neden", "Reason / Note")}</label>
+                  <Input value={quickForm.reason} onChange={(e) => setQuickForm({ ...quickForm, reason: e.target.value })} placeholder={tr("örn. Tedarikçi teslimatı veya satış çıkışı", "e.g. Supplier delivery or customer dispatch")} />
+                </div>
+
+                <Button type="submit" className="w-full" disabled={quickAdjustMutation.isPending}>
+                  {quickAdjustMutation.isPending ? tr("Kaydediliyor...", "Saving...") : tr("Stok İşlemini Kaydet (3D İkiz Güncellenir)", "Save Stock Action (Updates 3D Twin)")}
+                </Button>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       <Tabs defaultValue="balances">
-        <TabsList>
-          <TabsTrigger value="balances">
-            <Package className="mr-2 h-4 w-4" />
-            {tr("Bakiyeler", "Balances")}
-          </TabsTrigger>
-          <TabsTrigger value="movements">
-            <ArrowRightLeft className="mr-2 h-4 w-4" />
-            {tr("Hareket Defteri", "Movement Ledger")}
-          </TabsTrigger>
-          <TabsTrigger value="import">
-            <Upload className="mr-2 h-4 w-4" />
-            {tr("CSV / Excel İçe Aktarma", "CSV / Excel Import")}
-          </TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList>
+            <TabsTrigger value="balances">
+              <Package className="mr-2 h-4 w-4" />
+              {tr("Bakiyeler", "Balances")} ({filteredBalances.length})
+            </TabsTrigger>
+            <TabsTrigger value="movements">
+              <ArrowRightLeft className="mr-2 h-4 w-4" />
+              {tr("Hareket Defteri", "Movement Ledger")}
+            </TabsTrigger>
+            <TabsTrigger value="import">
+              <Upload className="mr-2 h-4 w-4" />
+              {tr("CSV / Excel İçe Aktarma", "CSV / Excel Import")}
+            </TabsTrigger>
+          </TabsList>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-56">
+              <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={tr("SKU, ürün, raf veya parti ara...", "Search SKU, product, bin...")}
+                className="h-9 pl-8 text-xs"
+              />
+            </div>
+            <Button
+              size="sm"
+              variant={lowStockOnly ? "destructive" : "outline"}
+              onClick={() => setLowStockOnly((v) => !v)}
+              className="h-9 text-xs"
+            >
+              <AlertTriangle className="mr-1.5 h-3.5 w-3.5" />
+              {tr("Kritik Stoklar", "Low Stock")}
+            </Button>
+          </div>
+        </div>
 
         <TabsContent value="balances">
           <Card>
             <CardContent className="p-0">
               {balLoading ? (
                 <div className="p-8 text-center text-slate-500">{tr("Bakiyeler yükleniyor...", "Loading balances...")}</div>
-              ) : balances.length === 0 ? (
+              ) : filteredBalances.length === 0 ? (
                 <div className="p-12 text-center text-slate-500">
-                  {tr("Henüz envanter bakiyesi kaydedilmedi.", "No inventory balances recorded yet.")}
+                  {tr("Eşleşen envanter bakiyesi bulunamadı.", "No matching inventory balances found.")}
                 </div>
               ) : (
                 <Table>
@@ -125,27 +378,34 @@ export default function InventoryPage() {
                       <TableHead>{tr("Ürün", "Product")}</TableHead>
                       <TableHead>{tr("Depo", "Warehouse")}</TableHead>
                       <TableHead>{tr("Raf", "Bin")}</TableHead>
+                      <TableHead>{tr("Parti / SKT", "Batch / Expiry")}</TableHead>
                       <TableHead>{tr("Mevcut", "On Hand")}</TableHead>
                       <TableHead>{tr("Rezerve", "Reserved")}</TableHead>
                       <TableHead>{tr("Kullanılabilir", "Available")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {balances.map((b) => (
-                      <TableRow key={b.id}>
-                        <TableCell className="font-mono text-blue-700">{b.sku}</TableCell>
-                        <TableCell className="font-medium text-slate-900">{b.product_name}</TableCell>
-                        <TableCell>{b.warehouse_code}</TableCell>
-                        <TableCell className="font-mono">{b.bin_code}</TableCell>
-                        <TableCell>{formatNumber(b.quantity_on_hand)}</TableCell>
-                        <TableCell>{formatNumber(b.quantity_reserved)}</TableCell>
-                        <TableCell>
-                          <Badge variant={b.quantity_available > 0 ? "success" : "destructive"}>
-                            {formatNumber(b.quantity_available)}
-                          </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {filteredBalances.map((b) => {
+                      const isLow = b.min_stock !== undefined && b.quantity_available < b.min_stock;
+                      return (
+                        <TableRow key={b.id}>
+                          <TableCell className="font-mono text-blue-700">{b.sku}</TableCell>
+                          <TableCell className="font-medium text-slate-900">{b.product_name}</TableCell>
+                          <TableCell>{b.warehouse_code}</TableCell>
+                          <TableCell className="font-mono">{b.bin_code}</TableCell>
+                          <TableCell className="font-mono text-xs text-slate-500">
+                            {b.batch_number || "—"} {b.expires_on ? `· ${b.expires_on}` : ""}
+                          </TableCell>
+                          <TableCell>{formatNumber(b.quantity_on_hand)}</TableCell>
+                          <TableCell>{formatNumber(b.quantity_reserved)}</TableCell>
+                          <TableCell>
+                            <Badge variant={b.quantity_available <= 0 || isLow ? "destructive" : "success"}>
+                              {formatNumber(b.quantity_available)}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}
@@ -200,10 +460,20 @@ export default function InventoryPage() {
 
         <TabsContent value="import">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between gap-2">
               <CardTitle>{tr("Ürün İçe Aktar (CSV / XLSX)", "Import Products (CSV / XLSX)")}</CardTitle>
+              <Button variant="outline" size="sm" onClick={downloadImportTemplate}>
+                <FileSpreadsheet className="mr-2 h-4 w-4 text-emerald-600" />
+                {tr("Örnek CSV Şablonu İndir", "Download Sample CSV Template")}
+              </Button>
             </CardHeader>
             <CardContent className="space-y-4">
+              <p className="text-xs text-slate-500">
+                {tr(
+                  "ERP sisteminiz yoksa bile Excel listenizi örnek şablona yapıştırıp tek tıkla yüzlerce ürünü sisteme aktarabilirsiniz.",
+                  "Even without an ERP, paste your Excel list into the sample template to bulk-import hundreds of products in one click."
+                )}
+              </p>
               <Input type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] || null)} />
               <Button onClick={() => importMutation.mutate()} disabled={!file || importMutation.isPending}>
                 {importMutation.isPending ? tr("İçe aktarılıyor...", "Importing...") : tr("İçe Aktarmayı Başlat", "Run Import")}
@@ -228,4 +498,3 @@ export default function InventoryPage() {
     </div>
   );
 }
-

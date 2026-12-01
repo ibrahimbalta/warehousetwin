@@ -168,6 +168,44 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
           {step === 2 && (
             <div className="space-y-4">
+              <div>
+                <p className="mb-2 text-xs font-semibold text-zinc-700">
+                  {isTr ? "1 Tıkla Depo Ölçeği Seçin (isteğe bağlı özelleştirebilirsiniz)" : "1-Click Warehouse Size Preset (customizable below)"}
+                </p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {[
+                    { id: "small", tr: "Küçük Depo", en: "Small Shop", area: "~100 m²", length_m: "12", width_m: "8", height_m: "4", aisle_count: "1", racks_per_aisle_side: "3", shelf_count: "3" },
+                    { id: "medium", tr: "Orta KOBİ", en: "Medium SMB", area: "~500 m²", length_m: "25", width_m: "20", height_m: "6", aisle_count: "3", racks_per_aisle_side: "4", shelf_count: "4" },
+                    { id: "large", tr: "Büyük Merkez", en: "Large Hub", area: "~2.400 m²", length_m: "60", width_m: "40", height_m: "12", aisle_count: "5", racks_per_aisle_side: "6", shelf_count: "5" },
+                    { id: "mega", tr: "Mega 3PL", en: "Mega 3PL", area: "~10.000 m²", length_m: "120", width_m: "80", height_m: "14", aisle_count: "8", racks_per_aisle_side: "8", shelf_count: "6" },
+                  ].map((p) => {
+                    const active = form.length_m === p.length_m && form.width_m === p.width_m;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            length_m: p.length_m,
+                            width_m: p.width_m,
+                            height_m: p.height_m,
+                            aisle_count: p.aisle_count,
+                            racks_per_aisle_side: p.racks_per_aisle_side,
+                            shelf_count: p.shelf_count,
+                          })
+                        }
+                        className={`rounded-lg border p-2.5 text-left transition ${
+                          active ? "border-zinc-950 bg-zinc-950 text-white" : "border-zinc-200 bg-zinc-50 text-zinc-900 hover:border-zinc-400"
+                        }`}
+                      >
+                        <p className="text-xs font-bold">{isTr ? p.tr : p.en}</p>
+                        <p className={`text-[10px] ${active ? "text-zinc-300" : "text-zinc-500"}`}>{p.area}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="text-xs font-medium text-zinc-600">{isTr ? "Tesis Adı" : "Facility Name"}</label>
@@ -181,15 +219,15 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <label className="text-xs font-medium text-zinc-600">{isTr ? "Uzunluk (m)" : "Length (m)"}</label>
-                  <Input type="number" min={10} max={500} value={form.length_m} onChange={(e) => setForm({ ...form, length_m: e.target.value })} />
+                  <Input type="number" min={5} max={500} value={form.length_m} onChange={(e) => setForm({ ...form, length_m: e.target.value })} />
                 </div>
                 <div>
                   <label className="text-xs font-medium text-zinc-600">{isTr ? "Genişlik (m)" : "Width (m)"}</label>
-                  <Input type="number" min={10} max={500} value={form.width_m} onChange={(e) => setForm({ ...form, width_m: e.target.value })} />
+                  <Input type="number" min={5} max={500} value={form.width_m} onChange={(e) => setForm({ ...form, width_m: e.target.value })} />
                 </div>
                 <div>
                   <label className="text-xs font-medium text-zinc-600">{isTr ? "Yükseklik (m)" : "Height (m)"}</label>
-                  <Input type="number" min={3} max={50} value={form.height_m} onChange={(e) => setForm({ ...form, height_m: e.target.value })} />
+                  <Input type="number" min={2.5} max={50} step="0.5" value={form.height_m} onChange={(e) => setForm({ ...form, height_m: e.target.value })} />
                 </div>
               </div>
               <div className="flex justify-between pt-2">

@@ -1,10 +1,11 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Boxes, Plus } from "lucide-react";
+import { Boxes, Plus, Search, Download } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
@@ -26,12 +27,35 @@ export default function ProductsPage() {
   const tr = (t: string, e: string) => (isTr ? t : e);
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ sku: "", name: "", unit: "EA", min_stock: "10", reorder_point: "20", unit_cost: "25" });
+  const [search, setSearch] = useState("");
+  const [form, setForm] = useState({ sku: "", name: "", unit: "ADET", min_stock: "10", reorder_point: "20", unit_cost: "25" });
 
   const { data: products = [], isLoading } = useQuery<ProductItem[]>({
     queryKey: ["products"],
     queryFn: () => api.get("/products"),
   });
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) => p.sku.toLowerCase().includes(q) || p.name.toLowerCase().includes(q) || p.unit.toLowerCase().includes(q)
+    );
+  }, [products, search]);
+
+  const exportCsv = () => {
+    const header = "sku,name,unit,min_stock,reorder_point,unit_cost\n";
+    const rows = filtered
+      .map((p) => `"${p.sku}","${p.name.replace(/"/g, '""')}","${p.unit}",${p.min_stock},${p.reorder_point},${p.unit_cost ?? 0}`)
+      .join("\n");
+    const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "baytwin-urunler.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -46,26 +70,43 @@ export default function ProductsPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["products"] });
       setOpen(false);
-      setForm({ sku: "", name: "", unit: "EA", min_stock: "10", reorder_point: "20", unit_cost: "25" });
+      setForm({ sku: "", name: "", unit: "ADET", min_stock: "10", reorder_point: "20", unit_cost: "25" });
     },
   });
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">{tr("Ürünler", "Products")}</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900">{tr("Ürünler", "Products")}</h1>
+            <Badge variant="outline">{products.length}</Badge>
+          </div>
           <p className="text-sm text-slate-500">
             {tr("SKU kataloğu, yeniden sipariş eşikleri ve birim fiyatlandırma", "SKU catalog, reorder thresholds, and unit pricing")}
           </p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <Plus className="mr-2 h-4 w-4" />
-              {tr("Yeni Ürün", "New Product")}
-            </Button>
-          </DialogTrigger>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-56">
+            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={tr("SKU veya ürün adı ara...", "Search SKU or name...")}
+              className="pl-8"
+            />
+          </div>
+          <Button variant="outline" onClick={exportCsv} disabled={filtered.length === 0}>
+            <Download className="mr-2 h-4 w-4" />
+            {tr("CSV / Excel İndir", "Export CSV")}
+          </Button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="mr-2 h-4 w-4" />
+                {tr("Yeni Ürün", "New Product")}
+              </Button>
+            </DialogTrigger>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{tr("Ürün Oluştur", "Create Product")}</DialogTitle>
@@ -124,16 +165,17 @@ export default function ProductsPage() {
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <Card>
         <CardContent className="p-0">
           {isLoading ? (
             <div className="p-8 text-center text-slate-500">{tr("Ürünler yükleniyor...", "Loading products...")}</div>
-          ) : products.length === 0 ? (
+          ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center gap-2 p-12 text-slate-500">
               <Boxes className="h-10 w-10 text-slate-400" />
-              <p>{tr("Katalogda henüz ürün yok.", "No products in catalog yet.")}</p>
+              <p>{tr("Eşleşen ürün bulunamadı.", "No matching products found.")}</p>
             </div>
           ) : (
             <Table>
@@ -148,7 +190,7 @@ export default function ProductsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {products.map((p) => (
+                {filtered.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell className="font-mono text-blue-700">{p.sku}</TableCell>
                     <TableCell className="font-medium text-slate-900">{p.name}</TableCell>

@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -10,42 +10,64 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
-import { useT } from "@/lib/i18n";
+import { useT, useLocaleStore } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { BayTwinLogo } from "@/components/brand/baytwin-logo";
 
 const NAV_ITEMS = [
-  { key: "nav.overview", href: "/dashboard", icon: LayoutDashboard },
-  { key: "nav.digitalTwin", href: "/digital-twin", icon: Box },
-  { key: "nav.scanner", href: "/scanner", icon: ScanBarcode },
-  { key: "nav.wmsOps", href: "/wms-operations", icon: ClipboardCheck },
-  { key: "nav.workOrders", href: "/work-orders", icon: Wrench },
-  { key: "nav.warehouses", href: "/warehouses", icon: Warehouse },
-  { key: "nav.inventory", href: "/inventory", icon: Package },
-  { key: "nav.products", href: "/products", icon: Boxes },
-  { key: "nav.locations", href: "/locations", icon: MapPin },
-  { key: "nav.orders", href: "/orders", icon: ShoppingCart },
-  { key: "nav.inbound", href: "/inbound", icon: ArrowDownToLine },
-  { key: "nav.outbound", href: "/outbound", icon: ArrowUpFromLine },
-  { key: "nav.pickPack", href: "/pick-pack", icon: PackageCheck },
-  { key: "nav.aiAssistant", href: "/ai-assistant", icon: Bot },
-  { key: "nav.aiIntelligence", href: "/ai-intelligence", icon: Brain },
-  { key: "nav.simulation", href: "/simulation", icon: FlaskConical },
-  { key: "nav.analytics", href: "/analytics", icon: BarChart3 },
-  { key: "nav.integrations", href: "/integrations", icon: Plug },
-  { key: "nav.iot", href: "/iot", icon: Cpu },
-  { key: "nav.reports", href: "/reports", icon: FileText },
-  { key: "nav.team", href: "/team", icon: Users },
-  { key: "nav.billing", href: "/billing", icon: CreditCard },
-  { key: "nav.notifications", href: "/notifications", icon: Bell },
-  { key: "nav.settings", href: "/settings", icon: Settings },
+  { key: "nav.overview", href: "/dashboard", icon: LayoutDashboard, essential: true },
+  { key: "nav.digitalTwin", href: "/digital-twin", icon: Box, essential: true },
+  { key: "nav.scanner", href: "/scanner", icon: ScanBarcode, essential: true },
+  { key: "nav.wmsOps", href: "/wms-operations", icon: ClipboardCheck, essential: false },
+  { key: "nav.workOrders", href: "/work-orders", icon: Wrench, essential: false },
+  { key: "nav.warehouses", href: "/warehouses", icon: Warehouse, essential: true },
+  { key: "nav.inventory", href: "/inventory", icon: Package, essential: true },
+  { key: "nav.products", href: "/products", icon: Boxes, essential: true },
+  { key: "nav.locations", href: "/locations", icon: MapPin, essential: false },
+  { key: "nav.orders", href: "/orders", icon: ShoppingCart, essential: true },
+  { key: "nav.inbound", href: "/inbound", icon: ArrowDownToLine, essential: false },
+  { key: "nav.outbound", href: "/outbound", icon: ArrowUpFromLine, essential: false },
+  { key: "nav.pickPack", href: "/pick-pack", icon: PackageCheck, essential: false },
+  { key: "nav.aiAssistant", href: "/ai-assistant", icon: Bot, essential: true },
+  { key: "nav.aiIntelligence", href: "/ai-intelligence", icon: Brain, essential: false },
+  { key: "nav.simulation", href: "/simulation", icon: FlaskConical, essential: false },
+  { key: "nav.analytics", href: "/analytics", icon: BarChart3, essential: false },
+  { key: "nav.integrations", href: "/integrations", icon: Plug, essential: false },
+  { key: "nav.iot", href: "/iot", icon: Cpu, essential: false },
+  { key: "nav.reports", href: "/reports", icon: FileText, essential: false },
+  { key: "nav.team", href: "/team", icon: Users, essential: false },
+  { key: "nav.billing", href: "/billing", icon: CreditCard, essential: false },
+  { key: "nav.notifications", href: "/notifications", icon: Bell, essential: false },
+  { key: "nav.settings", href: "/settings", icon: Settings, essential: true },
 ];
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
+  const [workspaceMode, setWorkspaceMode] = useState<"simple" | "pro">("pro");
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
   const t = useT();
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("baytwin_workspace_mode");
+      if (saved === "simple" || saved === "pro") setWorkspaceMode(saved);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleModeChange = (mode: "simple" | "pro") => {
+    setWorkspaceMode(mode);
+    try {
+      window.localStorage.setItem("baytwin_workspace_mode", mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const visibleItems = workspaceMode === "simple" ? NAV_ITEMS.filter((i) => i.essential) : NAV_ITEMS;
 
   return (
     <aside
@@ -65,8 +87,37 @@ export function Sidebar() {
         </Button>
       </div>
 
+      {!collapsed && (
+        <div className="border-b border-zinc-100 px-3 py-2">
+          <div className="grid grid-cols-2 gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => handleModeChange("simple")}
+              className={cn(
+                "rounded-md py-1 transition",
+                workspaceMode === "simple" ? "bg-zinc-950 text-white shadow-sm" : "text-zinc-600 hover:text-zinc-950"
+              )}
+              title={isTr ? "Küçük ve orta ölçekli depolar için sade 9 modül" : "Clean 9-module mode for small & medium warehouses"}
+            >
+              {isTr ? "Kolay (KOBİ)" : "Simple (SMB)"}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeChange("pro")}
+              className={cn(
+                "rounded-md py-1 transition",
+                workspaceMode === "pro" ? "bg-zinc-950 text-white shadow-sm" : "text-zinc-600 hover:text-zinc-950"
+              )}
+              title={isTr ? "Büyük depolar ve 3PL için tüm 24 kurumsal modül" : "All 24 enterprise modules for large & 3PL warehouses"}
+            >
+              {isTr ? "Kurumsal (Pro)" : "Enterprise"}
+            </button>
+          </div>
+        </div>
+      )}
+
       <nav className="flex-1 space-y-0.5 overflow-y-auto p-2.5 scrollbar-thin">
-        {NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
           return (
             <Link
