@@ -1,8 +1,11 @@
 """API Router for Advanced AI Warehouse Intelligence."""
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import record_audit
 from app.core.deps import TenantContext, require
 from app.core.security import utc_now
 from app.db.session import get_db
@@ -14,6 +17,10 @@ from app.modules.ai_intelligence.engine import (
     compute_warehouse_efficiency,
     detect_operational_anomalies,
 )
+from app.modules.ai_intelligence.slotting_pro import compute_dynamic_slotting_plan
+from app.modules.inventory.service import apply_stock_movement
+from app.modules.warehouses.models import Bin
+from app.modules.warehouses.service import ensure_warehouse_access
 
 router = APIRouter(prefix="/ai-intelligence", tags=["AI Warehouse Intelligence"])
 
@@ -135,3 +142,89 @@ def cost_optimization(
         labor_cost_per_order_usd=labor_cost_per_order_usd,
         annual_holding_rate_pct=annual_holding_rate_pct,
     )
+
+
+class SlottingExecuteRequest(BaseModel):
+    warehouse_id: str
+    product_id: str
+    from_bin_id: str
+    to_bin_id: str
+    quantity: float = Field(gt=0)
+    reason: str | None = Field(default=None, max_length=250)
+
+
+@router.get("/slotting-plan")
+def get_dynamic_slotting_plan(
+    warehouse_id: str | None = None,
+    lookback_days: int = Query(default=30, ge=7, le=180),
+    ctx: TenantContext = Depends(require("ai:query")),
+    db: Session = Depends(get_db),
+):
+    if warehouse_id:
+        ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    return compute_dynamic_slotting_plan(db, ctx.org_id, warehouse_id=warehouse_id, lookback_days=lookback_days)
+
+
+@router.post("/slotting-plan/execute", status_code=status.HTTP_201_CREATED)
+def execute_slotting_move(
+    payload: SlottingExecuteRequest,
+    ctx: TenantContext = Depends(require("inventory:write")),
+    db: Session = Depends(get_db),
+):
+    if payload.from_bin_id == payload.to_bin_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Source and target bin must be different")
+    wh = ensure_warehouse_access(db, ctx.org_id, payload.warehouse_id, ctx.warehouse_scope)
+    src = db.scalar(select(Bin).where(Bin.id == payload.from_bin_id, Bin.warehouse_id == wh.id, Bin.organization_id == ctx.org_id))
+    dst = db.scalar(select(Bin).where(Bin.id == payload.to_bin_id, Bin.warehouse_id == wh.id, Bin.organization_id == ctx.org_id, Bin.is_active.is_(True)))
+    if not src or not dst:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Source or target bin not found in this warehouse")
+
+    reason = payload.reason or f"AI Pro Dynamic Reslotting: {src.code} -> {dst.code}"
+    mv_out = apply_stock_movement(
+        db,
+        org_id=ctx.org_id,
+        warehouse_id=wh.id,
+        product_id=payload.product_id,
+        bin_id=src.id,
+        movement_type="transfer_out",
+        quantity_delta=-payload.quantity,
+        reference_type="ai_reslotting",
+        reason=reason,
+        user_id=ctx.user.id,
+    )
+    mv_in = apply_stock_movement(
+        db,
+        org_id=ctx.org_id,
+        warehouse_id=wh.id,
+        product_id=payload.product_id,
+        bin_id=dst.id,
+        movement_type="transfer_in",
+        quantity_delta=payload.quantity,
+        reference_type="ai_reslotting",
+        reason=reason,
+        user_id=ctx.user.id,
+    )
+    record_audit(
+        db,
+        action="ai.reslotting_executed",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="warehouse",
+        entity_id=wh.id,
+        details={
+            "product_id": payload.product_id,
+            "from_bin": src.code,
+            "to_bin": dst.code,
+            "quantity": payload.quantity,
+        },
+    )
+    db.commit()
+    return {
+        "executed": True,
+        "warehouse_id": wh.id,
+        "from_bin_code": src.code,
+        "to_bin_code": dst.code,
+        "quantity": payload.quantity,
+        "out_movement_id": mv_out.id,
+        "in_movement_id": mv_in.id,
+    }

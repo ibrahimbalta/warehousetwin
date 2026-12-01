@@ -1,13 +1,14 @@
 "use client";
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Brain, AlertTriangle, ShoppingBag, Gauge, DollarSign, TrendingUp, ShieldAlert, CheckCircle2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Brain, AlertTriangle, ShoppingBag, Gauge, DollarSign, TrendingUp, ShieldAlert, CheckCircle2, Sparkles, ArrowRight, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useLocaleStore } from "@/lib/i18n";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/utils";
 
@@ -81,10 +82,46 @@ interface OverviewData {
   recommended_actions: { action: string; sku: string | null; detail: string; requires_approval: boolean }[];
 }
 
+interface SlottingPlanData {
+  warehouse_id: string | null;
+  warehouse_name: string | null;
+  has_data: boolean;
+  assumptions: { walking_speed_mps: number; labor_rate_usd_hr: number; relocation_minutes_per_move: number };
+  summary: {
+    recommended_moves: number;
+    monthly_distance_saved_m: number;
+    monthly_hours_saved: number;
+    monthly_savings_usd: number;
+    relocation_effort_min: number;
+    payback_days: number | null;
+  };
+  co_order_affinities: { sku_a: string; name_a: string; sku_b: string; name_b: string; co_orders: number }[];
+  moves: {
+    product_id: string;
+    sku: string;
+    product_name: string;
+    abc_class: string;
+    quantity: number;
+    from_bin_id: string;
+    from_bin_code: string;
+    from_distance_m: number;
+    to_bin_id: string;
+    to_bin_code: string;
+    to_distance_m: number;
+    distance_saved_m: number;
+    estimated_monthly_picks: number;
+    monthly_distance_saved_m: number;
+    monthly_savings_usd: number;
+    reason: string;
+  }[];
+}
+
 export default function AIIntelligencePage() {
+  const qc = useQueryClient();
   const isTr = useLocaleStore((s) => s.locale) === "tr";
   const tr = (trText: string, enText: string) => (isTr ? trText : enText);
   const [warehouseId, setWarehouseId] = useState<string>("all");
+  const [slotNotice, setSlotNotice] = useState<string>("");
   const { data: warehouses = [] } = useQuery<{ id: string; name: string }[]>({
     queryKey: ["warehouses"],
     queryFn: () => api.get("/warehouses"),
@@ -94,6 +131,37 @@ export default function AIIntelligencePage() {
     queryKey: ["ai-intelligence", warehouseId],
     queryFn: () =>
       api.get("/ai-intelligence/overview", warehouseId !== "all" ? { warehouse_id: warehouseId } : undefined),
+  });
+
+  const { data: slottingPlan } = useQuery<SlottingPlanData>({
+    queryKey: ["ai-slotting-plan", warehouseId],
+    queryFn: () =>
+      api.get("/ai-intelligence/slotting-plan", warehouseId !== "all" ? { warehouse_id: warehouseId } : undefined),
+  });
+
+  const executeSlotting = useMutation({
+    mutationFn: (m: SlottingPlanData["moves"][number]) =>
+      api.post<{ from_bin_code: string; to_bin_code: string; quantity: number }>("/ai-intelligence/slotting-plan/execute", {
+        warehouse_id: slottingPlan?.warehouse_id,
+        product_id: m.product_id,
+        from_bin_id: m.from_bin_id,
+        to_bin_id: m.to_bin_id,
+        quantity: m.quantity,
+      }),
+    onSuccess: (res) => {
+      setSlotNotice(
+        isTr
+          ? `${res.quantity} adet ürün ${res.from_bin_code} → ${res.to_bin_code} rafına taşındı (3D İkiz ve stok defteri güncellendi).`
+          : `Relocated ${res.quantity} units ${res.from_bin_code} → ${res.to_bin_code} (3D Twin & ledger updated).`
+      );
+      qc.invalidateQueries({ queryKey: ["ai-slotting-plan"] });
+      qc.invalidateQueries({ queryKey: ["ai-intelligence"] });
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+      qc.invalidateQueries({ queryKey: ["inventory"] });
+    },
+    onError: (e: unknown) => {
+      setSlotNotice(e instanceof ApiError ? e.message : tr("Taşıma başarısız.", "Relocation failed."));
+    },
   });
 
   const levelLabel = (v: string) => {
@@ -223,8 +291,9 @@ export default function AIIntelligencePage() {
       </div>
 
       {/* Detailed Tabs */}
-      <Tabs defaultValue="stock">
+      <Tabs defaultValue="slotting">
         <TabsList className="flex-wrap">
+          <TabsTrigger value="slotting"><Sparkles className="mr-1.5 h-4 w-4 text-blue-600" />{tr("Pro: Dinamik Slotting", "Pro: Dynamic Slotting")}</TabsTrigger>
           <TabsTrigger value="stock"><TrendingUp className="mr-1.5 h-4 w-4" />{tr("Stok Tahmini", "Stock Forecast")}</TabsTrigger>
           <TabsTrigger value="demand">{tr("Talep ve Geriye Dönük Test", "Demand & Backtest")}</TabsTrigger>
           <TabsTrigger value="anomalies"><AlertTriangle className="mr-1.5 h-4 w-4" />{tr("Anomaliler", "Anomalies")}</TabsTrigger>
@@ -232,6 +301,133 @@ export default function AIIntelligencePage() {
           <TabsTrigger value="efficiency"><Gauge className="mr-1.5 h-4 w-4" />{tr("Verimlilik", "Efficiency")}</TabsTrigger>
           <TabsTrigger value="cost"><DollarSign className="mr-1.5 h-4 w-4" />{tr("Maliyet Optimizasyonu", "Cost Optimization")}</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="slotting">
+          <div className="space-y-4">
+            {slotNotice && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+                {slotNotice}
+              </div>
+            )}
+            <div className="grid gap-3 md:grid-cols-4">
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-xs text-slate-500">{tr("Önerilen Raf Taşıması", "Recommended Moves")}</p>
+                  <p className="mt-1 text-2xl font-bold text-slate-900">{slottingPlan?.summary.recommended_moves ?? 0}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-xs text-slate-500">{tr("Aylık Mesafe Tasarrufu", "Monthly Distance Saved")}</p>
+                  <p className="mt-1 text-2xl font-bold text-blue-600">{formatNumber(slottingPlan?.summary.monthly_distance_saved_m ?? 0)} m</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-xs text-slate-500">{tr("Aylık İşgücü Tasarrufu", "Monthly Labor Saved")}</p>
+                  <p className="mt-1 text-2xl font-bold text-emerald-600">{slottingPlan?.summary.monthly_hours_saved ?? 0} {tr("saat", "hrs")}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-xs text-slate-500">{tr("Tahmini Aylık Kazanç", "Est. Monthly Savings")}</p>
+                  <p className="mt-1 text-2xl font-bold text-emerald-700">{formatCurrency(slottingPlan?.summary.monthly_savings_usd ?? 0)}</p>
+                  {slottingPlan?.summary.payback_days != null && (
+                    <p className="text-[11px] text-slate-500">
+                      {tr(`Geri ödeme: ~${slottingPlan.summary.payback_days} gün`, `Payback: ~${slottingPlan.summary.payback_days} days`)}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {slottingPlan && slottingPlan.co_order_affinities.length > 0 && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm text-slate-900">
+                    {tr("Birlikte Sipariş Edilen Ürünler (Sepet Birlikteliği)", "Co-Ordered SKU Affinities (Market-Basket)")}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-wrap gap-2">
+                  {slottingPlan.co_order_affinities.map((p, idx) => (
+                    <div key={idx} className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs text-slate-800">
+                      <span className="font-mono font-semibold text-blue-700">{p.sku_a}</span> +{" "}
+                      <span className="font-mono font-semibold text-blue-700">{p.sku_b}</span>{" "}
+                      <Badge variant="outline" className="ml-1">{p.co_orders} {tr("ortak sipariş", "co-orders")}</Badge>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center justify-between text-sm text-slate-900">
+                  <span>{tr("Risksiz Yeniden Yerleştirme Planı (İnsan Onaylı)", "Risk-Free Reslotting Plan (Human-in-the-Loop)")}</span>
+                  {slottingPlan?.warehouse_name && <Badge variant="outline">{slottingPlan.warehouse_name}</Badge>}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>SKU</TableHead>
+                      <TableHead>ABC</TableHead>
+                      <TableHead>{tr("Mevcut → Hedef Raf", "From → To Bin")}</TableHead>
+                      <TableHead>{tr("Adet", "Qty")}</TableHead>
+                      <TableHead>{tr("Mesafe Kazancı", "Distance Saved")}</TableHead>
+                      <TableHead>{tr("Aylık ROI", "Monthly ROI")}</TableHead>
+                      <TableHead className="text-right">{tr("İşlem", "Action")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {!slottingPlan || slottingPlan.moves.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="py-6 text-center text-xs text-slate-500">
+                          {tr(
+                            "Şu anda yüksek kazançlı raf taşıma fırsatı bulunmuyor (tüm aktif ürünler sevkiyata yakın konumda).",
+                            "No high-impact reslotting moves pending (all active stock is already near staging)."
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      slottingPlan.moves.map((m) => (
+                        <TableRow key={`${m.product_id}-${m.from_bin_id}`}>
+                          <TableCell>
+                            <div className="font-mono text-xs font-semibold text-blue-700">{m.sku}</div>
+                            <div className="text-[11px] text-slate-500">{m.product_name}</div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={m.abc_class === "A" ? "success" : "outline"}>{m.abc_class}</Badge>
+                          </TableCell>
+                          <TableCell className="font-mono text-xs">
+                            <span>{m.from_bin_code}</span>
+                            <ArrowRight className="mx-1 inline h-3 w-3 text-slate-400" />
+                            <span className="font-semibold text-emerald-700">{m.to_bin_code}</span>
+                          </TableCell>
+                          <TableCell className="text-xs">{formatNumber(m.quantity)}</TableCell>
+                          <TableCell className="text-xs font-medium text-blue-700">-{m.distance_saved_m} m / {tr("toplama", "pick")}</TableCell>
+                          <TableCell className="text-xs font-semibold text-emerald-700">{formatCurrency(m.monthly_savings_usd)}/mo</TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              size="sm"
+                              className="h-7 bg-emerald-600 text-xs hover:bg-emerald-700"
+                              disabled={executeSlotting.isPending}
+                              onClick={() => executeSlotting.mutate(m)}
+                            >
+                              {executeSlotting.isPending ? <RefreshCw className="mr-1 h-3 w-3 animate-spin" /> : <CheckCircle2 className="mr-1 h-3 w-3" />}
+                              {tr("Onayla & 3D'de Taşı", "Approve & Move")}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
 
         <TabsContent value="stock">
           <Card>
