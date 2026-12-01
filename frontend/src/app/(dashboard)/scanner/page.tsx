@@ -462,7 +462,36 @@ export default function ScannerPage() {
                       </Select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs text-slate-500">{t("Hedef Raf", "Target Bin")}</label>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="block text-xs text-slate-500">{t("Hedef Raf", "Target Bin")}</label>
+                        {actionType === "receive" && activeWh && (
+                          <button
+                            type="button"
+                            className="text-[11px] font-semibold text-blue-600 hover:underline"
+                            onClick={async () => {
+                              try {
+                                const rec = await api.get<{ recommended: { bin_id: string; bin_code: string; free_capacity: number; distance_m: number } | null }>(
+                                  "/inventory/recommend-putaway",
+                                  { warehouse_id: activeWh, quantity: String(Math.max(1, Number(qty) || 1)) }
+                                );
+                                if (rec.recommended) {
+                                  setSelectedBin(rec.recommended.bin_id);
+                                  setReason(
+                                    t(
+                                      `Yönlendirmeli yerleştirme: ${rec.recommended.bin_code} (${rec.recommended.free_capacity} boş, ${rec.recommended.distance_m}m)`,
+                                      `Guided put-away: ${rec.recommended.bin_code} (${rec.recommended.free_capacity} free, ${rec.recommended.distance_m}m)`
+                                    )
+                                  );
+                                }
+                              } catch {
+                                /* ignore */
+                              }
+                            }}
+                          >
+                            {t("✨ En Uygun Rafı Öner", "✨ Suggest Optimal Bin")}
+                          </button>
+                        )}
+                      </div>
                       <Select value={selectedBin || bins[0]?.id || ""} onValueChange={setSelectedBin}>
                         <SelectTrigger><SelectValue placeholder={t("Raf seçin", "Select bin")} /></SelectTrigger>
                         <SelectContent>

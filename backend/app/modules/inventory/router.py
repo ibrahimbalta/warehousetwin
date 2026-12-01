@@ -3,7 +3,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
@@ -412,3 +412,48 @@ def list_serials(product_id: str | None = None, ctx: TenantContext = Depends(req
         stmt = stmt.where(SerialNumber.product_id == product_id)
     rows = db.scalars(stmt.limit(200)).all()
     return [{"id": s.id, "product_id": s.product_id, "serial": s.serial, "bin_id": s.bin_id, "status": s.status} for s in rows]
+
+
+@router.get("/inventory/recommend-putaway")
+def recommend_putaway_bins(
+    warehouse_id: str,
+    quantity: float = Query(default=1.0, gt=0),
+    ctx: TenantContext = Depends(require("inventory:read")),
+    db: Session = Depends(get_db),
+):
+    """Guided Put-Away: rank active bins by available capacity, ergonomic height, and proximity to staging."""
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    bins = db.scalars(
+        select(Bin).where(Bin.organization_id == ctx.org_id, Bin.warehouse_id == wh.id, Bin.is_active.is_(True))
+    ).all()
+    used_rows = db.execute(
+        select(InventoryBalance.bin_id, func.coalesce(func.sum(InventoryBalance.quantity_on_hand), 0.0))
+        .where(InventoryBalance.organization_id == ctx.org_id, InventoryBalance.warehouse_id == wh.id)
+        .group_by(InventoryBalance.bin_id)
+    ).all()
+    used_map = {bid: float(qty) for bid, qty in used_rows}
+
+    ranked = []
+    for b in bins:
+        free = round(max(0.0, float(b.max_capacity_units) - used_map.get(b.id, 0.0)), 2)
+        if free < quantity:
+            continue
+        dist = round(abs(float(b.x)) + abs(float(b.y)), 1)
+        score = round(free * 0.4 - dist * 1.5 - float(b.z) * 2.0, 2)
+        ranked.append(
+            {
+                "bin_id": b.id,
+                "bin_code": b.code,
+                "free_capacity": free,
+                "distance_m": dist,
+                "height_z_m": round(float(b.z), 2),
+                "score": score,
+                "reason": f"{free} free capacity, {dist}m from staging, shelf height {round(float(b.z), 1)}m",
+            }
+        )
+    ranked.sort(key=lambda r: r["score"], reverse=True)
+    return {
+        "warehouse_id": wh.id,
+        "recommended": ranked[0] if ranked else None,
+        "alternatives": ranked[:5],
+    }
