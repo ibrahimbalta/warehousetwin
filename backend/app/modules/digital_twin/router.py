@@ -13,7 +13,7 @@ from app.db.session import get_db
 from app.modules.digital_twin.floorplan_parser import FloorplanParseError, analyze_floorplan_image
 from app.modules.digital_twin.models import DigitalObject
 from app.modules.integrations.models import AlertEvent, Device
-from app.modules.inventory.models import InventoryBalance, InventoryMovement, Product
+from app.modules.inventory.models import Batch, InventoryBalance, InventoryMovement, Product
 from app.modules.tenants.models import AuditLog
 from app.modules.warehouses.models import Aisle, Bin, LayoutDraft, Rack, Shelf, Warehouse, Zone
 from app.modules.warehouses.service import ensure_warehouse_access
@@ -91,29 +91,83 @@ def get_digital_twin_scene(
     bins = db.scalars(select(Bin).where(Bin.warehouse_id == wh.id)).all()
 
     bal_rows = db.execute(
-        select(InventoryBalance, Product)
+        select(InventoryBalance, Product, Batch)
         .join(Product, Product.id == InventoryBalance.product_id)
+        .outerjoin(Batch, Batch.id == InventoryBalance.batch_id)
         .where(InventoryBalance.warehouse_id == wh.id, InventoryBalance.organization_id == ctx.org_id)
     ).all()
 
     shelf_map = {s.id: s for s in shelves}
+    aisle_map = {a.id: a for a in aisles}
+    zone_map = {z.id: z for z in zones}
+    bin_zone_map = {b.id: b.zone_id for b in bins}
     bin_items: dict[str, list[dict]] = {}
     matching_bin_ids: set[str] = set()
     q_lower = sku_query.strip().lower() if sku_query else None
+    today = utc_now().date()
+    expiry_summary = {
+        "expired": 0,
+        "exp_0_30d": 0,
+        "exp_31_90d": 0,
+        "exp_90_plus": 0,
+        "blocked": 0,
+        "no_expiry": 0,
+        "total_lots": 0,
+    }
 
-    for bal, prod in bal_rows:
+    for bal, prod, batch in bal_rows:
+        if bal.quantity_on_hand <= 0:
+            continue
+        z_id = bin_zone_map.get(bal.bin_id)
+        z_obj = zone_map.get(z_id) if z_id else None
+        is_blocked = (bal.quantity_reserved >= bal.quantity_on_hand) or (
+            z_obj is not None and z_obj.zone_type in ("hazmat", "safety")
+        )
+        quality_status = "blocked" if is_blocked else "released"
+
+        expires_on = batch.expires_on if batch is not None else None
+        batch_number = batch.batch_number if batch is not None else None
+        days_to_expiry: int | None = None
+        if expires_on is not None:
+            days_to_expiry = (expires_on - today).days
+            if days_to_expiry < 0:
+                exp_status = "expired"
+            elif days_to_expiry <= 30:
+                exp_status = "exp_0_30d"
+            elif days_to_expiry <= 90:
+                exp_status = "exp_31_90d"
+            else:
+                exp_status = "exp_90_plus"
+        else:
+            exp_status = "no_expiry"
+
+        expiry_summary["total_lots"] += 1
+        if is_blocked:
+            expiry_summary["blocked"] += 1
+        else:
+            expiry_summary[exp_status] += 1
+
         item = {
             "product_id": prod.id,
             "sku": prod.sku,
             "product_name": prod.name,
             "unit": prod.unit,
+            "batch_number": batch_number,
+            "expires_on": expires_on.isoformat() if expires_on else None,
+            "days_to_expiry": days_to_expiry,
+            "expiry_status": "blocked" if is_blocked else exp_status,
+            "quality_status": quality_status,
             "quantity_on_hand": bal.quantity_on_hand,
             "quantity_reserved": bal.quantity_reserved,
             "quantity_available": bal.quantity_available,
             "last_movement_at": bal.last_movement_at,
         }
         bin_items.setdefault(bal.bin_id, []).append(item)
-        if q_lower and (q_lower in prod.sku.lower() or q_lower in prod.name.lower()):
+        if q_lower and (
+            q_lower in prod.sku.lower()
+            or q_lower in prod.name.lower()
+            or (batch_number and q_lower in batch_number.lower())
+        ):
             matching_bin_ids.add(bal.bin_id)
 
     rack_agg: dict[str, dict] = {
@@ -122,7 +176,10 @@ def get_digital_twin_scene(
     }
 
     bin_payload = []
-    zone_agg: dict[str, dict] = {z.id: {"on_hand": 0.0, "capacity": 0.0} for z in zones}
+    zone_agg: dict[str, dict] = {
+        z.id: {"on_hand": 0.0, "capacity": 0.0, "items": [], "released_count": 0, "blocked_count": 0}
+        for z in zones
+    }
 
     for b in bins:
         items = bin_items.get(b.id, [])
@@ -149,6 +206,12 @@ def get_digital_twin_scene(
         if b.zone_id and b.zone_id in zone_agg:
             zone_agg[b.zone_id]["on_hand"] += on_hand
             zone_agg[b.zone_id]["capacity"] += b.max_capacity_units
+            for it in items:
+                zone_agg[b.zone_id]["items"].append({**it, "bin_id": b.id, "bin_code": b.code})
+                if it["quality_status"] == "blocked":
+                    zone_agg[b.zone_id]["blocked_count"] += 1
+                else:
+                    zone_agg[b.zone_id]["released_count"] += 1
 
         bin_payload.append(
             {
@@ -172,6 +235,7 @@ def get_digital_twin_scene(
             }
         )
 
+    expiry_priority = {"blocked": 5, "expired": 4, "exp_0_30d": 3, "exp_31_90d": 2, "exp_90_plus": 1, "no_expiry": 0}
     rack_payload = []
     for r in racks:
         agg = rack_agg[r.id]
@@ -179,11 +243,19 @@ def get_digital_twin_scene(
         status_label, color = _capacity_status(util_pct, agg["on_hand"])
         if agg["matched"]:
             color = "#3b82f6"
+        rack_expiry = "empty"
+        if agg["items"]:
+            rack_expiry = max(
+                (it.get("expiry_status", "no_expiry") for it in agg["items"]),
+                key=lambda s: expiry_priority.get(s, 0),
+            )
+        aisle_obj = aisle_map.get(r.aisle_id)
         rack_payload.append(
             {
                 "id": r.id,
                 "code": r.code,
                 "aisle_id": r.aisle_id,
+                "aisle_code": aisle_obj.code if aisle_obj else None,
                 "side": r.side,
                 "x": r.x,
                 "y": r.y,
@@ -196,6 +268,7 @@ def get_digital_twin_scene(
                 "reserved": round(agg["reserved"], 2),
                 "utilization_pct": util_pct,
                 "status": status_label,
+                "expiry_status": rack_expiry,
                 "color": color,
                 "highlighted": agg["matched"],
                 "items": agg["items"],
@@ -219,6 +292,9 @@ def get_digital_twin_scene(
                 "utilization_pct": util,
                 "on_hand": round(za["on_hand"], 2),
                 "capacity": round(za["capacity"], 2),
+                "released_count": za["released_count"],
+                "blocked_count": za["blocked_count"],
+                "items": za["items"],
             }
         )
 
@@ -266,6 +342,7 @@ def get_digital_twin_scene(
         "bins": bin_payload,
         "forklifts": forklifts,
         "digital_objects": [_serialize_digital_object(o) for o in digital_objects],
+        "expiry_summary": expiry_summary,
         "matched_bin_ids": sorted(matching_bin_ids),
     }
 

@@ -18,6 +18,7 @@ import { SECTOR_LIST, SECTOR_TEMPLATES, type SectorId } from "@/lib/sector-templ
 import {
   WarehouseScene,
   type TwinRack,
+  type TwinZone,
   type TwinData,
   type CameraPreset,
   type ViewScope,
@@ -44,13 +45,18 @@ interface SafetyPlan { disclaimer: string; exits: { id: string }[]; blocked_aisl
 interface DraftItem { id: string; name: string; status: string; validation_report?: { valid: boolean } }
 
 type StudioMode = "explore" | "operate" | "simulate";
-type RightPanel = "none" | "rack" | "stage" | "ai" | "draft" | "timeline" | "floorplan";
+type RightPanel = "none" | "rack" | "zone" | "stage" | "ai" | "draft" | "timeline" | "floorplan";
 
 export default function DigitalTwinPage() {
   const qc = useQueryClient();
   const t = useT();
   const locale = useLocaleStore((s) => s.locale);
+  const isTr = locale === "tr";
   const [blueprintUrl, setBlueprintUrl] = useState<string | null>(null);
+  const [selectedZone, setSelectedZone] = useState<TwinZone | null>(null);
+  const [selectedAisleId, setSelectedAisleId] = useState<string | null>(null);
+  const [zoneQualityFilter, setZoneQualityFilter] = useState<"all" | "released" | "blocked">("all");
+  const [zoneSearch, setZoneSearch] = useState("");
   const [sectorId, setSectorId] = useState<SectorId>("warehousing");
   const [studioMode, setStudioMode] = useState<StudioMode>("explore");
   const [lightMode, setLightMode] = useState(true);
@@ -432,6 +438,13 @@ export default function DigitalTwinPage() {
                   lightMode={lightMode}
                   visibleLayers={visibleLayers}
                   blueprintUrl={blueprintUrl}
+                  selectedZoneId={selectedZone?.id ?? null}
+                  onSelectZone={(z) => {
+                    setSelectedZone(z);
+                    setViewScope("interior");
+                    setRightPanel("zone");
+                    setFocusTarget([z.x + z.length_m / 2, 1.2, z.y + z.width_m / 2]);
+                  }}
                   selectedObjectId={selectedObject?.id ?? null}
                   onSelectObject={(obj) => {
                     setSelectedObject(obj);
@@ -509,10 +522,129 @@ export default function DigitalTwinPage() {
                     ))}
                   </div>
 
+                  {/* Quick 3D Layer & Quality Mode Chips */}
+                  <div className={`pt-1 text-[10px] font-semibold uppercase tracking-wider ${mutedTextCls}`}>
+                    {isTr ? "3D Görünüm & Kalite Filtresi" : "3D Layer & Quality Mode"}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(
+                      [
+                        ["capacity", isTr ? "Kapasite" : "Capacity"],
+                        ["heatmap", isTr ? "Isı Haritası" : "Heatmap"],
+                        ["expiry", isTr ? "SKT / Kalite" : "Expiry / QC"],
+                        ["traffic", isTr ? "Koridor Trafiği" : "Traffic"],
+                      ] as const
+                    ).map(([mode, lbl]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          setViewScope("interior");
+                          setLayerMode(mode);
+                        }}
+                        className={`rounded-md px-2 py-1 text-[10px] font-semibold transition ${
+                          layerMode === mode
+                            ? activePillCls
+                            : lightMode
+                              ? "border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100"
+                              : "bg-slate-800/70 text-slate-300"
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Live SKT & Quality Color Legend when Expiry mode active */}
+                  {layerMode === "expiry" && twinData.expiry_summary && (
+                    <div className={`space-y-1 rounded-lg border p-2 text-[10px] ${lightMode ? "border-zinc-200 bg-zinc-50" : "border-slate-700 bg-slate-800/50"}`}>
+                      <div className="flex items-center justify-between font-bold uppercase tracking-wider">
+                        <span>{isTr ? "RENK REHBERİ (SKT)" : "EXPIRY LEGEND"}</span>
+                        <span className="font-mono opacity-75">{twinData.expiry_summary.total_lots}</span>
+                      </div>
+                      {(
+                        [
+                          ["#ef4444", isTr ? "SKT geçmiş" : "Expired", twinData.expiry_summary.expired],
+                          ["#f97316", isTr ? "0–30 gün kaldı" : "0–30 days", twinData.expiry_summary.exp_0_30d],
+                          ["#eab308", isTr ? "31–90 gün kaldı" : "31–90 days", twinData.expiry_summary.exp_31_90d],
+                          ["#22c55e", isTr ? "90+ gün" : "90+ days", twinData.expiry_summary.exp_90_plus],
+                          ["#a855f7", isTr ? "Bloke (kalite)" : "Blocked (QC)", twinData.expiry_summary.blocked],
+                          ["#94a3b8", isTr ? "SKT kaydı yok" : "No expiry", twinData.expiry_summary.no_expiry],
+                        ] as const
+                      ).map(([col, lbl, cnt]) => (
+                        <div key={lbl} className="flex items-center justify-between">
+                          <span className="flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: col }} />
+                            <span>{lbl}</span>
+                          </span>
+                          <span className="font-mono font-semibold">{cnt}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* 1-Click Corridor Selector */}
+                  {twinData.aisles && twinData.aisles.length > 0 && (
+                    <>
+                      <div className={`pt-1 text-[10px] font-semibold uppercase tracking-wider ${mutedTextCls}`}>
+                        {isTr ? "Koridor Seçimi" : "Corridor Selector"} ({twinData.aisles.length})
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedAisleId(null);
+                            setAiHighlightIds(new Set());
+                            setFocusTarget(null);
+                          }}
+                          className={`rounded px-2 py-0.5 text-[10px] font-semibold transition ${
+                            !selectedAisleId ? activePillCls : lightMode ? "border border-zinc-200 bg-zinc-50 text-zinc-700" : "bg-slate-800 text-slate-300"
+                          }`}
+                        >
+                          {isTr ? "Hepsi" : "All"}
+                        </button>
+                        {twinData.aisles.map((a) => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedAisleId(a.id);
+                              setViewScope("interior");
+                              const aisleRacks = twinData.racks.filter((r) => r.aisle_id === a.id);
+                              setAiHighlightIds(new Set(aisleRacks.map((r) => r.id)));
+                              setFocusTarget([a.x, 2, (a.y_start + a.y_end) / 2]);
+                            }}
+                            className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+                              selectedAisleId === a.id
+                                ? "bg-blue-600 text-white"
+                                : lightMode
+                                  ? "border border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-blue-400"
+                                  : "bg-slate-800 text-slate-300"
+                            }`}
+                          >
+                            {a.code}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
                   <div className={`pt-1 text-[10px] font-semibold uppercase tracking-wider ${mutedTextCls}`}>{t("twin.zones")} ({twinData.zones.length})</div>
                   {twinData.zones.map((z) => (
-                    <button key={z.id} onClick={() => { setViewScope("interior"); setFocusTarget([z.x + z.length_m / 2, 1, z.y + z.width_m / 2]); }}
-                      className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition ${hoverRowCls}`}>
+                    <button
+                      key={z.id}
+                      onClick={() => {
+                        setSelectedZone(z);
+                        setViewScope("interior");
+                        setRightPanel("zone");
+                        setFocusTarget([z.x + z.length_m / 2, 1, z.y + z.width_m / 2]);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left transition ${
+                        selectedZone?.id === z.id && rightPanel === "zone"
+                          ? lightMode ? "bg-blue-50 font-semibold text-blue-700" : "bg-blue-600/20 text-cyan-300"
+                          : hoverRowCls
+                      }`}
+                    >
                       <span className="truncate font-medium">{z.name}</span>
                       <span className={`font-mono text-[10px] ${mutedTextCls}`}>{z.utilization_pct}%</span>
                     </button>
@@ -586,7 +718,9 @@ export default function DigitalTwinPage() {
               <span className={`text-xs font-semibold uppercase tracking-wider ${lightMode ? "text-zinc-900" : "text-cyan-400"}`}>
                 {rightPanel === "rack"
                   ? t("twin.inspector.rack")
-                  : rightPanel === "stage"
+                  : rightPanel === "zone"
+                    ? isTr ? "Bölge & Palet Denetçisi" : "Zone & Pallet Inspector"
+                    : rightPanel === "stage"
                     ? t("twin.inspector.stage")
                     : rightPanel === "ai"
                       ? t("twin.inspector.ai")
@@ -603,6 +737,106 @@ export default function DigitalTwinPage() {
                 warehouseId={whId}
               />
             )}
+
+            {rightPanel === "zone" && (() => {
+              const liveZone = selectedZone ? twinData?.zones.find((z) => z.id === selectedZone.id) ?? selectedZone : null;
+              if (!liveZone) return null;
+              const allItems = liveZone.items ?? [];
+              const filtered = allItems.filter((it) => {
+                if (zoneQualityFilter === "released" && it.quality_status === "blocked") return false;
+                if (zoneQualityFilter === "blocked" && it.quality_status !== "blocked") return false;
+                if (zoneSearch.trim()) {
+                  const q = zoneSearch.trim().toLowerCase();
+                  const hit =
+                    it.sku.toLowerCase().includes(q) ||
+                    it.product_name.toLowerCase().includes(q) ||
+                    (it.batch_number && it.batch_number.toLowerCase().includes(q));
+                  if (!hit) return false;
+                }
+                return true;
+              });
+              return (
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-base font-bold text-slate-900">{liveZone.name}</h3>
+                      <Badge variant="outline">{liveZone.code}</Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      {liveZone.zone_type} · {liveZone.utilization_pct}% {isTr ? "doluluk" : "utilized"}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                      <span className="text-[10px] text-slate-500">{isTr ? "Toplam Stok" : "Total Stock"}</span>
+                      <p className="text-base font-bold text-slate-900">{formatNumber(liveZone.on_hand ?? 0)}</p>
+                    </div>
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                      <span className="text-[10px] text-slate-500">{isTr ? "Kalite Durumu" : "Quality Status"}</span>
+                      <div className="mt-1 flex gap-1">
+                        <Badge variant="success" className="text-[10px]">{liveZone.released_count ?? 0} SRB</Badge>
+                        <Badge variant="destructive" className="text-[10px]">{liveZone.blocked_count ?? 0} BLK</Badge>
+                      </div>
+                    </div>
+                  </div>
+
+                  <Input
+                    value={zoneSearch}
+                    onChange={(e) => setZoneSearch(e.target.value)}
+                    placeholder={isTr ? "Bu alanda ürün, SKU veya parti ara..." : "Search SKU, product or batch..."}
+                    className="h-8 text-xs"
+                  />
+
+                  <div className="flex gap-1">
+                    {(
+                      [
+                        ["all", `${isTr ? "Hepsi" : "All"} (${allItems.length})`],
+                        ["released", `${isTr ? "Serbest" : "Released"} (${liveZone.released_count ?? 0})`],
+                        ["blocked", `${isTr ? "Bloke" : "Blocked"} (${liveZone.blocked_count ?? 0})`],
+                      ] as const
+                    ).map(([fk, fl]) => (
+                      <button
+                        key={fk}
+                        type="button"
+                        onClick={() => setZoneQualityFilter(fk)}
+                        className={`rounded-md px-2 py-1 text-[10px] font-semibold transition ${
+                          zoneQualityFilter === fk ? activePillCls : "border border-zinc-200 bg-zinc-50 text-zinc-600"
+                        }`}
+                      >
+                        {fl}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="max-h-72 space-y-2 overflow-y-auto">
+                    {filtered.length === 0 ? (
+                      <p className="py-4 text-center text-[11px] text-slate-500">
+                        {isTr ? "Bu bölgede eşleşen palet/lot bulunamadı." : "No matching pallets/lots in this zone."}
+                      </p>
+                    ) : (
+                      filtered.map((it, idx) => (
+                        <div key={`${it.product_id}-${idx}`} className="rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono text-[11px] font-bold text-blue-700">{it.sku}</span>
+                            <Badge variant={it.quality_status === "blocked" ? "destructive" : "success"} className="text-[9px]">
+                              {it.quality_status === "blocked" ? "BLK" : "SRB"}
+                            </Badge>
+                          </div>
+                          <p className="mt-0.5 font-semibold text-slate-900">{it.product_name}</p>
+                          <div className="mt-1.5 grid grid-cols-2 gap-1 text-[10px] text-slate-600">
+                            <span>{isTr ? "Miktar:" : "Qty:"} <b>{formatNumber(it.quantity_on_hand)}</b> / {formatNumber(it.quantity_available)}</span>
+                            <span>{isTr ? "Raf:" : "Bin:"} <b className="font-mono">{it.bin_code || "—"}</b></span>
+                            <span>{isTr ? "Parti:" : "Batch:"} <b className="font-mono">{it.batch_number || "—"}</b></span>
+                            <span>SKT: <b className="font-mono">{it.expires_on || "—"}</b></span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {rightPanel === "stage" && (
               <div className="space-y-3 text-xs">
@@ -807,6 +1041,7 @@ export default function DigitalTwinPage() {
                     <SelectContent>
                       <SelectItem value="capacity">{t("twin.layer.capacity")}</SelectItem>
                       <SelectItem value="heatmap">{t("twin.layer.heatmap")}</SelectItem>
+                      <SelectItem value="expiry">{isTr ? "SKT / Kalite" : "Expiry / QC"}</SelectItem>
                       <SelectItem value="traffic">{t("twin.layer.traffic")}</SelectItem>
                     </SelectContent>
                   </Select>

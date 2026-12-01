@@ -8,7 +8,17 @@ import { JOURNEY_STAGES, stageWorldPos, type JourneyStage } from "./journey-stag
 export type CameraPreset = "iso" | "top" | "front" | "side";
 export type ViewScope = "exterior" | "interior";
 export type QualityTier = "low" | "medium" | "high";
-export type SceneLayerMode = "capacity" | "heatmap" | "traffic";
+export type SceneLayerMode = "capacity" | "heatmap" | "traffic" | "expiry";
+
+export const EXPIRY_COLORS: Record<string, string> = {
+  expired: "#ef4444",
+  exp_0_30d: "#f97316",
+  exp_31_90d: "#eab308",
+  exp_90_plus: "#22c55e",
+  blocked: "#a855f7",
+  no_expiry: "#94a3b8",
+  empty: "#64748b",
+};
 
 export interface SimFleetRobot {
   id: string;
@@ -25,6 +35,11 @@ export interface TwinItem {
   sku: string;
   product_name: string;
   unit: string;
+  batch_number?: string | null;
+  expires_on?: string | null;
+  days_to_expiry?: number | null;
+  expiry_status?: string;
+  quality_status?: "released" | "blocked";
   quantity_on_hand: number;
   quantity_reserved: number;
   quantity_available: number;
@@ -35,6 +50,8 @@ export interface TwinItem {
 export interface TwinRack {
   id: string;
   code: string;
+  aisle_id?: string | null;
+  aisle_code?: string | null;
   x: number;
   y: number;
   length_m: number;
@@ -46,6 +63,7 @@ export interface TwinRack {
   reserved: number;
   utilization_pct: number;
   status: string;
+  expiry_status?: string;
   color: string;
   highlighted: boolean;
   items: TwinItem[];
@@ -61,6 +79,31 @@ export interface TwinZone {
   length_m: number;
   width_m: number;
   utilization_pct: number;
+  on_hand?: number;
+  capacity?: number;
+  released_count?: number;
+  blocked_count?: number;
+  items?: TwinItem[];
+}
+
+export interface TwinAisle {
+  id: string;
+  zone_id: string;
+  code: string;
+  x: number;
+  y_start: number;
+  y_end: number;
+  width_m: number;
+}
+
+export interface ExpirySummary {
+  expired: number;
+  exp_0_30d: number;
+  exp_31_90d: number;
+  exp_90_plus: number;
+  blocked: number;
+  no_expiry: number;
+  total_lots: number;
 }
 
 export interface DigitalObjectItem {
@@ -95,10 +138,12 @@ export interface TwinData {
     utilization_pct: number;
   };
   zones: TwinZone[];
+  aisles?: TwinAisle[];
   racks: TwinRack[];
   bins: { id: string; code: string; highlighted: boolean; on_hand: number }[];
   forklifts: { id: string; name: string; x: number; y: number; status: string }[];
   digital_objects?: DigitalObjectItem[];
+  expiry_summary?: ExpirySummary;
   matched_bin_ids: string[];
 }
 
@@ -615,19 +660,39 @@ function BlueprintFloorOverlay({ url, length, width }: { url: string; length: nu
   );
 }
 
-function ZoneOverlays({ zones }: { zones: TwinZone[] }) {
+function ZoneOverlays({
+  zones,
+  selectedZoneId,
+  onSelectZone,
+}: {
+  zones: TwinZone[];
+  selectedZoneId?: string | null;
+  onSelectZone?: (zone: TwinZone) => void;
+}) {
   return (
     <>
-      {zones.map((zone) => (
-        <mesh
-          key={zone.id}
-          position={[zone.x + zone.length_m / 2, 0.02, zone.y + zone.width_m / 2]}
-          rotation={[-Math.PI / 2, 0, 0]}
-        >
-          <planeGeometry args={[zone.length_m, zone.width_m]} />
-          <meshStandardMaterial color={ZONE_COLORS[zone.zone_type] || "#1e40af"} transparent opacity={0.12} />
-        </mesh>
-      ))}
+      {zones.map((zone) => {
+        const isSel = selectedZoneId === zone.id;
+        return (
+          <mesh
+            key={zone.id}
+            position={[zone.x + zone.length_m / 2, 0.025, zone.y + zone.width_m / 2]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            onClick={(e: ThreeEvent<MouseEvent>) => {
+              if (!onSelectZone) return;
+              e.stopPropagation();
+              onSelectZone(zone);
+            }}
+          >
+            <planeGeometry args={[zone.length_m, zone.width_m]} />
+            <meshStandardMaterial
+              color={ZONE_COLORS[zone.zone_type] || "#1e40af"}
+              transparent
+              opacity={isSel ? 0.34 : 0.14}
+            />
+          </mesh>
+        );
+      })}
     </>
   );
 }
@@ -719,6 +784,8 @@ function InstancedRacks({
             : "#64748b";
       } else if (!isSelected && layerMode === "traffic") {
         beamHex = rack.items.length >= 3 ? "#a855f7" : rack.items.length >= 1 ? "#06b6d4" : "#64748b";
+      } else if (!isSelected && layerMode === "expiry") {
+        beamHex = EXPIRY_COLORS[rack.expiry_status || "empty"] || "#64748b";
       } else if (!isSelected && rack.utilization_pct >= 85) {
         beamHex = "#ef4444";
       }
@@ -798,6 +865,8 @@ function InstancedRacks({
             tempColor.set(pct >= 75 ? "#f43f5e" : pct >= 40 ? "#fb923c" : "#facc15");
           } else if (layerMode === "traffic") {
             tempColor.set(rack.items.length >= 3 ? "#c084fc" : "#22d3ee");
+          } else if (layerMode === "expiry") {
+            tempColor.set(EXPIRY_COLORS[rack.expiry_status || "no_expiry"] || "#94a3b8");
           } else {
             // Realistic kraft cardboard palette with slight natural box-to-box tone variation
             const tones = ["#d4a373", "#c89666", "#ddb892", "#b08968"];
@@ -1050,6 +1119,8 @@ export function WarehouseScene({
   selectedObjectId = null,
   onSelectObject,
   blueprintUrl = null,
+  selectedZoneId = null,
+  onSelectZone,
 }: {
   data: TwinData;
   selectedRackId: string | null;
@@ -1076,6 +1147,8 @@ export function WarehouseScene({
   selectedObjectId?: string | null;
   onSelectObject?: (obj: DigitalObjectItem) => void;
   blueprintUrl?: string | null;
+  selectedZoneId?: string | null;
+  onSelectZone?: (zone: TwinZone) => void;
 }) {
   const wh = data.warehouse;
   const center: [number, number, number] = [wh.length_m / 2, 0, wh.width_m / 2];
@@ -1121,7 +1194,9 @@ export function WarehouseScene({
       {viewScope === "interior" && (
         <>
           {blueprintUrl && <BlueprintFloorOverlay url={blueprintUrl} length={wh.length_m} width={wh.width_m} />}
-          {visibleLayers.zones && <ZoneOverlays zones={data.zones} />}
+          {visibleLayers.zones && (
+            <ZoneOverlays zones={data.zones} selectedZoneId={selectedZoneId} onSelectZone={onSelectZone} />
+          )}
           {visibleLayers.racks && (
             <InstancedRacks
               racks={data.racks}
