@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "BayTwin"
     APP_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
+    ALLOW_PUBLIC_DEMO: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
     # Database: PostgreSQL+PostGIS in production; SQLite for zero-dependency local dev

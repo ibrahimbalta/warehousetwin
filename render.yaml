@@ -11,6 +11,8 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
+      - key: ALLOW_PUBLIC_DEMO
+        value: "true"
       - key: WORKERS
         value: "1"
       - key: CORS_ORIGINS

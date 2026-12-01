@@ -91,12 +91,18 @@ def health():
 
 @app.post(f"{settings.API_V1_PREFIX}/demo/seed")
 def trigger_demo_seed():
-    if settings.ENVIRONMENT.lower() == "production":
+    if settings.ENVIRONMENT.lower() == "production" and not settings.ALLOW_PUBLIC_DEMO:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Demo seeding is disabled in production")
     db = SessionLocal()
     try:
         res = seed_demo_workspace(db)
-        return {**res, "demo_password": DEMO_PASSWORD, "label": "DEMO WORKSPACE"}
+        return {
+            **res,
+            "email": res["demo_email"],
+            "password": DEMO_PASSWORD,
+            "demo_password": DEMO_PASSWORD,
+            "label": "DEMO WORKSPACE",
+        }
     finally:
         db.close()
 
