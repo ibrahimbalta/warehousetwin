@@ -27,6 +27,8 @@ interface ProductItem {
   min_stock: number;
   reorder_point: number;
   unit_cost?: number;
+  selling_price?: number | null;
+  supplier_name?: string | null;
   oem_codes?: string[];
   variant_info?: string | null;
   uom_conversions?: UomConv[];
@@ -46,6 +48,8 @@ export default function ProductsPage() {
     min_stock: "10",
     reorder_point: "20",
     unit_cost: "25",
+    selling_price: "",
+    supplier_name: "",
     oem_codes: "",
     variant_info: "",
     pack_unit: "",
@@ -113,6 +117,8 @@ export default function ProductsPage() {
         min_stock: Number(form.min_stock),
         reorder_point: Number(form.reorder_point),
         unit_cost: Number(form.unit_cost),
+        selling_price: form.selling_price ? Number(form.selling_price) : null,
+        supplier_name: form.supplier_name.trim() || null,
         oem_codes: oemList,
         variant_info: form.variant_info.trim() || null,
         uom_conversions: uoms,
@@ -128,6 +134,8 @@ export default function ProductsPage() {
         min_stock: "10",
         reorder_point: "20",
         unit_cost: "25",
+        selling_price: "",
+        supplier_name: "",
         oem_codes: "",
         variant_info: "",
         pack_unit: "",
@@ -235,6 +243,20 @@ export default function ProductsPage() {
                     className="bg-white"
                   />
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <Input
+                    placeholder={tr("Tedarikçi Adı (opsiyonel)", "Supplier Name (opt)")}
+                    value={form.supplier_name}
+                    onChange={(e) => setForm({ ...form, supplier_name: e.target.value })}
+                  />
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder={tr("Satış Fiyatı (opsiyonel)", "Selling Price (opt)")}
+                    value={form.selling_price}
+                    onChange={(e) => setForm({ ...form, selling_price: e.target.value })}
+                  />
+                </div>
                 <div className="grid grid-cols-3 gap-3">
                   <Input
                     type="number"
@@ -327,7 +349,13 @@ export default function ProductsPage() {
                     <TableCell className="text-xs">
                       {p.min_stock} / <span className="font-semibold text-amber-700">{p.reorder_point}</span>
                     </TableCell>
-                    <TableCell>{p.unit_cost ? formatCurrency(p.unit_cost) : "—"}</TableCell>
+                    <TableCell>
+                      {p.unit_cost ? formatCurrency(p.unit_cost) : "—"}
+                      {p.selling_price ? (
+                        <p className="text-[10px] text-emerald-700">{tr("Satış:", "Sell:")} {formatCurrency(p.selling_price)}</p>
+                      ) : null}
+                      {p.supplier_name ? <p className="text-[10px] text-slate-400">{p.supplier_name}</p> : null}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button size="sm" variant="ghost" onClick={() => setPrintLabels([toLabel(p)])} title={tr("Barkod Etiketi Yazdır", "Print Label")}>
                         <Printer className="h-3.5 w-3.5 text-slate-600" />

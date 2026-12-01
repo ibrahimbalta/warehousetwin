@@ -56,6 +56,9 @@ class ProductCreate(BaseModel):
     oem_codes: list[str] = Field(default_factory=list)
     variant_info: str | None = None
     uom_conversions: list[UomConversion] = Field(default_factory=list)
+    supplier_name: str | None = None
+    selling_price: float | None = Field(default=None, ge=0)
+    image_url: str | None = None
 
 
 class ProductUpdate(BaseModel):
@@ -72,6 +75,9 @@ class ProductUpdate(BaseModel):
     oem_codes: list[str] | None = None
     variant_info: str | None = None
     uom_conversions: list[UomConversion] | None = None
+    supplier_name: str | None = None
+    selling_price: float | None = Field(default=None, ge=0)
+    image_url: str | None = None
 
 
 class StockAdjustmentRequest(BaseModel):
@@ -141,6 +147,7 @@ def list_products(q: str | None = None, ctx: TenantContext = Depends(require("in
     result = []
     for p in prods:
         oem_codes, variant_info, uom_conversions = _extract_product_meta(p)
+        sr = p.storage_requirements if isinstance(p.storage_requirements, dict) else {}
         result.append(
             {
                 "id": p.id,
@@ -154,6 +161,9 @@ def list_products(q: str | None = None, ctx: TenantContext = Depends(require("in
                 "weight_kg": p.weight_kg,
                 "volume_m3": p.volume_m3,
                 "unit_cost": p.unit_cost,
+                "selling_price": sr.get("selling_price"),
+                "supplier_name": sr.get("supplier_name"),
+                "image_url": sr.get("image_url"),
                 "min_stock": p.min_stock,
                 "max_stock": p.max_stock,
                 "reorder_point": p.reorder_point,
@@ -175,7 +185,7 @@ def create_product(payload: ProductCreate, ctx: TenantContext = Depends(require(
     sku = payload.sku.strip().upper()
     if db.scalar(select(Product).where(Product.organization_id == ctx.org_id, Product.sku == sku)):
         raise HTTPException(status.HTTP_409_CONFLICT, f"SKU {sku} already exists")
-    data = payload.model_dump(exclude={"oem_codes", "variant_info", "uom_conversions"})
+    data = payload.model_dump(exclude={"oem_codes", "variant_info", "uom_conversions", "supplier_name", "selling_price", "image_url"})
     sr: dict = {}
     if payload.oem_codes:
         sr["oem_codes"] = [c.strip().upper() for c in payload.oem_codes if c.strip()]
@@ -183,6 +193,12 @@ def create_product(payload: ProductCreate, ctx: TenantContext = Depends(require(
         sr["variant_info"] = payload.variant_info.strip()
     if payload.uom_conversions:
         sr["uom_conversions"] = [{"unit": u.unit.strip().upper(), "factor": float(u.factor)} for u in payload.uom_conversions]
+    if payload.supplier_name and payload.supplier_name.strip():
+        sr["supplier_name"] = payload.supplier_name.strip()
+    if payload.selling_price is not None:
+        sr["selling_price"] = float(payload.selling_price)
+    if payload.image_url and payload.image_url.strip():
+        sr["image_url"] = payload.image_url.strip()
     p = Product(organization_id=ctx.org_id, **{**data, "sku": sku, "storage_requirements": sr or None})
     db.add(p)
     record_audit(db, action="product.created", organization_id=ctx.org_id, user_id=ctx.user.id, entity_type="product", details={"sku": sku})
@@ -211,6 +227,15 @@ def update_product(
     if "uom_conversions" in updates:
         raw_uoms = updates.pop("uom_conversions") or []
         sr["uom_conversions"] = [{"unit": u["unit"].strip().upper(), "factor": float(u["factor"])} for u in raw_uoms]
+    if "supplier_name" in updates:
+        sn = updates.pop("supplier_name")
+        sr["supplier_name"] = sn.strip() if isinstance(sn, str) and sn.strip() else None
+    if "selling_price" in updates:
+        sp = updates.pop("selling_price")
+        sr["selling_price"] = float(sp) if sp is not None else None
+    if "image_url" in updates:
+        iu = updates.pop("image_url")
+        sr["image_url"] = iu.strip() if isinstance(iu, str) and iu.strip() else None
     p.storage_requirements = sr or None
     for k, v in updates.items():
         setattr(p, k, v)

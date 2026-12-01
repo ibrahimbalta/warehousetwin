@@ -24,6 +24,17 @@ interface BinOpt {
   max_capacity_units?: number;
 }
 
+interface MovementRow {
+  id: string;
+  sku: string;
+  bin_code: string;
+  movement_type: string;
+  quantity_delta: number;
+  balance_after: number;
+  reason?: string | null;
+  created_at: string;
+}
+
 export function RackInspector({
   rack,
   warehouseId,
@@ -53,12 +64,25 @@ export function RackInspector({
     enabled: !!warehouseId && !!rack,
   });
 
+  const { data: whMovements = [] } = useQuery<MovementRow[]>({
+    queryKey: ["rack-movements", warehouseId],
+    queryFn: () => api.get(`/inventory/movements?warehouse_id=${warehouseId}&limit=40`),
+    enabled: !!warehouseId && !!rack,
+  });
+
   const rackBins = useMemo(() => {
     if (!rack) return [];
     const prefix = `${rack.code}-`;
     const matched = allBins.filter((b) => b.code.startsWith(prefix) || b.code === rack.code);
     return matched.length > 0 ? matched : allBins.slice(0, 12);
   }, [allBins, rack]);
+
+  const rackMovements = useMemo(() => {
+    if (!rack) return [];
+    const binCodes = new Set(rackBins.map((b) => b.code));
+    const skus = new Set(rack.items.map((it) => it.sku));
+    return whMovements.filter((m) => binCodes.has(m.bin_code) || skus.has(m.sku)).slice(0, 8);
+  }, [whMovements, rackBins, rack]);
 
   useEffect(() => {
     if (!rack) return;
@@ -98,7 +122,9 @@ export function RackInspector({
       );
       qc.invalidateQueries({ queryKey: ["digital-twin"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
-      qc.invalidateQueries({ queryKey: ["inventory"] });
+      qc.invalidateQueries({ queryKey: ["inventory-balances"] });
+      qc.invalidateQueries({ queryKey: ["inventory-movements"] });
+      qc.invalidateQueries({ queryKey: ["rack-movements", warehouseId] });
     },
     onError: (e: unknown) => {
       setMsg("");
@@ -263,6 +289,36 @@ export function RackInspector({
                 {it.last_movement_at && <p className="text-slate-500">{tr("Son hareket:", "Last movement:")} {formatDate(it.last_movement_at)}</p>}
               </div>
             ))
+          )}
+        </div>
+
+        {/* Live Recent Inventory Movements Ledger (Phase 3 Critical Sync Requirement) */}
+        <div className="space-y-1.5 border-t border-slate-200 pt-2.5 text-xs">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            {tr("Son Stok Hareketleri", "Recent Inventory Movements")} ({rackMovements.length})
+          </p>
+          {rackMovements.length === 0 ? (
+            <p className="text-[11px] text-slate-400">
+              {tr("Bu raf için kayıtlı hareket yok.", "No recorded movements for this rack yet.")}
+            </p>
+          ) : (
+            <div className="max-h-36 space-y-1.5 overflow-y-auto">
+              {rackMovements.map((m) => (
+                <div key={m.id} className="rounded border border-slate-200 bg-white px-2 py-1.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-mono font-semibold text-blue-700">{m.sku}</span>
+                    <span className={m.quantity_delta >= 0 ? "font-bold text-emerald-600" : "font-bold text-red-600"}>
+                      {m.quantity_delta >= 0 ? `+${m.quantity_delta}` : m.quantity_delta}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500">
+                    <span className="truncate font-mono">{m.bin_code}</span>
+                    <span>{formatDate(m.created_at)}</span>
+                  </div>
+                  {m.reason && <p className="truncate text-[10px] text-slate-400">{m.reason}</p>}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </CardContent>

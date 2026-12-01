@@ -91,11 +91,13 @@ def list_batches_fefo(
     ]
 
 
-# ========= CYCLE COUNTS =========
+# ========= CYCLE COUNTS (Full, Zone-Based, Blind Counting & Reconciliation) =========
 class CycleCountCreate(BaseModel):
     warehouse_id: str
     name: str = Field(min_length=2, max_length=200)
     limit_bins: int = Field(default=15, ge=1, le=200)
+    zone_id: str | None = None
+    blind_mode: bool = False
 
 
 class CycleCountCompleteLine(BaseModel):
@@ -112,40 +114,61 @@ def list_cycle_counts(ctx: TenantContext = Depends(require("inventory:read")), d
     sessions = db.scalars(
         select(CycleCountSession).where(CycleCountSession.organization_id == ctx.org_id).order_by(CycleCountSession.created_at.desc())
     ).all()
-    return [
-        {
-            "id": s.id,
-            "warehouse_id": s.warehouse_id,
-            "name": s.name,
-            "status": s.status,
-            "line_count": len(s.lines),
-            "lines": [
-                {
-                    "id": ln.id,
-                    "product_id": ln.product_id,
-                    "bin_id": ln.bin_id,
-                    "expected_qty": ln.expected_qty,
-                    "counted_qty": ln.counted_qty,
-                    "variance": ln.variance,
-                }
-                for ln in s.lines
-            ],
-            "created_at": s.created_at,
-            "completed_at": s.completed_at,
-        }
-        for s in sessions
-    ]
+    prod_map = {
+        p.id: (p.sku, p.name)
+        for p in db.scalars(select(Product).where(Product.organization_id == ctx.org_id)).all()
+    }
+    bin_map = {
+        b.id: b.code
+        for b in db.scalars(select(Bin).where(Bin.organization_id == ctx.org_id)).all()
+    }
+    out = []
+    for s in sessions:
+        is_blind = s.name.startswith("[BLIND] ")
+        hide_expected = is_blind and s.status == "open"
+        out.append(
+            {
+                "id": s.id,
+                "warehouse_id": s.warehouse_id,
+                "name": s.name,
+                "status": s.status,
+                "blind_mode": is_blind,
+                "line_count": len(s.lines),
+                "lines": [
+                    {
+                        "id": ln.id,
+                        "product_id": ln.product_id,
+                        "sku": prod_map.get(ln.product_id, ("", ""))[0],
+                        "product_name": prod_map.get(ln.product_id, ("", ""))[1],
+                        "bin_id": ln.bin_id,
+                        "bin_code": bin_map.get(ln.bin_id, ""),
+                        "expected_qty": None if hide_expected else ln.expected_qty,
+                        "counted_qty": ln.counted_qty,
+                        "variance": ln.variance,
+                    }
+                    for ln in s.lines
+                ],
+                "created_at": s.created_at,
+                "completed_at": s.completed_at,
+            }
+        )
+    return out
 
 
 @router.post("/cycle-counts", status_code=status.HTTP_201_CREATED)
 def create_cycle_count(payload: CycleCountCreate, ctx: TenantContext = Depends(require("inventory:write")), db: Session = Depends(get_db)):
     wh = ensure_warehouse_access(db, ctx.org_id, payload.warehouse_id, ctx.warehouse_scope)
-    bals = db.scalars(
-        select(InventoryBalance)
-        .where(InventoryBalance.organization_id == ctx.org_id, InventoryBalance.warehouse_id == wh.id)
-        .limit(payload.limit_bins)
-    ).all()
-    sess = CycleCountSession(organization_id=ctx.org_id, warehouse_id=wh.id, name=payload.name, created_by=ctx.user.id)
+    bal_stmt = select(InventoryBalance).where(
+        InventoryBalance.organization_id == ctx.org_id,
+        InventoryBalance.warehouse_id == wh.id,
+    )
+    if payload.zone_id:
+        bal_stmt = bal_stmt.join(Bin, Bin.id == InventoryBalance.bin_id).where(Bin.zone_id == payload.zone_id)
+    bals = db.scalars(bal_stmt.limit(payload.limit_bins)).all()
+    session_name = payload.name.strip()
+    if payload.blind_mode and not session_name.startswith("[BLIND] "):
+        session_name = f"[BLIND] {session_name}"
+    sess = CycleCountSession(organization_id=ctx.org_id, warehouse_id=wh.id, name=session_name, created_by=ctx.user.id)
     db.add(sess)
     db.flush()
     for b in bals:
@@ -159,7 +182,7 @@ def create_cycle_count(payload: CycleCountCreate, ctx: TenantContext = Depends(r
             )
         )
     db.commit()
-    return {"id": sess.id, "name": sess.name, "status": sess.status, "line_count": len(bals)}
+    return {"id": sess.id, "name": sess.name, "status": sess.status, "blind_mode": payload.blind_mode, "line_count": len(bals)}
 
 
 @router.post("/cycle-counts/{session_id}/complete")
