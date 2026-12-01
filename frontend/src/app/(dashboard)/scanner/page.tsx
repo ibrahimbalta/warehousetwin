@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ScanBarcode,
@@ -16,6 +16,10 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertTriangle,
+  Wifi,
+  WifiOff,
+  CloudUpload,
+  Trash2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,6 +28,13 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, ApiError } from "@/lib/api";
 import { useLocaleStore } from "@/lib/i18n";
+import {
+  enqueueOfflineScan,
+  loadOfflineQueue,
+  removeOfflineScan,
+  syncOfflineQueue,
+  type OfflineScanItem,
+} from "@/lib/offline-scan-queue";
 
 interface ScanProductResult {
   match_type: "product";
@@ -121,6 +132,47 @@ export default function ScannerPage() {
   const [selectedBin, setSelectedBin] = useState("");
   const [reason, setReason] = useState("Handheld scanner operation");
   const [copiedZpl, setCopiedZpl] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineScanItem[]>([]);
+  const [syncingQueue, setSyncingQueue] = useState(false);
+
+  const handleSyncQueue = useCallback(async () => {
+    setSyncingQueue(true);
+    try {
+      const res = await syncOfflineQueue((payload) => api.post("/inventory/adjust", payload));
+      setOfflineQueue(res.remaining);
+      if (res.synced > 0) {
+        setError("");
+        setSuccessMsg(
+          isTr
+            ? `${res.synced} çevrimdışı tarama işlemi sunucuya güvenle senkronize edildi.`
+            : `${res.synced} offline scan(s) synced safely to the ledger.`
+        );
+        qc.invalidateQueries({ queryKey: ["inventory-balances"] });
+        qc.invalidateQueries({ queryKey: ["inventory-movements"] });
+        qc.invalidateQueries({ queryKey: ["digital-twin"] });
+        qc.invalidateQueries({ queryKey: ["dashboard"] });
+      }
+    } finally {
+      setSyncingQueue(false);
+    }
+  }, [isTr, qc]);
+
+  useEffect(() => {
+    setOfflineQueue(loadOfflineQueue());
+    if (typeof navigator !== "undefined") setIsOnline(navigator.onLine);
+    const onOnline = () => {
+      setIsOnline(true);
+      void handleSyncQueue();
+    };
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [handleSyncQueue]);
 
   const matchTypeLabel = (mt: string) => {
     if (!isTr) return mt;
@@ -174,31 +226,81 @@ export default function ScannerPage() {
   });
 
   const moveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       if (!result || result.match_type !== "product") throw new Error(t("Önce bir ürün tarayın", "Scan a product first"));
       const binId = selectedBin || result.locations[0]?.bin_id || bins[0]?.id;
       if (!activeWh || !binId) throw new Error(t("Bir depo ve raf seçin", "Select a warehouse and bin"));
       const numericQty = Math.abs(Number(qty));
       const delta = actionType === "issue" ? -numericQty : numericQty;
-      return api.post("/inventory/movements", {
-        warehouse_id: activeWh,
-        product_id: result.id,
-        bin_id: binId,
-        movement_type: actionType,
-        quantity_delta: delta,
-        reason,
-        idempotency_key: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      });
+      const backendType: "receipt" | "issue" | "adjustment" = actionType === "receive" ? "receipt" : actionType;
+      const binCode = bins.find((b) => b.id === binId)?.code || result.locations.find((l) => l.bin_id === binId)?.bin_code || binId;
+      const idemKey = `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        const next = enqueueOfflineScan({
+          warehouse_id: activeWh,
+          product_id: result.id,
+          sku: result.sku,
+          bin_id: binId,
+          bin_code: binCode,
+          movement_type: backendType,
+          quantity_delta: delta,
+          reason,
+          idempotency_key: idemKey,
+        });
+        setOfflineQueue(next);
+        return { queuedOffline: true };
+      }
+
+      try {
+        await api.post("/inventory/adjust", {
+          warehouse_id: activeWh,
+          product_id: result.id,
+          bin_id: binId,
+          movement_type: backendType,
+          quantity_delta: delta,
+          reason,
+          idempotency_key: idemKey,
+        });
+        return { queuedOffline: false };
+      } catch (err) {
+        if (!(err instanceof ApiError)) {
+          const next = enqueueOfflineScan({
+            warehouse_id: activeWh,
+            product_id: result.id,
+            sku: result.sku,
+            bin_id: binId,
+            bin_code: binCode,
+            movement_type: backendType,
+            quantity_delta: delta,
+            reason,
+            idempotency_key: idemKey,
+          });
+          setOfflineQueue(next);
+          return { queuedOffline: true };
+        }
+        throw err;
+      }
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       setError("");
+      if (res?.queuedOffline) {
+        setSuccessMsg(
+          isTr
+            ? "Bağlantı yok: İşlem çevrimdışı kuyruğa alındı. İnternet gelince otomatik senkronize edilecek."
+            : "Offline: Action saved to offline queue. It will auto-sync when connectivity returns."
+        );
+        return;
+      }
       const actionTr = actionType === "receive" ? "yerleştirme" : actionType === "issue" ? "çıkış" : "düzeltme";
       setSuccessMsg(
         isTr
-          ? `Stok ${actionTr} hareketi değişmez deftere işlendi.`
-          : `Stock ${actionType} posted to immutable ledger.`
+          ? `Stok ${actionTr} hareketi değişmez deftere işlendi (3D İkiz güncellendi).`
+          : `Stock ${actionType} posted to immutable ledger (3D Twin updated).`
       );
-      qc.invalidateQueries({ queryKey: ["inventory"] });
+      qc.invalidateQueries({ queryKey: ["inventory-balances"] });
+      qc.invalidateQueries({ queryKey: ["inventory-movements"] });
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       if (result && result.match_type === "product") {
         scanMutation.mutate(result.sku);
@@ -281,10 +383,52 @@ export default function ScannerPage() {
             )}
           </p>
         </div>
-        <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-700">
-          {t("Mobil ve RF Terminali Hazır", "Mobile & RF Terminal Ready")}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={isOnline ? "success" : "destructive"} className="flex items-center gap-1.5">
+            {isOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+            {isOnline ? t("Çevrimiçi · PWA Hazır", "Online · PWA Ready") : t("Çevrimdışı Mod (Kuyruk Aktif)", "Offline Mode (Queue Active)")}
+          </Badge>
+          {offlineQueue.length > 0 && (
+            <Button size="sm" variant="outline" onClick={handleSyncQueue} disabled={!isOnline || syncingQueue}>
+              <CloudUpload className="mr-1.5 h-3.5 w-3.5 text-blue-600" />
+              {syncingQueue
+                ? t("Senkronize Ediliyor...", "Syncing...")
+                : t(`Kuyruğu Senkronize Et (${offlineQueue.length})`, `Sync Queue (${offlineQueue.length})`)}
+            </Button>
+          )}
+        </div>
       </div>
+
+      {/* Offline Queue Panel (only shown when queued scans exist) */}
+      {offlineQueue.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center justify-between text-sm text-amber-900">
+              <span>{t(`Bekleyen Çevrimdışı Taramalar (${offlineQueue.length})`, `Pending Offline Scans (${offlineQueue.length})`)}</span>
+              <Button size="sm" onClick={handleSyncQueue} disabled={!isOnline || syncingQueue} className="h-7 text-xs">
+                <CloudUpload className="mr-1.5 h-3.5 w-3.5" />
+                {t("Şimdi Gönder", "Sync Now")}
+              </Button>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1.5">
+            {offlineQueue.map((item) => (
+              <div key={item.id} className="flex items-center justify-between rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs">
+                <div>
+                  <span className="font-mono font-bold text-blue-700">{item.sku}</span>
+                  <span className="mx-2 text-slate-400">→</span>
+                  <span className="font-mono text-slate-700">{item.bin_code}</span>
+                  <span className="ml-2 font-semibold">{item.quantity_delta >= 0 ? `+${item.quantity_delta}` : item.quantity_delta}</span>
+                  {item.last_error && <p className="text-[10px] text-red-600">{item.last_error}</p>}
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => setOfflineQueue(removeOfflineScan(item.id))}>
+                  <Trash2 className="h-3.5 w-3.5 text-slate-500" />
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Scanner Input Bar */}
       <Card className="border-blue-200 bg-blue-50/40">
