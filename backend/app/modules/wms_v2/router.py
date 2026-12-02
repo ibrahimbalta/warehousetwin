@@ -20,7 +20,13 @@ from app.modules.inventory.service import apply_stock_movement
 from app.modules.orders.models import Order, OrderLine
 from app.modules.warehouses.models import Bin, Warehouse
 from app.modules.warehouses.service import ensure_warehouse_access
-from app.modules.wms_v2.models import ApprovalRequest, CycleCountLine, CycleCountSession, InTransitTransfer
+from app.modules.wms_v2.models import (
+    ApprovalRequest,
+    CycleCountLine,
+    CycleCountSession,
+    InTransitTransfer,
+    WarehouseTask,
+)
 
 router = APIRouter(prefix="/wms", tags=["Enterprise WMS V2.0"])
 
@@ -692,3 +698,120 @@ def receive_e_waybill(
         "unmatched_skus": unmatched_skus,
         "putaway_plan": putaway_plan,
     }
+
+
+# ========= FLOOR TASKS (3D DIGITAL TWIN <-> MOBILE PWA SYNC) =========
+class WarehouseTaskCreate(BaseModel):
+    warehouse_id: str
+    task_type: str = Field(pattern="^(putaway|pick|count|transfer)$")
+    title: str = Field(min_length=2, max_length=200)
+    priority: str = Field(default="normal", pattern="^(normal|high|urgent)$")
+    product_id: str | None = None
+    from_bin_id: str | None = None
+    to_bin_id: str | None = None
+    quantity: float = Field(default=1.0, gt=0)
+    assigned_to: str | None = None
+    notes: str | None = None
+
+
+@router.get("/tasks")
+def list_warehouse_tasks(
+    warehouse_id: str | None = None,
+    status_filter: str | None = Query(default=None, alias="status"),
+    ctx: TenantContext = Depends(require("inventory:read")),
+    db: Session = Depends(get_db),
+):
+    stmt = select(WarehouseTask).where(WarehouseTask.organization_id == ctx.org_id)
+    if warehouse_id:
+        ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+        stmt = stmt.where(WarehouseTask.warehouse_id == warehouse_id)
+    if status_filter:
+        stmt = stmt.where(WarehouseTask.status == status_filter)
+    tasks = db.scalars(stmt.order_by(WarehouseTask.created_at.desc()).limit(100)).all()
+    bin_ids = {t.from_bin_id for t in tasks if t.from_bin_id} | {t.to_bin_id for t in tasks if t.to_bin_id}
+    prod_ids = {t.product_id for t in tasks if t.product_id}
+    bins_map = {b.id: b.code for b in db.scalars(select(Bin).where(Bin.id.in_(list(bin_ids)))).all()} if bin_ids else {}
+    prods_map = {p.id: p for p in db.scalars(select(Product).where(Product.id.in_(list(prod_ids)))).all()} if prod_ids else {}
+    return [
+        {
+            "id": t.id,
+            "warehouse_id": t.warehouse_id,
+            "task_type": t.task_type,
+            "status": t.status,
+            "priority": t.priority,
+            "title": t.title,
+            "product_id": t.product_id,
+            "sku": prods_map[t.product_id].sku if t.product_id in prods_map else None,
+            "product_name": prods_map[t.product_id].name if t.product_id in prods_map else None,
+            "from_bin_id": t.from_bin_id,
+            "from_bin_code": bins_map.get(t.from_bin_id) if t.from_bin_id else None,
+            "to_bin_id": t.to_bin_id,
+            "to_bin_code": bins_map.get(t.to_bin_id) if t.to_bin_id else None,
+            "quantity": t.quantity,
+            "assigned_to": t.assigned_to,
+            "completed_by": t.completed_by,
+            "completed_at": t.completed_at,
+            "notes": t.notes,
+            "created_at": t.created_at,
+        }
+        for t in tasks
+    ]
+
+
+@router.post("/tasks", status_code=status.HTTP_201_CREATED)
+def create_warehouse_task(
+    payload: WarehouseTaskCreate,
+    ctx: TenantContext = Depends(require("inventory:write")),
+    db: Session = Depends(get_db),
+):
+    ensure_warehouse_access(db, ctx.org_id, payload.warehouse_id, ctx.warehouse_scope)
+    task = WarehouseTask(
+        organization_id=ctx.org_id,
+        warehouse_id=payload.warehouse_id,
+        task_type=payload.task_type,
+        priority=payload.priority,
+        title=payload.title,
+        product_id=payload.product_id,
+        from_bin_id=payload.from_bin_id,
+        to_bin_id=payload.to_bin_id,
+        quantity=payload.quantity,
+        assigned_to=payload.assigned_to,
+        notes=payload.notes,
+    )
+    db.add(task)
+    db.flush()
+    record_audit(
+        db,
+        action="wms.task_created",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="warehouse_task",
+        entity_id=task.id,
+        details={"task_type": task.task_type, "title": task.title},
+    )
+    db.commit()
+    return {"id": task.id, "status": task.status, "title": task.title, "task_type": task.task_type}
+
+
+@router.patch("/tasks/{task_id}/complete")
+def complete_warehouse_task(
+    task_id: str,
+    ctx: TenantContext = Depends(require("inventory:write")),
+    db: Session = Depends(get_db),
+):
+    task = db.scalar(select(WarehouseTask).where(WarehouseTask.id == task_id, WarehouseTask.organization_id == ctx.org_id))
+    if not task:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
+    task.status = "completed"
+    task.completed_by = ctx.user.id
+    task.completed_at = utc_now()
+    record_audit(
+        db,
+        action="wms.task_completed",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="warehouse_task",
+        entity_id=task.id,
+    )
+    db.commit()
+    return {"id": task.id, "status": task.status, "completed_at": task.completed_at}

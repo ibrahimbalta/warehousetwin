@@ -16,6 +16,7 @@ from app.modules.inventory.models import (
     InventoryMovement,
     Product,
     ProductCategory,
+    SerialNumber,
 )
 from app.modules.tenants.models import Notification
 from app.modules.warehouses.models import Bin
@@ -34,6 +35,7 @@ def apply_stock_movement(
     reserved_delta: float = 0.0,
     batch_number: str | None = None,
     expires_on: date | None = None,
+    serial_number: str | None = None,
     reference_type: str | None = None,
     reference_id: str | None = None,
     reason: str | None = None,
@@ -116,6 +118,38 @@ def apply_stock_movement(
     balance.quantity_on_hand = new_on_hand
     balance.quantity_reserved = new_reserved
     balance.last_movement_at = now
+
+    # Atomic SerialNumber tracking when serial_number is provided
+    if serial_number and serial_number.strip():
+        sn_code = serial_number.strip()
+        sn = db.scalar(
+            select(SerialNumber).where(
+                SerialNumber.organization_id == org_id,
+                SerialNumber.product_id == product.id,
+                SerialNumber.serial == sn_code,
+            )
+        )
+        if quantity_delta > 0:
+            if sn and sn.status == "in_stock" and sn.bin_id != bin_row.id:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    f"Serial {sn_code} is already in stock in another bin",
+                )
+            if sn is None:
+                sn = SerialNumber(
+                    organization_id=org_id,
+                    product_id=product.id,
+                    serial=sn_code,
+                    bin_id=bin_row.id,
+                    status="in_stock",
+                )
+                db.add(sn)
+            else:
+                sn.bin_id = bin_row.id
+                sn.status = "in_stock"
+        elif quantity_delta < 0 and sn is not None:
+            sn.status = "shipped"
+            sn.bin_id = None
 
     movement = InventoryMovement(
         organization_id=org_id,

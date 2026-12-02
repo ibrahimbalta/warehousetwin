@@ -88,6 +88,7 @@ class StockAdjustmentRequest(BaseModel):
     quantity_delta: float
     batch_number: str | None = None
     expires_on: date | None = None
+    serial_number: str | None = None
     reason: str | None = None
     idempotency_key: str | None = None
     override_fefo: bool = False
@@ -397,6 +398,7 @@ def adjust_inventory(
         quantity_delta=delta,
         batch_number=payload.batch_number,
         expires_on=payload.expires_on,
+        serial_number=payload.serial_number,
         reference_type="manual_adjustment",
         reason=payload.reason,
         user_id=ctx.user.id,

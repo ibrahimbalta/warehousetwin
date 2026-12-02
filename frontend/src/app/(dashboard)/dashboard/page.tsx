@@ -12,12 +12,21 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { useT, useLocaleStore } from "@/lib/i18n";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 
 interface DashboardData {
-  kpis: Record<string, number>;
+  kpis: Record<string, number | null>;
   daily_movements: { date: string; inbound: number; outbound: number }[];
   warehouse_utilization: { code: string; name: string; on_hand: number; capacity: number; utilization_pct: number }[];
+  staff_performance?: {
+    user_id: string;
+    full_name: string;
+    email: string;
+    movement_count: number;
+    inbound_units: number;
+    outbound_units: number;
+    total_units: number;
+  }[];
   generated_at: string;
 }
 
@@ -36,11 +45,12 @@ const KPI_CONFIG = [
   { key: "outbound_completion_pct", labelKey: "kpi.outboundComp", icon: CheckCircle2, color: "bg-rose-50 text-rose-600", fmt: "pct" },
 ] as const;
 
-function fmt(value: number, f?: string) {
-  if (f === "pct") return `${value.toFixed(1)}%`;
-  if (f === "usd") return `$${formatNumber(Math.round(value))}`;
-  if (f === "x") return `${value.toFixed(2)}x`;
-  return formatNumber(value);
+function fmt(value: number | null | undefined, f?: string) {
+  const v = value ?? 0;
+  if (f === "pct") return `${v.toFixed(1)}%`;
+  if (f === "usd") return formatCurrency(Math.round(v));
+  if (f === "x") return `${v.toFixed(2)}x`;
+  return formatNumber(v);
 }
 
 export default function DashboardPage() {
@@ -163,6 +173,65 @@ export default function DashboardPage() {
               </ResponsiveContainer>
             ) : (
               <p className="py-10 text-center text-sm text-slate-500">{isTr ? "Seçili dönemde stok hareketi yok" : "No movements in the selected period"}</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Real DB Staff Performance & Cycle-Count Stock Accuracy */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base text-slate-900">
+              {isTr ? "Stok Doğruluk Oranı" : "Inventory Accuracy"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {data.kpis.stock_accuracy_pct !== null && data.kpis.stock_accuracy_pct !== undefined ? (
+              <>
+                <p className="text-4xl font-extrabold text-emerald-600">%{data.kpis.stock_accuracy_pct}</p>
+                <p className="text-xs text-slate-500">
+                  {isTr ? "Tamamlanan periyodik raf sayımlarından hesaplandı." : "Calculated from completed cycle count variances."}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-2xl font-bold text-slate-400">—</p>
+                <p className="text-xs text-slate-500">
+                  {isTr ? "Henüz tamamlanmış raf sayımı yok (gerçek sayım yapılınca hesaplanır)." : "No completed cycle counts yet."}
+                </p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="text-base text-slate-900">
+              {isTr ? "Personel Performansı (Son 30 Gün · Gerçek Hareketler)" : "Staff Performance (Last 30d · Live Ledger)"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {data.staff_performance && data.staff_performance.length > 0 ? (
+              <div className="space-y-2">
+                {data.staff_performance.slice(0, 6).map((st) => (
+                  <div key={st.user_id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
+                    <div>
+                      <p className="font-semibold text-slate-900">{st.full_name}</p>
+                      <p className="text-[11px] text-slate-500">{st.email}</p>
+                    </div>
+                    <div className="flex items-center gap-4 text-right font-mono">
+                      <span><b>{st.movement_count}</b> {isTr ? "işlem" : "ops"}</span>
+                      <span className="text-emerald-700">+{formatNumber(st.inbound_units)}</span>
+                      <span className="text-blue-700">-{formatNumber(st.outbound_units)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="py-6 text-center text-xs text-slate-400">
+                {isTr ? "Son 30 günde kayıtlı personel hareketi bulunamadı." : "No recorded staff movements in the last 30 days."}
+              </p>
             )}
           </CardContent>
         </Card>

@@ -60,3 +60,23 @@ class ApprovalRequest(UUIDMixin, TimestampMixin, TenantMixin, Base):
     decided_by: Mapped[str | None] = mapped_column(String(36))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decision_note: Mapped[str | None] = mapped_column(Text)
+
+
+class WarehouseTask(UUIDMixin, TimestampMixin, TenantMixin, Base):
+    """Operational floor task synchronized between 3D Digital Twin and Mobile PWA Scanner."""
+
+    __tablename__ = "warehouse_tasks"
+
+    warehouse_id: Mapped[str] = mapped_column(String(36), ForeignKey("warehouses.id", ondelete="CASCADE"), index=True)
+    task_type: Mapped[str] = mapped_column(String(24), nullable=False)  # putaway | pick | count | transfer
+    status: Mapped[str] = mapped_column(String(24), default="open", nullable=False)  # open | in_progress | completed | cancelled
+    priority: Mapped[str] = mapped_column(String(16), default="normal", nullable=False)  # normal | high | urgent
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    product_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("products.id", ondelete="SET NULL"))
+    from_bin_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("bins.id", ondelete="SET NULL"))
+    to_bin_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("bins.id", ondelete="SET NULL"))
+    quantity: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    assigned_to: Mapped[str | None] = mapped_column(String(36))
+    completed_by: Mapped[str | None] = mapped_column(String(36))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notes: Mapped[str | None] = mapped_column(Text)

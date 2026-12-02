@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Package, Plus, Minus, RefreshCw, Trash2, RotateCw, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Copy, ArrowLeftRight } from "lucide-react";
+import { Package, Plus, Minus, RefreshCw, Trash2, RotateCw, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Copy, ArrowLeftRight, ClipboardList } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -174,6 +174,27 @@ export function RackInspector({
       qc.invalidateQueries({ queryKey: ["warehouse-bins", warehouseId] });
     },
     onError: (e: unknown) => setErr(e instanceof ApiError ? e.message : tr("Raf çoğaltılamadı.", "Failed to duplicate rack.")),
+  });
+
+  const assignTask = useMutation({
+    mutationFn: (taskType: "count" | "pick" | "putaway") => {
+      const label = taskType === "count" ? tr("Raf Sayımı", "Cycle Count") : taskType === "pick" ? tr("Sipariş Toplama", "Pick Task") : tr("Raf Yerleştirme", "Putaway");
+      return api.post("/wms/tasks", {
+        warehouse_id: warehouseId,
+        task_type: taskType,
+        priority: "high",
+        title: `${rack?.code} — ${label}`,
+        product_id: productId || undefined,
+        from_bin_id: binId || undefined,
+        quantity: Math.max(1, Number(qty) || 1),
+      });
+    },
+    onSuccess: () => {
+      setErr("");
+      setMsg(tr("Görev mobil barkod terminaline gönderildi!", "Task dispatched to mobile scanner queue!"));
+      qc.invalidateQueries({ queryKey: ["wms-floor-tasks"] });
+    },
+    onError: (e: unknown) => setErr(e instanceof ApiError ? e.message : tr("Görev oluşturulamadı.", "Failed to create task.")),
   });
 
   const transferStock = useMutation({
@@ -397,6 +418,31 @@ export function RackInspector({
               <ArrowLeftRight className="mr-1.5 h-3 w-3 text-blue-600" />
               {tr("Başka Rafa Taşı (Transfer)", "Move to Another Bin")}
             </Button>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 border-indigo-200 bg-white text-[11px] text-indigo-700 hover:bg-indigo-50"
+                disabled={assignTask.isPending}
+                onClick={() => assignTask.mutate("count")}
+              >
+                <ClipboardList className="mr-1 h-3 w-3" />
+                {tr("Sayım Görevi Ata", "Assign Count")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 border-indigo-200 bg-white text-[11px] text-indigo-700 hover:bg-indigo-50"
+                disabled={assignTask.isPending}
+                onClick={() => assignTask.mutate("pick")}
+              >
+                <ClipboardList className="mr-1 h-3 w-3" />
+                {tr("Toplama Görevi", "Assign Pick")}
+              </Button>
+            </div>
 
             {transferMode && (
               <div className="space-y-1.5 rounded-md border border-blue-200 bg-white p-2">

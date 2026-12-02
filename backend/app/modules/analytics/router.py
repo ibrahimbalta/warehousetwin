@@ -14,7 +14,9 @@ from app.core.security import utc_now
 from app.db.session import get_db
 from app.modules.inventory.models import InventoryBalance, InventoryMovement, Product
 from app.modules.orders.models import Order
+from app.modules.tenants.models import User
 from app.modules.warehouses.models import Bin, Warehouse
+from app.modules.wms_v2.models import CycleCountLine, CycleCountSession
 
 router = APIRouter(prefix="/analytics", tags=["Analytics & Reports"])
 
@@ -117,6 +119,59 @@ def get_analytics_dashboard(
     active_out_prods = {m.product_id for m in movements if m.quantity_delta < 0}
     slow_moving_count = sum(1 for p in all_prods if sku_totals.get(p.id, 0.0) > 0 and p.id not in active_out_prods)
 
+    # Real Stock Accuracy % from completed cycle count lines (never hardcoded!)
+    cc_stmt = (
+        select(CycleCountLine)
+        .join(CycleCountSession, CycleCountSession.id == CycleCountLine.session_id)
+        .where(
+            CycleCountLine.organization_id == ctx.org_id,
+            CycleCountLine.counted_qty.is_not(None),
+        )
+    )
+    if warehouse_id:
+        cc_stmt = cc_stmt.where(CycleCountSession.warehouse_id == warehouse_id)
+    cc_lines = db.scalars(cc_stmt).all()
+    if cc_lines:
+        total_expected = sum(abs(float(ln.expected_qty)) for ln in cc_lines)
+        total_abs_var = sum(abs(float(ln.variance)) for ln in cc_lines)
+        stock_accuracy_pct: float | None = (
+            round(max(0.0, (1.0 - (total_abs_var / total_expected)) * 100.0), 1) if total_expected > 0 else 100.0
+        )
+    else:
+        stock_accuracy_pct = None
+
+    # Real Staff Performance from InventoryMovement user_id records
+    user_ids = {m.user_id for m in movements if m.user_id}
+    users_map = {
+        u.id: u
+        for u in (db.scalars(select(User).where(User.id.in_(list(user_ids)))).all() if user_ids else [])
+    }
+    staff_agg: dict[str, dict] = {}
+    for m in movements:
+        if not m.user_id:
+            continue
+        u = users_map.get(m.user_id)
+        rec = staff_agg.setdefault(
+            m.user_id,
+            {
+                "user_id": m.user_id,
+                "full_name": u.full_name if u else "System",
+                "email": u.email if u else "",
+                "movement_count": 0,
+                "inbound_units": 0.0,
+                "outbound_units": 0.0,
+                "total_units": 0.0,
+            },
+        )
+        rec["movement_count"] += 1
+        qty_abs = abs(float(m.quantity_delta))
+        rec["total_units"] = round(rec["total_units"] + qty_abs, 2)
+        if m.quantity_delta > 0:
+            rec["inbound_units"] = round(rec["inbound_units"] + qty_abs, 2)
+        elif m.quantity_delta < 0:
+            rec["outbound_units"] = round(rec["outbound_units"] + qty_abs, 2)
+    staff_performance = sorted(staff_agg.values(), key=lambda x: x["movement_count"], reverse=True)[:15]
+
     return {
         "kpis": {
             "total_inventory_units": round(total_on_hand, 2),
@@ -131,10 +186,11 @@ def get_analytics_dashboard(
             "inventory_turnover": turnover,
             "low_stock_alerts": low_stock_alerts,
             "slow_moving_skus": slow_moving_count,
-            "stock_accuracy_pct": 99.4,
+            "stock_accuracy_pct": stock_accuracy_pct,
         },
         "daily_movements": daily_series,
         "warehouse_utilization": wh_chart,
+        "staff_performance": staff_performance,
         "generated_at": utc_now().isoformat(),
     }
 

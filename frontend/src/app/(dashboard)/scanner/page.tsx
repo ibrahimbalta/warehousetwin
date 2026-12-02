@@ -20,6 +20,9 @@ import {
   WifiOff,
   CloudUpload,
   Trash2,
+  Camera,
+  X,
+  ClipboardList,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -118,6 +121,46 @@ export default function ScannerPage() {
   const t = (trText: string, enText: string) => (isTr ? trText : enText);
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  }, []);
+
+  useEffect(() => () => stopCamera(), [stopCamera]);
+
+  interface FloorTask {
+    id: string;
+    task_type: string;
+    priority: string;
+    title: string;
+    sku?: string | null;
+    product_name?: string | null;
+    from_bin_code?: string | null;
+    to_bin_code?: string | null;
+    quantity: number;
+  }
+
+  const { data: openTasks = [] } = useQuery<FloorTask[]>({
+    queryKey: ["wms-floor-tasks"],
+    queryFn: () => api.get("/wms/tasks?status=open"),
+    refetchInterval: 15_000,
+  });
+
+  const completeTask = useMutation({
+    mutationFn: (id: string) => api.patch(`/wms/tasks/${id}/complete`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["wms-floor-tasks"] });
+      setSuccessMsg(t("Görev tamamlandı olarak işaretlendi.", "Task marked as completed."));
+    },
+  });
 
   const [code, setCode] = useState("");
   const [result, setResult] = useState<ScanResult | null>(null);
@@ -430,9 +473,140 @@ export default function ScannerPage() {
         </Card>
       )}
 
+      {/* Mobile Floor Task Queue (Synchronized with 3D Digital Twin) */}
+      {openTasks.length > 0 && (
+        <Card className="border-indigo-200 bg-indigo-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center justify-between text-sm text-indigo-950">
+              <span className="flex items-center gap-2">
+                <ClipboardList className="h-4 w-4 text-indigo-600" />
+                {t(`Açık Personel Görevleri (${openTasks.length})`, `Open Floor Tasks (${openTasks.length})`)}
+              </span>
+              <Badge variant="outline" className="bg-white text-[10px]">3D Senkron</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {openTasks.slice(0, 8).map((tk) => (
+              <div key={tk.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-white p-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant={tk.priority === "urgent" ? "destructive" : tk.priority === "high" ? "warning" : "outline"} className="text-[10px] uppercase">
+                      {tk.task_type}
+                    </Badge>
+                    <p className="truncate text-sm font-bold text-slate-900">{tk.title}</p>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {tk.sku ? `SKU: ${tk.sku} · ` : ""}
+                    {tk.from_bin_code ? `${t("Raf:", "Bin:")} ${tk.from_bin_code} · ` : ""}
+                    {t("Adet:", "Qty:")} <b>{tk.quantity}</b>
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  {tk.sku && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9 px-3 text-xs"
+                      onClick={() => {
+                        setCode(tk.sku || "");
+                        scanMutation.mutate(tk.sku || "");
+                      }}
+                    >
+                      <Search className="mr-1 h-3.5 w-3.5" />
+                      {t("Tara", "Load")}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    className="h-9 bg-emerald-600 px-3 text-xs text-white hover:bg-emerald-700"
+                    disabled={completeTask.isPending}
+                    onClick={() => completeTask.mutate(tk.id)}
+                  >
+                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                    {t("Tamamla", "Complete")}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Live Mobile Camera Barcode Scanner */}
+      {cameraActive && (
+        <Card className="overflow-hidden border-blue-300 bg-slate-950 text-white">
+          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs">
+            <span className="flex items-center gap-2 font-semibold">
+              <Camera className="h-4 w-4 text-emerald-400" />
+              {t("Kamerayı barkoda veya QR koda tutun...", "Point camera at barcode or QR code...")}
+            </span>
+            <Button size="sm" variant="ghost" className="h-7 text-white hover:bg-slate-800" onClick={stopCamera}>
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="relative flex justify-center bg-black">
+            <video ref={videoRef} autoPlay playsInline muted className="max-h-64 w-full object-cover" />
+            <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-emerald-400/80" />
+          </div>
+          {cameraError && <p className="p-2 text-center text-xs text-amber-300">{cameraError}</p>}
+        </Card>
+      )}
+
       {/* Scanner Input Bar */}
       <Card className="border-blue-200 bg-blue-50/40">
-        <CardContent className="pt-6">
+        <CardContent className="space-y-3 pt-6">
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              size="sm"
+              variant={cameraActive ? "destructive" : "default"}
+              className="h-10 gap-2 text-xs font-bold"
+              onClick={async () => {
+                if (cameraActive) {
+                  stopCamera();
+                  return;
+                }
+                setCameraError("");
+                try {
+                  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+                  streamRef.current = stream;
+                  setCameraActive(true);
+                  setTimeout(() => {
+                    if (videoRef.current) videoRef.current.srcObject = stream;
+                  }, 80);
+                  const BD = (window as unknown as { BarcodeDetector?: new (opts?: { formats?: string[] }) => { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
+                  if (!BD) {
+                    setCameraError(t("Tarayıcınız yerleşik barkod okuyucuyu desteklemiyor — Chrome/Android kullanın veya kodu elle girin.", "Native BarcodeDetector not supported in this browser — use Chrome on Android or type code below."));
+                    return;
+                  }
+                  const detector = new BD({ formats: ["ean_13", "ean_8", "code_128", "code_39", "qr_code", "upc_a"] });
+                  const tick = async () => {
+                    if (!streamRef.current || !videoRef.current) return;
+                    try {
+                      const codes = await detector.detect(videoRef.current);
+                      if (codes.length > 0 && codes[0].rawValue) {
+                        const val = codes[0].rawValue;
+                        stopCamera();
+                        setCode(val);
+                        scanMutation.mutate(val);
+                        return;
+                      }
+                    } catch {
+                      /* frame not ready */
+                    }
+                    if (streamRef.current) requestAnimationFrame(tick);
+                  };
+                  requestAnimationFrame(tick);
+                } catch {
+                  setCameraError(t("Kamera izni alınamadı veya cihazda kamera bulunamadı.", "Camera permission denied or no camera available."));
+                  setCameraActive(true);
+                }
+              }}
+            >
+              <Camera className="h-4 w-4" />
+              {cameraActive ? t("Kamerayı Kapat", "Close Camera") : t("Kamera İle Barkod Tara", "Scan with Phone Camera")}
+            </Button>
+          </div>
           <form onSubmit={handleScan} className="flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
