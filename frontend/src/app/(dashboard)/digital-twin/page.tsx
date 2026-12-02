@@ -350,12 +350,13 @@ export default function DigitalTwinPage() {
     e.preventDefault();
     if (!twinData || !searchQuery.trim()) return;
     const q = searchQuery.trim().toLowerCase();
-    const matchedRack = twinData.racks.find(
+    const matchedRacks = twinData.racks.filter(
       (r) =>
         r.code.toLowerCase().includes(q) ||
         r.highlighted ||
         r.items.some((it) => it.sku.toLowerCase().includes(q) || it.product_name.toLowerCase().includes(q))
     );
+    const matchedRack = matchedRacks[0];
     if (matchedRack) {
       setViewScope("interior");
       setFollowPackage(false);
@@ -363,9 +364,44 @@ export default function DigitalTwinPage() {
       setEditX(String(matchedRack.x));
       setEditY(String(matchedRack.y));
       setRightPanel("rack");
+      setAiHighlightIds(new Set(matchedRacks.map((r) => r.id)));
       setFocusTarget([matchedRack.x + matchedRack.length_m / 2, matchedRack.height_m / 2, matchedRack.y + matchedRack.depth_m / 2]);
+      toast.success(
+        isTr
+          ? `${matchedRack.code} rafına odaklandı (${matchedRacks.length} eşleşen raf)`
+          : `Focused on rack ${matchedRack.code} (${matchedRacks.length} match)`
+      );
+    } else {
+      toast.warning(
+        isTr
+          ? `Bu depoda "${searchQuery.trim()}" için kayıtlı raf bulunamadı.`
+          : `No rack found matching "${searchQuery.trim()}" in this warehouse.`
+      );
     }
   };
+
+  // Auto-focus 3D camera when opened via Global Search (?q=SKU)
+  useEffect(() => {
+    if (!twinData || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const qParam = params.get("q")?.trim();
+    if (!qParam) return;
+    setSearchQuery(qParam);
+    const q = qParam.toLowerCase();
+    const matchedRacks = twinData.racks.filter(
+      (r) =>
+        r.code.toLowerCase().includes(q) ||
+        r.items.some((it) => it.sku.toLowerCase().includes(q) || it.product_name.toLowerCase().includes(q))
+    );
+    if (matchedRacks[0]) {
+      const r = matchedRacks[0];
+      setViewScope("interior");
+      setSelectedRack(r);
+      setRightPanel("rack");
+      setAiHighlightIds(new Set(matchedRacks.map((x) => x.id)));
+      setFocusTarget([r.x + r.length_m / 2, r.height_m / 2, r.y + r.depth_m / 2]);
+    }
+  }, [twinData]);
 
   const handleSelectRack = useCallback((r: TwinRack) => {
     setSelectedRack(r);
@@ -763,6 +799,15 @@ export default function DigitalTwinPage() {
         </div>
 
         <div className="flex shrink-0 flex-nowrap items-center gap-1.5 md:flex-wrap">
+          <form onSubmit={handleSearchSubmit} className="relative hidden w-40 lg:block">
+            <Search className={`absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={isTr ? "SKU / raf bul..." : "Find SKU / rack..."}
+              className={`h-8 pl-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}
+            />
+          </form>
           <Button
             size="sm"
             variant={buildMode ? "default" : "outline"}

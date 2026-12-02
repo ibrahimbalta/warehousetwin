@@ -174,7 +174,7 @@ export function GlobalCommandSearch() {
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => navigate("/inventory")}
+                        onClick={() => navigate(`/digital-twin?q=${encodeURIComponent(p.sku)}`)}
                         className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition hover:bg-blue-50"
                       >
                         <span className="flex min-w-0 items-center gap-2">
