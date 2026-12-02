@@ -22,45 +22,45 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useAuthStore, canViewFinancials } from "@/lib/auth-store";
-import { useLocaleStore } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { PwaDownloadBanner } from "@/components/pwa/pwa-install";
 
 export default function MorePage() {
-  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const t = useT();
   const { user, organizations, activeOrgId, logout } = useAuthStore();
   const activeOrg = organizations.find((o) => o.id === activeOrgId) || organizations[0];
   const isManager = canViewFinancials(activeOrg?.role);
 
   const sections = [
     {
-      title: isTr ? "Depo Operasyonları" : "Warehouse Operations",
+      title: t("more.ops"),
       items: [
-        { href: "/warehouses", icon: Warehouse, label: isTr ? "Depolarım (Yeni Depo Ekle)" : "Warehouses (Add New)", color: "bg-blue-100 text-blue-700" },
-        { href: "/inbound", icon: ArrowDownToLine, label: isTr ? "Mal Kabul (Stok Giriş)" : "Receiving (Stock In)", color: "bg-emerald-100 text-emerald-700" },
-        { href: "/outbound", icon: ArrowUpFromLine, label: isTr ? "Sevkiyat (Stok Çıkış)" : "Shipping (Stock Out)", color: "bg-rose-100 text-rose-700" },
-        { href: "/pick-pack", icon: PackageCheck, label: isTr ? "Sipariş Toplama & Paketleme" : "Picking & Packing", color: "bg-blue-100 text-blue-700" },
-        { href: "/wms-operations", icon: ClipboardList, label: isTr ? "WMS Operasyon Merkezi" : "WMS Operations Hub", color: "bg-indigo-100 text-indigo-700" },
-        { href: "/orders", icon: ShoppingCart, label: isTr ? "Siparişler" : "Orders", color: "bg-violet-100 text-violet-700" },
+        { href: "/warehouses", icon: Warehouse, label: t("nav.warehousesAdd"), color: "bg-blue-100 text-blue-700" },
+        { href: "/inbound", icon: ArrowDownToLine, label: t("more.receiving"), color: "bg-emerald-100 text-emerald-700" },
+        { href: "/outbound", icon: ArrowUpFromLine, label: t("more.shipping"), color: "bg-rose-100 text-rose-700" },
+        { href: "/pick-pack", icon: PackageCheck, label: t("more.pickPack"), color: "bg-blue-100 text-blue-700" },
+        { href: "/wms-operations", icon: ClipboardList, label: t("more.wmsHub"), color: "bg-indigo-100 text-indigo-700" },
+        { href: "/orders", icon: ShoppingCart, label: t("more.orders"), color: "bg-violet-100 text-violet-700" },
       ],
     },
     {
-      title: isTr ? "Stok & Raporlar" : "Inventory & Reports",
+      title: t("more.inventoryReports"),
       items: [
-        { href: "/reports", icon: ArrowRightLeft, label: isTr ? "Stok Hareketleri & Geçmiş" : "Stock Movements & History", color: "bg-sky-100 text-sky-700" },
-        { href: "/products", icon: Boxes, label: isTr ? "Ürün Kataloğu & Etiketler" : "Products & Labels", color: "bg-amber-100 text-amber-700" },
-        { href: "/analytics", icon: FileText, label: isTr ? "Yönetici Analitiği" : "Executive Analytics", color: "bg-teal-100 text-teal-700" },
-        { href: "/ai-assistant", icon: Bot, label: isTr ? "AI Depo Asistanı" : "AI Warehouse Assistant", color: "bg-purple-100 text-purple-700" },
+        { href: "/reports", icon: ArrowRightLeft, label: t("more.movements"), color: "bg-sky-100 text-sky-700" },
+        { href: "/products", icon: Boxes, label: t("nav.productsLabels"), color: "bg-amber-100 text-amber-700" },
+        { href: "/analytics", icon: FileText, label: t("more.analytics"), color: "bg-teal-100 text-teal-700" },
+        { href: "/ai-assistant", icon: Bot, label: t("more.aiAssistant"), color: "bg-purple-100 text-purple-700" },
       ],
     },
     {
-      title: isTr ? "Sistem & Hesap" : "System & Account",
+      title: t("more.system"),
       items: [
         ...(isManager
-          ? [{ href: "/team", icon: Users, label: isTr ? "Ekip & Depocu Yetkileri" : "Team & Staff Roles", color: "bg-indigo-100 text-indigo-700" }]
+          ? [{ href: "/team", icon: Users, label: t("nav.teamRoles"), color: "bg-indigo-100 text-indigo-700" }]
           : []),
-        { href: "/notifications", icon: Bell, label: isTr ? "Bildirimler & Alarmlar" : "Notifications & Alerts", color: "bg-orange-100 text-orange-700" },
-        { href: "/integrations", icon: Plug, label: isTr ? "ERP & Pazaryeri Entegrasyonu" : "ERP & Marketplace Sync", color: "bg-cyan-100 text-cyan-700" },
-        { href: "/settings", icon: Settings, label: isTr ? "Ayarlar & Sektör Paketleri" : "Settings & Industry Packs", color: "bg-slate-200 text-slate-700" },
+        { href: "/notifications", icon: Bell, label: t("more.notifications"), color: "bg-orange-100 text-orange-700" },
+        { href: "/integrations", icon: Plug, label: t("more.integrations"), color: "bg-cyan-100 text-cyan-700" },
+        { href: "/settings", icon: Settings, label: t("more.settings"), color: "bg-slate-200 text-slate-700" },
       ],
     },
   ];
@@ -91,7 +91,7 @@ export default function MorePage() {
           className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition active:scale-95 hover:bg-red-100"
         >
           <LogOut className="h-3.5 w-3.5" />
-          {isTr ? "Çıkış" : "Logout"}
+          {t("nav.logout")}
         </button>
       </div>
 

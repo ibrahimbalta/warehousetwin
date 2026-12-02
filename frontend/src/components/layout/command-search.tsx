@@ -18,7 +18,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { useLocaleStore } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 
 interface SearchProduct {
   id: string;
@@ -34,7 +34,7 @@ interface SearchWarehouse {
 
 export function GlobalCommandSearch() {
   const router = useRouter();
-  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -65,17 +65,17 @@ export function GlobalCommandSearch() {
 
   const quickPages = useMemo(
     () => [
-      { href: "/digital-twin", icon: Box, label: isTr ? "Depo Haritası (3D / 2D)" : "3D / 2D Warehouse Map", kw: "3d 2d harita depo ikiz twin" },
-      { href: "/inbound", icon: ArrowDownToLine, label: isTr ? "Stok Giriş (Mal Kabul)" : "Stock In (Receiving)", kw: "giris mal kabul inbound" },
-      { href: "/outbound", icon: ArrowUpFromLine, label: isTr ? "Stok Çıkış (Sevkiyat)" : "Stock Out (Dispatch)", kw: "cikis sevkiyat outbound" },
-      { href: "/scanner", icon: ScanBarcode, label: isTr ? "Barkod Terminali & Sayım" : "Barcode Scanner & Count", kw: "barkod tara sayim transfer scanner" },
-      { href: "/warehouses", icon: Warehouse, label: isTr ? "Depolar (Yeni Depo Ekle)" : "Warehouses (Add New)", kw: "depo ekle raf koridor warehouse" },
-      { href: "/inventory", icon: Package, label: isTr ? "Stok Bakiyeleri & Excel İçe Aktar" : "Inventory & Excel Import", kw: "stok bakiye excel csv inventory" },
-      { href: "/reports", icon: FileText, label: isTr ? "Hareket Geçmişi & PDF Raporlar" : "History & PDF Reports", kw: "rapor pdf gecmis abc olu stok" },
-      { href: "/team", icon: Users, label: isTr ? "Ekip & Depocu Yetkileri" : "Team & Staff Roles", kw: "ekip personel depocu kullanici team" },
-      { href: "/settings", icon: Settings, label: isTr ? "Ayarlar & Sektör Paketleri" : "Settings & Industry Packs", kw: "ayar sektor guvenlik 2fa settings" },
+      { href: "/digital-twin", icon: Box, label: t("nav.digitalTwin"), kw: "3d 2d harita depo ikiz twin" },
+      { href: "/inbound", icon: ArrowDownToLine, label: t("more.receiving"), kw: "giris mal kabul inbound" },
+      { href: "/outbound", icon: ArrowUpFromLine, label: t("more.shipping"), kw: "cikis sevkiyat outbound" },
+      { href: "/scanner", icon: ScanBarcode, label: t("nav.scanner"), kw: "barkod tara sayim transfer scanner" },
+      { href: "/warehouses", icon: Warehouse, label: t("nav.warehousesAdd"), kw: "depo ekle raf koridor warehouse" },
+      { href: "/inventory", icon: Package, label: t("nav.stockBalances"), kw: "stok bakiye excel csv inventory" },
+      { href: "/reports", icon: FileText, label: t("nav.historyReports"), kw: "rapor pdf gecmis abc olu stok" },
+      { href: "/team", icon: Users, label: t("nav.teamRoles"), kw: "ekip personel depocu kullanici team" },
+      { href: "/settings", icon: Settings, label: t("more.settings"), kw: "ayar sektor guvenlik 2fa settings" },
     ],
-    [isTr]
+    [t]
   );
 
   const q = query.trim().toLowerCase();
@@ -120,7 +120,7 @@ export function GlobalCommandSearch() {
       >
         <span className="flex items-center gap-2 truncate">
           <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-          <span className="truncate">{isTr ? "Depo, ürün veya SKU ara..." : "Search warehouse, SKU..."}</span>
+          <span className="truncate">{t("topbar.search")}</span>
         </span>
         <kbd className="rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-400">
           Ctrl K
@@ -131,7 +131,7 @@ export function GlobalCommandSearch() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={isTr ? "Hızlı Arama" : "Quick Search"}
+        aria-label={t("topbar.search")}
         className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition hover:bg-zinc-100 md:hidden"
       >
         <Search className="h-4 w-4" />
@@ -157,11 +157,7 @@ export function GlobalCommandSearch() {
                       else if (matchedPages[0]) navigate(matchedPages[0].href);
                     }
                   }}
-                  placeholder={
-                    isTr
-                      ? "Ürün adı, SKU, barkod, depo veya sayfa ara..."
-                      : "Search product, SKU, barcode, warehouse, or page..."
-                  }
+                  placeholder={t("cmd.placeholder")}
                   className="flex-1 bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 outline-none"
                 />
                 <button
@@ -177,7 +173,7 @@ export function GlobalCommandSearch() {
                 {matchedProducts.length > 0 && (
                   <div>
                     <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      {isTr ? "Ürünler & SKU (3D Rafta Bul)" : "Products & SKUs (Find in 3D)"}
+                      {t("cmd.products")}
                     </p>
                     <div className="space-y-0.5">
                       {matchedProducts.map((p) => (
@@ -202,7 +198,7 @@ export function GlobalCommandSearch() {
                 {matchedWarehouses.length > 0 && (
                   <div>
                     <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      {isTr ? "Depolar" : "Warehouses"}
+                      {t("cmd.warehouses")}
                     </p>
                     <div className="space-y-0.5">
                       {matchedWarehouses.map((w) => (
@@ -227,7 +223,7 @@ export function GlobalCommandSearch() {
                 {matchedPages.length > 0 && (
                   <div>
                     <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      {isTr ? "Hızlı Geçiş" : "Quick Navigation"}
+                      {t("cmd.quickNav")}
                     </p>
                     <div className="space-y-0.5">
                       {matchedPages.map((pg) => (
@@ -250,7 +246,7 @@ export function GlobalCommandSearch() {
 
                 {matchedProducts.length === 0 && matchedWarehouses.length === 0 && matchedPages.length === 0 && (
                   <p className="py-6 text-center text-xs text-zinc-400">
-                    {isTr ? "Eşleşen sonuç bulunamadı." : "No matching results found."}
+                    {t("cmd.empty")}
                   </p>
                 )}
               </div>

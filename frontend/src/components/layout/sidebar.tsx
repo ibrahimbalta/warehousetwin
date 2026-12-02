@@ -23,33 +23,33 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
-import { useLocaleStore } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { BayTwinLogo } from "@/components/brand/baytwin-logo";
 
 const CORE_NAV = [
-  { href: "/dashboard", icon: LayoutDashboard, tr: "Özet Panel", en: "Dashboard" },
-  { href: "/digital-twin", icon: Box, tr: "Depo Haritası (3D)", en: "3D Warehouse Twin" },
-  { href: "/warehouses", icon: Warehouse, tr: "Depolar (Yeni Ekle)", en: "Warehouses" },
-  { href: "/inventory", icon: Package, tr: "Stok & Bakiyeler", en: "Stock & Balances" },
-  { href: "/inbound", icon: ArrowDownToLine, tr: "Stok Giriş", en: "Stock In" },
-  { href: "/outbound", icon: ArrowUpFromLine, tr: "Stok Çıkış", en: "Stock Out" },
-  { href: "/reports", icon: FileText, tr: "Geçmiş & Rapor", en: "History & Reports" },
+  { href: "/dashboard", icon: LayoutDashboard, key: "nav.overview" },
+  { href: "/digital-twin", icon: Box, key: "nav.digitalTwin" },
+  { href: "/warehouses", icon: Warehouse, key: "nav.warehousesAdd" },
+  { href: "/inventory", icon: Package, key: "nav.stockBalances" },
+  { href: "/inbound", icon: ArrowDownToLine, key: "nav.inbound" },
+  { href: "/outbound", icon: ArrowUpFromLine, key: "nav.outbound" },
+  { href: "/reports", icon: FileText, key: "nav.historyReports" },
 ];
 
 const UTILITY_NAV = [
-  { href: "/scanner", icon: ScanBarcode, tr: "Barkod Terminali", en: "Barcode Scanner" },
-  { href: "/products", icon: Boxes, tr: "Ürünler & Etiket", en: "Products & Labels" },
-  { href: "/team", icon: Users, tr: "Ekip & Yetkiler", en: "Team & Staff" },
-  { href: "/integrations", icon: Plug, tr: "ERP & Pazaryeri", en: "ERP & Channels" },
-  { href: "/settings", icon: Settings, tr: "Ayarlar", en: "Settings" },
+  { href: "/scanner", icon: ScanBarcode, key: "nav.scanner" },
+  { href: "/products", icon: Boxes, key: "nav.productsLabels" },
+  { href: "/team", icon: Users, key: "nav.teamRoles" },
+  { href: "/integrations", icon: Plug, key: "nav.erpChannels" },
+  { href: "/settings", icon: Settings, key: "nav.settings" },
 ];
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
-  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const t = useT();
 
   return (
     <aside
@@ -77,7 +77,7 @@ export function Sidebar() {
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
         {!collapsed && (
           <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-            {isTr ? "DEPO YÖNETİMİ" : "WAREHOUSE"}
+            {t("nav.section.warehouse")}
           </p>
         )}
         {CORE_NAV.map((item) => {
@@ -94,7 +94,7 @@ export function Sidebar() {
               )}
             >
               <item.icon className={cn("h-4 w-4 shrink-0", isActive ? "text-white" : "text-zinc-400")} />
-              {!collapsed && <span>{isTr ? item.tr : item.en}</span>}
+              {!collapsed && <span>{t(item.key)}</span>}
             </Link>
           );
         })}
@@ -102,7 +102,7 @@ export function Sidebar() {
         <div className="my-3 border-t border-zinc-100 pt-3">
           {!collapsed && (
             <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-              {isTr ? "ARAÇLAR" : "TOOLS"}
+              {t("nav.section.tools")}
             </p>
           )}
           {UTILITY_NAV.map((item) => {
@@ -119,7 +119,7 @@ export function Sidebar() {
                 )}
               >
                 <item.icon className={cn("h-4 w-4 shrink-0", isActive ? "text-white" : "text-zinc-400")} />
-                {!collapsed && <span>{isTr ? item.tr : item.en}</span>}
+                {!collapsed && <span>{t(item.key)}</span>}
               </Link>
             );
           })}
@@ -154,14 +154,14 @@ export function Sidebar() {
 /** Native Mobile App Bottom Navigation Bar (Visible on < lg screens) */
 export function MobileBottomNav() {
   const pathname = usePathname();
-  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const t = useT();
 
   const tabs = [
-    { href: "/dashboard", icon: LayoutDashboard, label: isTr ? "Anasayfa" : "Dashboard", center: false },
-    { href: "/inventory", icon: Package, label: isTr ? "Stok" : "Inventory", center: false },
-    { href: "/scanner", icon: ScanBarcode, label: isTr ? "Tara" : "Scan", center: true },
-    { href: "/digital-twin", icon: Box, label: isTr ? "Depo" : "Warehouse", center: false },
-    { href: "/more", icon: LayoutGrid, label: isTr ? "Diğer" : "More", center: false },
+    { href: "/dashboard", icon: LayoutDashboard, label: t("mobile.home"), center: false },
+    { href: "/inventory", icon: Package, label: t("mobile.stock"), center: false },
+    { href: "/scanner", icon: ScanBarcode, label: t("mobile.scan"), center: true },
+    { href: "/digital-twin", icon: Box, label: t("mobile.warehouse"), center: false },
+    { href: "/more", icon: LayoutGrid, label: t("mobile.more"), center: false },
   ];
 
   return (

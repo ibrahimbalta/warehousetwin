@@ -60,15 +60,15 @@ export function Topbar() {
   });
 
   const mobileMenuItems = [
-    { href: "/digital-twin", icon: Box, label: isTr ? "Depo Haritası (3D)" : "3D Warehouse Map" },
-    { href: "/inventory", icon: Package, label: isTr ? "Ürünler & Stok" : "Items & Stock" },
-    { href: "/inbound", icon: ArrowDownToLine, label: isTr ? "Stok Giriş" : "Stock In" },
-    { href: "/outbound", icon: ArrowUpFromLine, label: isTr ? "Stok Çıkış" : "Stock Out" },
-    { href: "/reports", icon: FileText, label: isTr ? "Geçmiş & Rapor" : "History & Reports" },
-    { href: "/scanner", icon: ScanBarcode, label: isTr ? "Barkod Terminali" : "Barcode Scanner" },
-    { href: "/dashboard", icon: LayoutDashboard, label: isTr ? "Yönetim Özeti" : "Dashboard" },
-    { href: "/integrations", icon: Plug, label: isTr ? "ERP & Pazaryeri" : "ERP & Channels" },
-    { href: "/settings", icon: Settings, label: isTr ? "Ayarlar & Sektör" : "Settings & Packs" },
+    { href: "/dashboard", icon: LayoutDashboard, label: t("nav.overview") },
+    { href: "/digital-twin", icon: Box, label: t("nav.digitalTwin") },
+    { href: "/inventory", icon: Package, label: t("nav.stockBalances") },
+    { href: "/inbound", icon: ArrowDownToLine, label: t("nav.inbound") },
+    { href: "/outbound", icon: ArrowUpFromLine, label: t("nav.outbound") },
+    { href: "/reports", icon: FileText, label: t("nav.historyReports") },
+    { href: "/scanner", icon: ScanBarcode, label: t("nav.scanner") },
+    { href: "/integrations", icon: Plug, label: t("nav.erpChannels") },
+    { href: "/settings", icon: Settings, label: t("nav.settings") },
   ];
 
   return (
@@ -203,7 +203,7 @@ export function Topbar() {
                     className="h-8 gap-1 text-xs"
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    {isTr ? "Çıkış" : "Logout"}
+                    {t("nav.logout")}
                   </Button>
                 </div>
               )}

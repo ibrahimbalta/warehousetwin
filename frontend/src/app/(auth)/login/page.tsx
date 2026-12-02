@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useAuthStore, type User, type Organization } from "@/lib/auth-store";
-import { useLocaleStore } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { api, ApiError } from "@/lib/api";
 
 interface AuthResponse {
@@ -22,7 +22,7 @@ interface AuthResponse {
 export default function LoginPage() {
   const router = useRouter();
   const setAuth = useAuthStore((s) => s.setAuth);
-  const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const t = useT();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -45,15 +45,11 @@ export default function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError && err.message === "MFA_REQUIRED") {
         setMfaRequired(true);
-        setError(
-          isTr
-            ? "Authenticator uygulamanızdaki 6 haneli doğrulama kodunu girin."
-            : "Enter the 6-digit code from your Authenticator app."
-        );
+        setError("2FA Code Required");
       } else if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError(isTr ? "Giriş yapılamadı. Lütfen tekrar deneyin." : "Login failed. Please try again.");
+        setError("Login failed.");
       }
     } finally {
       setLoading(false);
@@ -72,7 +68,7 @@ export default function LoginPage() {
       setAuth(data);
       router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : isTr ? "Demo girişi başarısız." : "Demo login failed.");
+      setError(err instanceof ApiError ? err.message : "Demo login failed.");
     } finally {
       setLoading(false);
     }
@@ -85,30 +81,26 @@ export default function LoginPage() {
         className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 shadow-xs transition hover:bg-zinc-50 hover:text-zinc-950"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        {isTr ? "Ana Sayfaya Dön" : "Back to Home"}
+        {t("auth.backHome")}
       </Link>
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2.5">
           <Link href="/">
             <BayTwinLogo theme="light" size="lg" />
           </Link>
-          <p className="text-sm text-zinc-500">
-            {isTr ? "Her rafı görün, her hareketi kontrol edin." : "See every bay. Predict every move."}
-          </p>
+          <p className="text-sm text-zinc-500">{t("auth.tagline")}</p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>{isTr ? "Giriş Yap" : "Sign In"}</CardTitle>
-            <CardDescription>
-              {isTr ? "Deponuza erişmek için hesap bilgilerinizi girin" : "Enter your credentials to access the platform"}
-            </CardDescription>
+            <CardTitle>{t("auth.signIn")}</CardTitle>
+            <CardDescription>{t("auth.signInDesc")}</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               {error && <div className="rounded-lg bg-red-600/10 p-3 text-sm text-red-600">{error}</div>}
               <div className="space-y-2">
-                <label className="text-sm font-medium text-zinc-700">{isTr ? "E-posta" : "Email"}</label>
+                <label className="text-sm font-medium text-zinc-700">{t("auth.email")}</label>
                 <Input
                   type="email"
                   value={email}
@@ -118,7 +110,7 @@ export default function LoginPage() {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-zinc-700">{isTr ? "Şifre" : "Password"}</label>
+                <label className="text-sm font-medium text-zinc-700">{t("auth.password")}</label>
                 <Input
                   type="password"
                   value={password}
@@ -145,7 +137,7 @@ export default function LoginPage() {
               )}
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {isTr ? "Giriş Yap" : "Sign In"}
+                {t("auth.signIn")}
               </Button>
               <Button
                 type="button"
@@ -154,12 +146,12 @@ export default function LoginPage() {
                 disabled={loading}
                 onClick={() => void handleDemoLogin()}
               >
-                {isTr ? "Canlı Demo Deposunu İncele (Tek Tık)" : "Try Live Demo Warehouse (1-Click)"}
+                {t("auth.demoBtn")}
               </Button>
               <p className="text-center text-sm text-zinc-500">
-                {isTr ? "Hesabınız yok mu?" : "Don't have an account?"}{" "}
+                {t("auth.noAccount")}{" "}
                 <Link href="/register" className="font-semibold text-blue-600 hover:underline">
-                  {isTr ? "Ücretsiz Kayıt Ol" : "Sign Up"}
+                  {t("auth.signUp")}
                 </Link>
               </p>
             </form>
