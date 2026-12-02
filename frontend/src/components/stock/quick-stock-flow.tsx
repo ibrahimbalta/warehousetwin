@@ -12,6 +12,7 @@ import {
   Search,
   Trash2,
   AlertTriangle,
+  Printer,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -69,6 +70,14 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
   const [search, setSearch] = useState("");
   const [note, setNote] = useState("");
   const [cart, setCart] = useState<CartRow[]>([]);
+  const [lastReceipt, setLastReceipt] = useState<{
+    docNo: string;
+    warehouseName: string;
+    binCode: string;
+    note: string;
+    createdAt: string;
+    rows: CartRow[];
+  } | null>(null);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -183,6 +192,16 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
     onSuccess: () => {
       const count = cart.length;
       const units = totalUnits;
+      const whName = warehouses.find((w) => w.id === whId)?.name || whId;
+      const bCode = bins.find((b) => b.id === binId)?.code || binId;
+      setLastReceipt({
+        docNo: `${isIn ? "MK" : "SV"}-${Date.now().toString().slice(-6)}`,
+        warehouseName: whName,
+        binCode: bCode,
+        note: note.trim(),
+        createdAt: new Date().toLocaleString(),
+        rows: [...cart],
+      });
       setCart([]);
       setNote("");
       setErrorMsg("");
@@ -284,9 +303,82 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
       )}
 
       {successMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-          {successMsg}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+            <span>{successMsg}</span>
+          </div>
+          {lastReceipt && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1.5 border-emerald-300 bg-white text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+              onClick={() => {
+                const win = window.open("", "_blank", "width=760,height=680");
+                if (!win) return;
+                const title = isIn ? tr("MAL KABUL FİŞİ", "GOODS RECEIPT SLIP") : tr("SEVKİYAT / TESLİM İRSALİYESİ", "DISPATCH / DELIVERY NOTE");
+                const rowsHtml = lastReceipt.rows
+                  .map((r, i) => {
+                    const eff = r.qty * r.packMultiplier;
+                    const packTxt = r.packMultiplier > 1 ? `${r.qty} × ${r.packMultiplier}` : `${r.qty}`;
+                    return `<tr>
+                      <td style="padding:8px;border:1px solid #cbd5e1">${i + 1}</td>
+                      <td style="padding:8px;border:1px solid #cbd5e1;font-family:monospace;font-weight:700">${r.product.sku}</td>
+                      <td style="padding:8px;border:1px solid #cbd5e1">${r.product.name}</td>
+                      <td style="padding:8px;border:1px solid #cbd5e1;font-family:monospace">${r.batchNumber || "—"}${r.expiresOn ? " / " + r.expiresOn : ""}</td>
+                      <td style="padding:8px;border:1px solid #cbd5e1;text-align:right">${packTxt}</td>
+                      <td style="padding:8px;border:1px solid #cbd5e1;text-align:right;font-weight:700">${eff} ${r.product.unit || "ADET"}</td>
+                    </tr>`;
+                  })
+                  .join("");
+                const grandTotal = lastReceipt.rows.reduce((s, r) => s + r.qty * r.packMultiplier, 0);
+                win.document.write(`<html><head><title>${title} — ${lastReceipt.docNo}</title></head>
+                  <body style="font-family:Inter,Arial,sans-serif;padding:28px;color:#0f172a">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:16px">
+                      <div>
+                        <div style="font-size:12px;font-weight:800;letter-spacing:1.5px;color:#2563eb">BAYTWIN WMS</div>
+                        <h1 style="margin:4px 0 0;font-size:20px">${title}</h1>
+                      </div>
+                      <div style="text-align:right;font-size:12px">
+                        <div><b>${tr("Belge No:", "Doc No:")}</b> ${lastReceipt.docNo}</div>
+                        <div><b>${tr("Tarih:", "Date:")}</b> ${lastReceipt.createdAt}</div>
+                        <div><b>${tr("Depo / Raf:", "Warehouse / Bin:")}</b> ${lastReceipt.warehouseName} / ${lastReceipt.binCode}</div>
+                      </div>
+                    </div>
+                    ${lastReceipt.note ? `<p style="font-size:12px;background:#f8fafc;padding:8px 12px;border-radius:6px;border:1px solid #e2e8f0"><b>${tr("Not:", "Note:")}</b> ${lastReceipt.note}</p>` : ""}
+                    <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:12px">
+                      <thead>
+                        <tr style="background:#f1f5f9">
+                          <th style="padding:8px;border:1px solid #cbd5e1;text-align:left">#</th>
+                          <th style="padding:8px;border:1px solid #cbd5e1;text-align:left">SKU</th>
+                          <th style="padding:8px;border:1px solid #cbd5e1;text-align:left">${tr("Ürün Adı", "Product")}</th>
+                          <th style="padding:8px;border:1px solid #cbd5e1;text-align:left">${tr("Parti / SKT", "Batch / Expiry")}</th>
+                          <th style="padding:8px;border:1px solid #cbd5e1;text-align:right">${tr("Paket", "Pack")}</th>
+                          <th style="padding:8px;border:1px solid #cbd5e1;text-align:right">${tr("Toplam Adet", "Total Units")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>${rowsHtml}</tbody>
+                      <tfoot>
+                        <tr style="background:#f8fafc;font-weight:800">
+                          <td colspan="5" style="padding:8px;border:1px solid #cbd5e1;text-align:right">${tr("GENEL TOPLAM", "GRAND TOTAL")}</td>
+                          <td style="padding:8px;border:1px solid #cbd5e1;text-align:right">${grandTotal}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                    <div style="display:flex;justify-content:space-between;margin-top:48px;font-size:12px">
+                      <div style="width:42%;border-top:1px solid #64748b;padding-top:8px;text-align:center">${tr("Teslim Eden (Ad Soyad / İmza)", "Delivered By (Name / Signature)")}</div>
+                      <div style="width:42%;border-top:1px solid #64748b;padding-top:8px;text-align:center">${tr("Teslim Alan (Ad Soyad / İmza)", "Received By (Name / Signature)")}</div>
+                    </div>
+                    <script>window.onload=function(){window.print();}</script>
+                  </body></html>`);
+                win.document.close();
+              }}
+            >
+              <Printer className="h-3.5 w-3.5" />
+              {tr("İrsaliye / Fiş Yazdır", "Print Receipt Slip")}
+            </Button>
+          )}
         </div>
       )}
       {errorMsg && (

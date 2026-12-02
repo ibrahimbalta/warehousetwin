@@ -25,6 +25,7 @@ import { useLocaleStore, useT, LOCALE_LABELS, type Locale } from "@/lib/i18n";
 import { useConnectionStore } from "@/lib/use-websocket";
 import { useActivePacks } from "@/lib/use-active-packs";
 import { PwaDownloadBanner } from "@/components/pwa/pwa-install";
+import { GlobalCommandSearch } from "@/components/layout/command-search";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -122,10 +123,7 @@ export function Topbar() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
-          <div className="relative hidden md:block">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-            <Input placeholder={t("topbar.search")} className="w-56 pl-9 lg:w-64" />
-          </div>
+          <GlobalCommandSearch />
           <div className="flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-1.5 sm:h-9 sm:px-2">
             <Globe className="hidden h-3.5 w-3.5 text-zinc-500 sm:inline" />
             <select

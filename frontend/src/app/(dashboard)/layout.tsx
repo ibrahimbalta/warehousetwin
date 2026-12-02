@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Sidebar, MobileBottomNav } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { NetworkStatusBar } from "@/components/pwa/network-status-bar";
+import { AppErrorBoundary } from "@/components/ui/error-boundary";
 import { useAuthStore } from "@/lib/auth-store";
 import { useWebSocket } from "@/lib/use-websocket";
 
@@ -54,7 +55,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="min-w-0 lg:pl-60">
         <Topbar />
         <NetworkStatusBar />
-        <main className="p-3 pb-24 sm:p-5 lg:pb-6">{children}</main>
+        <main className="p-3 pb-24 sm:p-5 lg:pb-6">
+          <AppErrorBoundary>{children}</AppErrorBoundary>
+        </main>
       </div>
       <MobileBottomNav />
     </div>
