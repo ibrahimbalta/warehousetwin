@@ -35,7 +35,7 @@ const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<
   ({ className, ...props }, ref) => (
     <th
       ref={ref}
-      className={cn("h-11 px-4 text-left align-middle text-xs font-semibold uppercase tracking-wider text-zinc-500 [&:has([role=checkbox])]:pr-0", className)}
+      className={cn("h-10 whitespace-nowrap px-2.5 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-zinc-500 sm:h-11 sm:px-4 sm:text-xs [&:has([role=checkbox])]:pr-0", className)}
       {...props}
     />
   )
@@ -44,7 +44,7 @@ TableHead.displayName = "TableHead";
 
 const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
-    <td ref={ref} className={cn("p-4 align-middle text-zinc-800 [&:has([role=checkbox])]:pr-0", className)} {...props} />
+    <td ref={ref} className={cn("px-2.5 py-2.5 align-middle text-xs text-zinc-800 sm:p-4 sm:text-sm [&:has([role=checkbox])]:pr-0", className)} {...props} />
   )
 );
 TableCell.displayName = "TableCell";

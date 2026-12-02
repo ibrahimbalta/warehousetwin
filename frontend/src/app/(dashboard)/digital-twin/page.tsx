@@ -118,6 +118,9 @@ export default function DigitalTwinPage() {
 
   const [twinPersona, setTwinPersona] = useState<"owner" | "admin">("owner");
   const [reportOpen, setReportOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileAlarmsOpen, setMobileAlarmsOpen] = useState(false);
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [activeKpiFilter, setActiveKpiFilter] = useState<"none" | "inbound" | "outbound" | "low" | "slow" | "expiry">("none");
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string | null>(null);
   const [viewScope, setViewScope] = useState<ViewScope>("interior");
@@ -450,126 +453,187 @@ export default function DigitalTwinPage() {
       className={`flex flex-col overflow-hidden ${
         isFullscreen
           ? "fixed inset-0 z-50 h-dvh w-screen rounded-none border-0"
-          : "relative h-[calc(100dvh-9.25rem)] w-full rounded-xl border shadow-md lg:h-[calc(100vh-5.75rem)] lg:rounded-2xl lg:shadow-xl"
+          : "relative -mx-3 -mt-3 h-[calc(100dvh-7.1rem)] w-[calc(100%+1.5rem)] rounded-none border-b sm:mx-0 sm:mt-0 sm:w-full lg:h-[calc(100vh-5.75rem)] lg:rounded-2xl lg:border lg:shadow-xl"
       } ${lightMode ? "border-zinc-200 bg-[#f1f5f9]" : "border-slate-800 bg-[#060a14]"}`}
     >
       {/* DOCKED SINGLE-ROW TOP BAR — 2-Persona Switcher (Owner View vs Admin Studio) */}
       {twinPersona === "owner" ? (
         <div
-          className={`relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b px-2.5 py-1.5 backdrop-blur-md sm:px-3 sm:py-2 ${
+          className={`relative z-30 flex shrink-0 flex-col border-b backdrop-blur-md ${
             lightMode ? "border-zinc-200 bg-white/95 text-zinc-900" : "border-slate-800 bg-[#0a0e1a]/95 text-slate-100"
           }`}
         >
-          <div className="flex flex-1 flex-wrap items-center gap-1.5 sm:flex-none">
-            {/* Facility Selector */}
-            {warehouses.length > 0 && (
-              <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); setActiveKpiFilter("none"); setAiHighlightIds(new Set()); }}>
-                <SelectTrigger className={`h-8 w-36 text-xs font-semibold sm:w-44 ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
-                  <SelectValue placeholder={t("sim.warehouse")} />
-                </SelectTrigger>
-                <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
-              </Select>
-            )}
+          <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 sm:px-3 sm:py-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {/* Facility Selector */}
+              {warehouses.length > 0 && (
+                <>
+                  <select
+                    aria-label={t("sim.warehouse")}
+                    value={whId || ""}
+                    onChange={(e) => {
+                      setSelectedWarehouseId(e.target.value);
+                      setSelectedRack(null);
+                      setRoute(null);
+                      setFocusTarget(null);
+                      setActiveKpiFilter("none");
+                      setAiHighlightIds(new Set());
+                    }}
+                    className="h-8 max-w-[112px] truncate rounded-lg border border-zinc-200 bg-zinc-50 px-2 text-xs font-semibold text-zinc-900 outline-none focus:border-blue-500 sm:hidden"
+                  >
+                    {warehouses.map((w) => (
+                      <option key={w.id} value={w.id}>{w.name}</option>
+                    ))}
+                  </select>
+                  <div className="hidden sm:block">
+                    <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); setActiveKpiFilter("none"); setAiHighlightIds(new Set()); }}>
+                      <SelectTrigger className={`h-8 w-44 text-xs font-semibold ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+                        <SelectValue placeholder={t("sim.warehouse")} />
+                      </SelectTrigger>
+                      <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                </>
+              )}
 
-            {/* 2-Persona Switcher */}
-            <div className={`flex rounded-lg border p-0.5 text-xs ${subBarCls}`}>
-              <button
-                type="button"
-                onClick={() => { setTwinPersona("owner"); setBuildMode(false); }}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${activePillCls}`}
+              {/* 2-Persona Switcher */}
+              <div className={`flex shrink-0 rounded-lg border p-0.5 text-xs ${subBarCls}`}>
+                <button
+                  type="button"
+                  onClick={() => { setTwinPersona("owner"); setBuildMode(false); }}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${activePillCls}`}
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  {isTr ? "Patron" : "Owner"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTwinPersona("admin")}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
+                >
+                  <Sliders className="h-3.5 w-3.5" />
+                  {isTr ? "Yönetici" : "Admin"}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+              {/* Desktop Search Input */}
+              <form onSubmit={handleSearchSubmit} className="relative hidden sm:block sm:w-52">
+                <Search className={`absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    hasAutomotiveOem
+                      ? isTr ? "OEM / parça ara..." : "Search OEM..."
+                      : isTr ? "Ürün / SKU bul..." : "Find SKU..."
+                  }
+                  className={`h-8 pl-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}
+                />
+              </form>
+
+              {/* Mobile Search Toggle Icon */}
+              <Button
+                size="sm"
+                variant={mobileSearchOpen ? "default" : "outline"}
+                className={`h-8 w-8 shrink-0 p-0 sm:hidden ${!mobileSearchOpen ? ctrlBtnCls : ""}`}
+                onClick={() => setMobileSearchOpen((v) => !v)}
+                aria-label={isTr ? "Ara" : "Search"}
               >
-                <Eye className="h-3.5 w-3.5" />
-                {isTr ? "Patron" : "Owner"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTwinPersona("admin")}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
+                <Search className="h-3.5 w-3.5" />
+              </Button>
+
+              {hasFefoExpiry && (
+                <Badge variant="success" className="hidden text-[10px] md:inline-flex">
+                  {isTr ? "FEFO & SKT" : "FEFO Active"}
+                </Badge>
+              )}
+              {hasEcommerceWave && (
+                <Link
+                  href="/wms-operations"
+                  className="hidden h-8 items-center rounded-md border border-purple-200 bg-purple-50 px-2.5 text-[11px] font-semibold text-purple-700 hover:bg-purple-100 md:inline-flex"
+                >
+                  {isTr ? "Dalga Toplama" : "Wave Pick"}
+                </Link>
+              )}
+
+              {/* Live Warehouse Movements Drawer Button */}
+              <Button
+                size="sm"
+                variant={rightPanel === "movements" ? "default" : "outline"}
+                className={`h-8 shrink-0 gap-1 px-2 text-xs font-semibold sm:px-2.5 ${rightPanel !== "movements" ? ctrlBtnCls : ""}`}
+                disabled={!whId}
+                onClick={() => { setMobileSheetExpanded(false); setRightPanel(rightPanel === "movements" ? "none" : "movements"); }}
+                title={isTr ? "Canlı Hareketler" : "Live Feed"}
               >
-                <Sliders className="h-3.5 w-3.5" />
-                {isTr ? "Yönetici" : "Admin"}
-              </button>
+                <Activity className="h-3.5 w-3.5 text-emerald-600" />
+                <span className="hidden sm:inline">{isTr ? "Hareketler" : "Feed"}</span>
+                <span className="text-[11px]">{liveMovements.length}</span>
+              </Button>
+
+              {/* Primary CTA: Automated Executive Warehouse Analysis Report */}
+              <Button
+                size="sm"
+                className="h-8 shrink-0 gap-1 bg-blue-600 px-2 text-xs font-semibold text-white hover:bg-blue-700 sm:px-2.5"
+                disabled={!whId}
+                onClick={() => setReportOpen(true)}
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span className="hidden xs:inline sm:inline">{isTr ? "Rapor" : "Report"}</span>
+              </Button>
+
+              {liveConn && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className={`hidden h-8 px-2 text-xs sm:inline-flex ${ctrlBtnCls}`}
+                  disabled={quickErpSync.isPending}
+                  onClick={() => quickErpSync.mutate()}
+                  title={isTr ? `ERP Eşitle (${liveConn.name})` : `Sync ERP (${liveConn.name})`}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${quickErpSync.isPending ? "animate-spin" : ""}`} />
+                </Button>
+              )}
+
+              <Button
+                size="sm"
+                variant={isFullscreen ? "default" : "outline"}
+                className={`hidden h-8 px-2 text-xs sm:inline-flex ${!isFullscreen ? ctrlBtnCls : ""}`}
+                onClick={() => setIsFullscreen((v) => !v)}
+                title={isTr ? (isFullscreen ? "Tam Ekrandan Çık (Esc)" : "Tam Ekran") : (isFullscreen ? "Exit Fullscreen" : "Fullscreen")}
+              >
+                {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              </Button>
             </div>
           </div>
 
-          <div className="flex w-full items-center gap-1.5 sm:w-auto">
-            {/* Quick SKU / Product Search (Adapts to Automotive OEM Pack) */}
-            <form onSubmit={handleSearchSubmit} className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
-              <Search className={`absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
+          {/* Expandable Mobile Search Bar (Only shown when Search icon tapped) */}
+          {mobileSearchOpen && (
+            <form onSubmit={handleSearchSubmit} className="relative border-t border-zinc-100 px-2 py-1.5 sm:hidden">
+              <Search className={`absolute left-4.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
               <Input
+                autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   hasAutomotiveOem
-                    ? isTr ? "OEM / parça ara..." : "Search OEM..."
-                    : isTr ? "Ürün / SKU bul..." : "Find SKU..."
+                    ? isTr ? "OEM / parça kodu ara..." : "Search OEM..."
+                    : isTr ? "Ürün, SKU veya raf ara..." : "Find SKU or rack..."
                 }
-                className={`h-8 pl-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}
+                className="h-8 border-zinc-200 bg-zinc-50 pl-8 pr-8 text-xs text-zinc-900"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </form>
-
-            {hasFefoExpiry && (
-              <Badge variant="success" className="hidden text-[10px] md:inline-flex">
-                {isTr ? "FEFO & SKT" : "FEFO Active"}
-              </Badge>
-            )}
-            {hasEcommerceWave && (
-              <Link
-                href="/wms-operations"
-                className="hidden h-8 items-center rounded-md border border-purple-200 bg-purple-50 px-2.5 text-[11px] font-semibold text-purple-700 hover:bg-purple-100 md:inline-flex"
-              >
-                {isTr ? "Dalga Toplama" : "Wave Pick"}
-              </Link>
-            )}
-
-            {/* Live Warehouse Movements Drawer Button */}
-            <Button
-              size="sm"
-              variant={rightPanel === "movements" ? "default" : "outline"}
-              className={`h-8 shrink-0 gap-1 px-2 text-xs font-semibold sm:px-2.5 ${rightPanel !== "movements" ? ctrlBtnCls : ""}`}
-              disabled={!whId}
-              onClick={() => setRightPanel(rightPanel === "movements" ? "none" : "movements")}
-              title={isTr ? "Canlı Hareketler" : "Live Feed"}
-            >
-              <Activity className="h-3.5 w-3.5 text-emerald-600" />
-              <span className="hidden sm:inline">{isTr ? "Hareketler" : "Feed"}</span>
-              <span>({liveMovements.length})</span>
-            </Button>
-
-            {/* Primary CTA: Automated Executive Warehouse Analysis Report */}
-            <Button
-              size="sm"
-              className="h-8 shrink-0 gap-1 bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700"
-              disabled={!whId}
-              onClick={() => setReportOpen(true)}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              <span>{isTr ? "Rapor" : "Report"}</span>
-            </Button>
-
-            {liveConn && (
-              <Button
-                size="sm"
-                variant="outline"
-                className={`hidden h-8 px-2 text-xs sm:inline-flex ${ctrlBtnCls}`}
-                disabled={quickErpSync.isPending}
-                onClick={() => quickErpSync.mutate()}
-                title={isTr ? `ERP Eşitle (${liveConn.name})` : `Sync ERP (${liveConn.name})`}
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${quickErpSync.isPending ? "animate-spin" : ""}`} />
-              </Button>
-            )}
-
-            <Button
-              size="sm"
-              variant={isFullscreen ? "default" : "outline"}
-              className={`hidden h-8 px-2 text-xs sm:inline-flex ${!isFullscreen ? ctrlBtnCls : ""}`}
-              onClick={() => setIsFullscreen((v) => !v)}
-              title={isTr ? (isFullscreen ? "Tam Ekrandan Çık (Esc)" : "Tam Ekran") : (isFullscreen ? "Exit Fullscreen" : "Fullscreen")}
-            >
-              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            </Button>
-          </div>
+          )}
         </div>
       ) : (
       <div
@@ -700,9 +764,56 @@ export default function DigitalTwinPage() {
       </div>
       )}
 
-      {/* OWNER EXECUTIVE 5-KPI LIVE STRIP (1-Row Horizontal Swipe on Mobile -> 5-Col Grid on Desktop) */}
+      {/* OWNER EXECUTIVE KPI STRIP (Slim 1-Row Pills on Mobile -> Full 5-Col Grid on Desktop) */}
       {twinPersona === "owner" && twinData && (
-        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-zinc-200 bg-slate-50/95 px-2.5 py-1.5 scrollbar-none md:grid md:grid-cols-5 md:px-3 md:py-2">
+        <>
+          {/* Mobile Ultra-Slim 1-Line Live Ticker (Zero Scrollbar, Saves 65px Vertical Space!) */}
+          <div className="flex shrink-0 items-center justify-between gap-1 overflow-x-auto border-b border-zinc-200 bg-white/95 px-2 py-1 text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden">
+            <button
+              type="button"
+              onClick={() => highlightRacksBySkus((execReport?.recent_inbound ?? []).map((x) => x.sku), "inbound")}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-bold ${
+                activeKpiFilter === "inbound" ? "border-emerald-500 bg-emerald-100 text-emerald-900" : "border-emerald-200 bg-emerald-50 text-emerald-700"
+              }`}
+            >
+              ↓ +{formatNumber(execReport?.summary.inbound_7d_qty ?? 0)}
+            </button>
+            <button
+              type="button"
+              onClick={() => highlightRacksBySkus((execReport?.recent_outbound ?? []).map((x) => x.sku), "outbound")}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-bold ${
+                activeKpiFilter === "outbound" ? "border-blue-500 bg-blue-100 text-blue-900" : "border-blue-200 bg-blue-50 text-blue-700"
+              }`}
+            >
+              ↑ -{formatNumber(execReport?.summary.outbound_7d_qty ?? 0)}
+            </button>
+            <button
+              type="button"
+              onClick={() => highlightRacksBySkus((execReport?.low_stock_items ?? []).map((x) => x.sku), "low")}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-bold ${
+                activeKpiFilter === "low" ? "border-red-500 bg-red-100 text-red-900" : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              ⚠ {execReport?.summary.low_stock_count ?? 0} {isTr ? "Kritik" : "Low"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = activeKpiFilter === "expiry" ? "none" : "expiry";
+                setActiveKpiFilter(next);
+                setViewScope("interior");
+                setLayerMode(next === "expiry" ? "expiry" : "capacity");
+              }}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-bold ${
+                activeKpiFilter === "expiry" ? "border-purple-500 bg-purple-100 text-purple-900" : "border-zinc-200 bg-zinc-50 text-zinc-700"
+              }`}
+            >
+              %{twinData.warehouse.utilization_pct}
+            </button>
+          </div>
+
+          {/* Desktop 5-Column Executive KPI Strip */}
+          <div className="hidden shrink-0 gap-2 border-b border-zinc-200 bg-slate-50/95 px-3 py-2 md:grid md:grid-cols-5">
           <button
             type="button"
             onClick={() =>
@@ -831,6 +942,7 @@ export default function DigitalTwinPage() {
             <Package className="h-4 w-4 text-purple-600" />
           </button>
         </div>
+        </>
       )}
 
       {/* LIVE EXECUTIVE COMMAND HUD STRIP (Admin Mode Only — Hidden during Build Mode so bars never stack!) */}
@@ -958,43 +1070,58 @@ export default function DigitalTwinPage() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* CENTER UNOBSTRUCTED 3D / 2D CANVAS */}
         <div className="relative order-2 min-w-0 flex-1 overflow-hidden">
-          {/* Live 3D Pulsing Alarm Banner (only appears when expired SKT / blocked / low stock / >=90% alerts exist) */}
+          {/* Live 3D Pulsing Alarm Banner (Compact 1-Pill Toggle on Mobile so 3D View Stays Unobstructed -> Full Chips on Desktop) */}
           {twinData && twinData.alerts && twinData.alerts.length > 0 && (
-            <div className="pointer-events-auto absolute left-3 top-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5 rounded-lg border border-red-200 bg-white/95 px-2.5 py-1.5 text-[11px] shadow-md backdrop-blur-sm">
-              <span className="flex items-center gap-1 font-bold text-red-700">
+            <div className="pointer-events-auto absolute left-2 top-2 z-20 flex max-w-[calc(100%-1rem)] flex-col items-start gap-1 sm:left-3 sm:top-3">
+              {/* Mobile Compact Trigger Pill */}
+              <button
+                type="button"
+                onClick={() => setMobileAlarmsOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white/95 px-2.5 py-1 text-[11px] font-bold text-red-700 shadow-md backdrop-blur-sm md:hidden"
+              >
                 <span className="h-2 w-2 animate-ping rounded-full bg-red-600" />
-                {isTr ? `Canlı 3D Alarm (${twinData.alerts.length}):` : `Live 3D Alerts (${twinData.alerts.length}):`}
-              </span>
-              {twinData.alerts.slice(0, 5).map((al) => {
-                const lbl =
-                  al.alarm_type === "expired"
-                    ? isTr ? "SKT Geçmiş" : "Expired"
-                    : al.alarm_type === "blocked"
-                      ? isTr ? "Bloke" : "Blocked"
-                      : al.alarm_type === "exp_soon"
-                        ? isTr ? "SKT 0-30g" : "Exp <30d"
-                        : al.alarm_type === "overcapacity"
-                          ? `${al.utilization_pct}%`
-                          : isTr ? "Kritik Stok" : "Low Stock";
-                return (
-                  <button
-                    key={al.rack_id}
-                    type="button"
-                    onClick={() => {
-                      const rk = twinData.racks.find((r) => r.id === al.rack_id);
-                      setViewScope("interior");
-                      if (al.alarm_type === "expired" || al.alarm_type === "blocked" || al.alarm_type === "exp_soon") {
-                        setLayerMode("expiry");
-                      }
-                      if (rk) handleSelectRack(rk);
-                      setFocusTarget([al.x, al.height_m / 2, al.y]);
-                    }}
-                    className="rounded border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-red-800 transition hover:bg-red-100"
-                  >
-                    {al.rack_code} · {lbl}
-                  </button>
-                );
-              })}
+                {isTr ? `${twinData.alerts.length} Canlı Alarm` : `${twinData.alerts.length} Live Alerts`}
+                <span className="text-[10px] opacity-70">{mobileAlarmsOpen ? "▲" : "▼"}</span>
+              </button>
+
+              {/* Alarm Chips (Always visible on md+ desktop; expandable on mobile) */}
+              <div className={`${mobileAlarmsOpen ? "flex" : "hidden"} flex-wrap items-center gap-1.5 rounded-xl border border-red-200 bg-white/95 px-2.5 py-1.5 text-[11px] shadow-md backdrop-blur-sm md:flex`}>
+                <span className="hidden items-center gap-1 font-bold text-red-700 md:flex">
+                  <span className="h-2 w-2 animate-ping rounded-full bg-red-600" />
+                  {isTr ? `Canlı 3D Alarm (${twinData.alerts.length}):` : `Live 3D Alerts (${twinData.alerts.length}):`}
+                </span>
+                {twinData.alerts.slice(0, 5).map((al) => {
+                  const lbl =
+                    al.alarm_type === "expired"
+                      ? isTr ? "SKT Geçmiş" : "Expired"
+                      : al.alarm_type === "blocked"
+                        ? isTr ? "Bloke" : "Blocked"
+                        : al.alarm_type === "exp_soon"
+                          ? isTr ? "SKT 0-30g" : "Exp <30d"
+                          : al.alarm_type === "overcapacity"
+                            ? `${al.utilization_pct}%`
+                            : isTr ? "Kritik Stok" : "Low Stock";
+                  return (
+                    <button
+                      key={al.rack_id}
+                      type="button"
+                      onClick={() => {
+                        const rk = twinData.racks.find((r) => r.id === al.rack_id);
+                        setViewScope("interior");
+                        if (al.alarm_type === "expired" || al.alarm_type === "blocked" || al.alarm_type === "exp_soon") {
+                          setLayerMode("expiry");
+                        }
+                        if (rk) handleSelectRack(rk);
+                        setFocusTarget([al.x, al.height_m / 2, al.y]);
+                        setMobileAlarmsOpen(false);
+                      }}
+                      className="rounded border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-red-800 transition hover:bg-red-100"
+                    >
+                      {al.rack_code} · {lbl}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
           {warehousesLoading || isLoading ? (
@@ -1062,9 +1189,9 @@ export default function DigitalTwinPage() {
             </div>
           )}
 
-          {/* FLOATING QUICK CONTROLS (Mobile-Safe Compact Scrollable Pill) */}
+          {/* FLOATING QUICK CONTROLS (Mobile-Safe Compact Scrollable Pill — Hidden when bottom sheet open on mobile) */}
           {twinData && (
-            <div className="pointer-events-auto absolute bottom-2.5 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-zinc-200/90 bg-white/95 px-1.5 py-1 text-xs shadow-lg backdrop-blur-md">
+            <div className={`pointer-events-auto absolute bottom-2.5 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-zinc-200/90 bg-white/95 px-1.5 py-1 text-xs shadow-lg backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${rightPanel !== "none" ? "hidden lg:flex" : ""}`}>
               <button
                 type="button"
                 onClick={() => {
@@ -1131,9 +1258,9 @@ export default function DigitalTwinPage() {
           )}
         </div>
 
-        {/* RIGHT PANEL: FLOORPLAN -> 3D TWIN GENERATOR (Docked Right) */}
+        {/* RIGHT PANEL: FLOORPLAN -> 3D TWIN GENERATOR (Non-Blocking Bottom Sheet on Mobile -> Docked Right on Desktop) */}
         {rightPanel === "floorplan" && whId && twinData && (
-          <div className="order-3 h-full shrink-0">
+          <div className="fixed inset-x-0 bottom-16 z-40 order-3 max-h-[46dvh] overflow-y-auto rounded-t-2xl border-t border-zinc-200 bg-white shadow-2xl lg:static lg:h-full lg:max-h-none lg:shrink-0 lg:rounded-none lg:border-t-0 lg:shadow-none">
             <FloorplanImportPanel
               warehouseId={whId}
               defaultLength={twinData.warehouse.length_m}
@@ -1147,9 +1274,9 @@ export default function DigitalTwinPage() {
           </div>
         )}
 
-        {/* LEFT SIDEBAR: DOCKED SCENE HIERARCHY, LAYERS & LIVE STATS (Admin Mode Only) */}
+        {/* LEFT SIDEBAR: DOCKED SCENE HIERARCHY, LAYERS & LIVE STATS (Admin Mode Only — Non-Blocking Sheet on Mobile) */}
         {twinPersona === "admin" && twinData && leftPanelOpen && (
-          <aside className={`order-1 flex h-full w-64 shrink-0 flex-col overflow-hidden border-r text-xs ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
+          <aside className={`fixed inset-x-0 bottom-16 z-40 order-1 flex max-h-[42dvh] flex-col overflow-hidden rounded-t-2xl border-t text-xs shadow-2xl lg:static lg:h-full lg:max-h-none lg:w-64 lg:shrink-0 lg:rounded-none lg:border-r lg:border-t-0 lg:shadow-none ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
             <div className={`border-b p-2.5 ${borderSubCls}`}>
               <div className="flex items-center gap-1.5">
                 <form onSubmit={handleSearchSubmit} className="relative flex-1">
@@ -1389,11 +1516,24 @@ export default function DigitalTwinPage() {
           </aside>
         )}
 
-        {/* RIGHT INSPECTOR & AI COPILOT DRAWER (Mobile Full-Width Bottom Sheet -> Desktop Docked Right) */}
+        {/* RIGHT INSPECTOR & AI COPILOT DRAWER (Non-Blocking Peek Bottom Sheet on Mobile -> Desktop Docked Right) */}
         {rightPanel !== "none" && rightPanel !== "floorplan" && (
-          <aside className={`fixed inset-x-0 bottom-16 top-20 z-40 order-3 overflow-y-auto rounded-t-2xl border-t p-3 shadow-2xl lg:static lg:h-full lg:w-80 lg:shrink-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
-            <div className={`mb-2 flex items-center justify-between border-b pb-2 ${borderSubCls}`}>
-              <span className={`text-xs font-semibold uppercase tracking-wider ${lightMode ? "text-zinc-900" : "text-cyan-400"}`}>
+          <aside
+            className={`fixed inset-x-0 bottom-16 z-40 order-3 overflow-y-auto rounded-t-2xl border-t p-3 shadow-[0_-12px_36px_rgba(15,23,42,0.18)] transition-[max-height] duration-200 lg:static lg:h-full lg:max-h-none lg:w-80 lg:shrink-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none ${
+              mobileSheetExpanded ? "max-h-[64dvh]" : "max-h-[38dvh]"
+            } ${lightMode ? "border-zinc-200 bg-white/98 text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}
+          >
+            {/* Mobile Drag/Resize Handle */}
+            <div className="mb-1.5 flex justify-center lg:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileSheetExpanded((v) => !v)}
+                aria-label={isTr ? "Panel boyutunu değiştir" : "Toggle sheet height"}
+                className="h-1.5 w-12 rounded-full bg-zinc-300 transition hover:bg-zinc-400"
+              />
+            </div>
+            <div className={`mb-2 flex items-center justify-between gap-2 border-b pb-2 ${borderSubCls}`}>
+              <span className={`truncate text-xs font-semibold uppercase tracking-wider ${lightMode ? "text-zinc-900" : "text-cyan-400"}`}>
                 {rightPanel === "rack"
                   ? t("twin.inspector.rack")
                   : rightPanel === "zone"
@@ -1408,7 +1548,22 @@ export default function DigitalTwinPage() {
                           ? locale === "tr" ? `Operasyon Olayları (${timeRange})` : `Operational Events (${timeRange})`
                           : locale === "tr" ? "Modelleme & Yerleşim Stüdyosu" : "Modeling & Layout Studio"}
               </span>
-              <button onClick={() => setRightPanel("none")} className={`${mutedTextCls} hover:text-blue-600`}><X className="h-4 w-4" /></button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetExpanded((v) => !v)}
+                  className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-semibold text-zinc-700 lg:hidden"
+                >
+                  {mobileSheetExpanded ? (isTr ? "Küçült" : "Compact") : (isTr ? "Genişlet" : "Expand")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setRightPanel("none"); setMobileSheetExpanded(false); }}
+                  className={`rounded-md p-1 ${mutedTextCls} hover:bg-zinc-100 hover:text-zinc-900`}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {rightPanel === "rack" && (

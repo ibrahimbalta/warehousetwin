@@ -150,41 +150,76 @@ export default function ReportsPage() {
             {filteredMovements.length === 0 ? (
               <p className="p-8 text-center text-sm text-slate-400">{tr("Henüz stok hareketi yok.", "No stock movements recorded yet.")}</p>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{tr("Tarih", "Date")}</TableHead>
-                    <TableHead>{tr("İşlem", "Type")}</TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead>{tr("Raf", "Bin")}</TableHead>
-                    <TableHead>{tr("Miktar", "Qty")}</TableHead>
-                    <TableHead>{tr("Kalan", "Balance")}</TableHead>
-                    <TableHead>{tr("Not / Açıklama", "Note")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+              <>
+                {/* Native Mobile Movement Cards */}
+                <div className="divide-y divide-slate-100 md:hidden">
                   {filteredMovements.map((m) => {
                     const isPositive = m.quantity_delta > 0;
                     return (
-                      <TableRow key={m.id}>
-                        <TableCell className="text-xs text-slate-500">{formatDate(m.created_at)}</TableCell>
-                        <TableCell>
-                          <Badge variant={isPositive ? "success" : "default"} className="text-[10px]">
-                            {isPositive ? tr("Giriş", "In") : tr("Çıkış", "Out")}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="font-mono text-xs font-semibold text-slate-900">{m.sku}</TableCell>
-                        <TableCell className="font-mono text-xs text-slate-600">{m.bin_code}</TableCell>
-                        <TableCell className={`font-bold ${isPositive ? "text-emerald-700" : "text-blue-700"}`}>
-                          {isPositive ? "+" : ""}{formatNumber(m.quantity_delta)}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">{formatNumber(m.balance_after)}</TableCell>
-                        <TableCell className="max-w-[220px] truncate text-xs text-slate-500">{m.reason || "—"}</TableCell>
-                      </TableRow>
+                      <div key={m.id} className="flex items-start justify-between gap-3 p-3.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant={isPositive ? "success" : "default"} className="text-[10px]">
+                              {isPositive ? tr("Giriş", "In") : tr("Çıkış", "Out")}
+                            </Badge>
+                            <span className="font-mono text-xs font-bold text-slate-900">{m.sku}</span>
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">{m.bin_code}</span>
+                          </div>
+                          {m.reason && <p className="mt-1 truncate text-xs text-slate-600">{m.reason}</p>}
+                          <p className="mt-0.5 text-[10px] text-slate-400">{formatDate(m.created_at)}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className={`text-sm font-extrabold ${isPositive ? "text-emerald-700" : "text-blue-700"}`}>
+                            {isPositive ? "+" : ""}{formatNumber(m.quantity_delta)}
+                          </p>
+                          <p className="text-[10px] text-slate-400">
+                            {tr("Kalan", "Bal")}: {formatNumber(m.balance_after)}
+                          </p>
+                        </div>
+                      </div>
                     );
                   })}
-                </TableBody>
-              </Table>
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{tr("Tarih", "Date")}</TableHead>
+                        <TableHead>{tr("İşlem", "Type")}</TableHead>
+                        <TableHead>SKU</TableHead>
+                        <TableHead>{tr("Raf", "Bin")}</TableHead>
+                        <TableHead>{tr("Miktar", "Qty")}</TableHead>
+                        <TableHead>{tr("Kalan", "Balance")}</TableHead>
+                        <TableHead>{tr("Not / Açıklama", "Note")}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredMovements.map((m) => {
+                        const isPositive = m.quantity_delta > 0;
+                        return (
+                          <TableRow key={m.id}>
+                            <TableCell className="text-xs text-slate-500">{formatDate(m.created_at)}</TableCell>
+                            <TableCell>
+                              <Badge variant={isPositive ? "success" : "default"} className="text-[10px]">
+                                {isPositive ? tr("Giriş", "In") : tr("Çıkış", "Out")}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="font-mono text-xs font-semibold text-slate-900">{m.sku}</TableCell>
+                            <TableCell className="font-mono text-xs text-slate-600">{m.bin_code}</TableCell>
+                            <TableCell className={`font-bold ${isPositive ? "text-emerald-700" : "text-blue-700"}`}>
+                              {isPositive ? "+" : ""}{formatNumber(m.quantity_delta)}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs">{formatNumber(m.balance_after)}</TableCell>
+                            <TableCell className="max-w-[220px] truncate text-xs text-slate-500">{m.reason || "—"}</TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
             )}
           </CardContent>
         </Card>

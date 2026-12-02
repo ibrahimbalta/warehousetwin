@@ -391,23 +391,23 @@ export default function InventoryPage() {
       </div>
 
       <Tabs defaultValue="balances">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList>
-            <TabsTrigger value="balances">
-              <Package className="mr-2 h-4 w-4" />
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:w-auto">
+            <TabsTrigger value="balances" className="shrink-0">
+              <Package className="mr-1.5 h-4 w-4" />
               {tr("Bakiyeler", "Balances")} ({filteredBalances.length})
             </TabsTrigger>
-            <TabsTrigger value="movements">
-              <ArrowRightLeft className="mr-2 h-4 w-4" />
-              {tr("Hareket Defteri", "Movement Ledger")}
+            <TabsTrigger value="movements" className="shrink-0">
+              <ArrowRightLeft className="mr-1.5 h-4 w-4" />
+              {tr("Hareketler", "Ledger")}
             </TabsTrigger>
-            <TabsTrigger value="import">
-              <Upload className="mr-2 h-4 w-4" />
-              {tr("CSV / Excel İçe Aktarma", "CSV / Excel Import")}
+            <TabsTrigger value="import" className="shrink-0">
+              <Upload className="mr-1.5 h-4 w-4" />
+              {tr("Excel İçe Aktar", "Excel Import")}
             </TabsTrigger>
-            <TabsTrigger value="replenishment">
-              <ShoppingBag className="mr-2 h-4 w-4" />
-              {tr("Satın Alma & İkmal", "Auto Replenishment")}
+            <TabsTrigger value="replenishment" className="shrink-0">
+              <ShoppingBag className="mr-1.5 h-4 w-4" />
+              {tr("İkmal", "Replenish")}
               {replenishmentPlan && replenishmentPlan.total_items > 0 && (
                 <Badge variant="destructive" className="ml-1.5 text-[10px]">
                   {replenishmentPlan.total_items}
@@ -416,8 +416,8 @@ export default function InventoryPage() {
             </TabsTrigger>
           </TabsList>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="relative flex-1 sm:w-56 sm:flex-none">
               <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
                 value={search}
@@ -430,10 +430,10 @@ export default function InventoryPage() {
               size="sm"
               variant={lowStockOnly ? "destructive" : "outline"}
               onClick={() => setLowStockOnly((v) => !v)}
-              className="h-9 text-xs"
+              className="h-9 shrink-0 text-xs"
             >
-              <AlertTriangle className="mr-1.5 h-3.5 w-3.5" />
-              {tr("Kritik Stoklar", "Low Stock")}
+              <AlertTriangle className="mr-1 h-3.5 w-3.5" />
+              {tr("Kritik", "Low")}
             </Button>
           </div>
         </div>
@@ -448,43 +448,81 @@ export default function InventoryPage() {
                   {tr("Eşleşen envanter bakiyesi bulunamadı.", "No matching inventory balances found.")}
                 </div>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>SKU</TableHead>
-                      <TableHead>{tr("Ürün", "Product")}</TableHead>
-                      <TableHead>{tr("Depo", "Warehouse")}</TableHead>
-                      <TableHead>{tr("Raf", "Bin")}</TableHead>
-                      <TableHead>{tr("Parti / SKT", "Batch / Expiry")}</TableHead>
-                      <TableHead>{tr("Mevcut", "On Hand")}</TableHead>
-                      <TableHead>{tr("Rezerve", "Reserved")}</TableHead>
-                      <TableHead>{tr("Kullanılabilir", "Available")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+                <>
+                  {/* Native Mobile App Card List */}
+                  <div className="divide-y divide-slate-100 md:hidden">
                     {filteredBalances.map((b) => {
                       const isLow = b.min_stock !== undefined && b.quantity_available < b.min_stock;
                       return (
-                        <TableRow key={b.id}>
-                          <TableCell className="font-mono text-blue-700">{b.sku}</TableCell>
-                          <TableCell className="font-medium text-slate-900">{b.product_name}</TableCell>
-                          <TableCell>{b.warehouse_code}</TableCell>
-                          <TableCell className="font-mono">{b.bin_code}</TableCell>
-                          <TableCell className="font-mono text-xs text-slate-500">
-                            {b.batch_number || "—"} {b.expires_on ? `· ${b.expires_on}` : ""}
-                          </TableCell>
-                          <TableCell>{formatNumber(b.quantity_on_hand)}</TableCell>
-                          <TableCell>{formatNumber(b.quantity_reserved)}</TableCell>
-                          <TableCell>
-                            <Badge variant={b.quantity_available <= 0 || isLow ? "destructive" : "success"}>
+                        <div key={b.id} className="flex items-start justify-between gap-3 p-3.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold text-blue-700">{b.sku}</span>
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                                {b.bin_code}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-sm font-semibold text-slate-900">{b.product_name}</p>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500">
+                              <span>{b.warehouse_code}</span>
+                              {b.batch_number && <span className="font-mono">Lot: {b.batch_number}</span>}
+                              {b.expires_on && <span className="font-mono">SKT: {b.expires_on}</span>}
+                            </div>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <Badge variant={b.quantity_available <= 0 || isLow ? "destructive" : "success"} className="text-xs font-bold">
                               {formatNumber(b.quantity_available)}
                             </Badge>
-                          </TableCell>
-                        </TableRow>
+                            <p className="mt-1 text-[10px] text-slate-400">
+                              {tr("Mevcut", "On Hand")}: {formatNumber(b.quantity_on_hand)}
+                            </p>
+                          </div>
+                        </div>
                       );
                     })}
-                  </TableBody>
-                </Table>
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden md:block">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>SKU</TableHead>
+                          <TableHead>{tr("Ürün", "Product")}</TableHead>
+                          <TableHead>{tr("Depo", "Warehouse")}</TableHead>
+                          <TableHead>{tr("Raf", "Bin")}</TableHead>
+                          <TableHead>{tr("Parti / SKT", "Batch / Expiry")}</TableHead>
+                          <TableHead>{tr("Mevcut", "On Hand")}</TableHead>
+                          <TableHead>{tr("Rezerve", "Reserved")}</TableHead>
+                          <TableHead>{tr("Kullanılabilir", "Available")}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredBalances.map((b) => {
+                          const isLow = b.min_stock !== undefined && b.quantity_available < b.min_stock;
+                          return (
+                            <TableRow key={b.id}>
+                              <TableCell className="font-mono text-blue-700">{b.sku}</TableCell>
+                              <TableCell className="font-medium text-slate-900">{b.product_name}</TableCell>
+                              <TableCell>{b.warehouse_code}</TableCell>
+                              <TableCell className="font-mono">{b.bin_code}</TableCell>
+                              <TableCell className="font-mono text-xs text-slate-500">
+                                {b.batch_number || "—"} {b.expires_on ? `· ${b.expires_on}` : ""}
+                              </TableCell>
+                              <TableCell>{formatNumber(b.quantity_on_hand)}</TableCell>
+                              <TableCell>{formatNumber(b.quantity_reserved)}</TableCell>
+                              <TableCell>
+                                <Badge variant={b.quantity_available <= 0 || isLow ? "destructive" : "success"}>
+                                  {formatNumber(b.quantity_available)}
+                                </Badge>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
               )}
             </CardContent>
           </Card>
@@ -500,36 +538,67 @@ export default function InventoryPage() {
                   {tr("Henüz envanter hareketi yok.", "No inventory movements yet.")}
                 </div>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{tr("Tür", "Type")}</TableHead>
-                      <TableHead>SKU</TableHead>
-                      <TableHead>{tr("Değişim", "Delta")}</TableHead>
-                      <TableHead>{tr("Sonraki Bakiye", "Balance After")}</TableHead>
-                      <TableHead>{tr("Neden", "Reason")}</TableHead>
-                      <TableHead>{tr("Zaman Damgası", "Timestamp")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+                <>
+                  {/* Native Mobile Movement Cards */}
+                  <div className="divide-y divide-slate-100 md:hidden">
                     {movements.map((m) => (
-                      <TableRow key={m.id}>
-                        <TableCell>
-                          <Badge variant={m.movement_type === "receipt" || m.movement_type === "receive" ? "success" : m.movement_type === "issue" ? "destructive" : "default"}>
-                            {movementTypeLabel(m.movement_type)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="font-mono text-blue-700">{m.sku}</TableCell>
-                        <TableCell className={m.quantity_delta >= 0 ? "font-medium text-emerald-600" : "font-medium text-red-600"}>
-                          {m.quantity_delta >= 0 ? `+${m.quantity_delta}` : m.quantity_delta}
-                        </TableCell>
-                        <TableCell>{formatNumber(m.balance_after)}</TableCell>
-                        <TableCell className="text-slate-500">{m.reason || "—"}</TableCell>
-                        <TableCell className="text-xs text-slate-500">{formatDate(m.created_at)}</TableCell>
-                      </TableRow>
+                      <div key={m.id} className="flex items-start justify-between gap-3 p-3.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant={m.movement_type === "receipt" || m.movement_type === "receive" ? "success" : m.movement_type === "issue" ? "destructive" : "default"} className="text-[10px]">
+                              {movementTypeLabel(m.movement_type)}
+                            </Badge>
+                            <span className="font-mono text-xs font-bold text-blue-700">{m.sku}</span>
+                          </div>
+                          {m.reason && <p className="mt-1 truncate text-xs text-slate-600">{m.reason}</p>}
+                          <p className="mt-0.5 text-[10px] text-slate-400">{formatDate(m.created_at)}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className={`text-sm font-extrabold ${m.quantity_delta >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                            {m.quantity_delta >= 0 ? `+${m.quantity_delta}` : m.quantity_delta}
+                          </p>
+                          <p className="text-[10px] text-slate-400">
+                            {tr("Kalan", "Bal")}: {formatNumber(m.balance_after)}
+                          </p>
+                        </div>
+                      </div>
                     ))}
-                  </TableBody>
-                </Table>
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden md:block">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{tr("Tür", "Type")}</TableHead>
+                          <TableHead>SKU</TableHead>
+                          <TableHead>{tr("Değişim", "Delta")}</TableHead>
+                          <TableHead>{tr("Sonraki Bakiye", "Balance After")}</TableHead>
+                          <TableHead>{tr("Neden", "Reason")}</TableHead>
+                          <TableHead>{tr("Zaman Damgası", "Timestamp")}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {movements.map((m) => (
+                          <TableRow key={m.id}>
+                            <TableCell>
+                              <Badge variant={m.movement_type === "receipt" || m.movement_type === "receive" ? "success" : m.movement_type === "issue" ? "destructive" : "default"}>
+                                {movementTypeLabel(m.movement_type)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="font-mono text-blue-700">{m.sku}</TableCell>
+                            <TableCell className={m.quantity_delta >= 0 ? "font-medium text-emerald-600" : "font-medium text-red-600"}>
+                              {m.quantity_delta >= 0 ? `+${m.quantity_delta}` : m.quantity_delta}
+                            </TableCell>
+                            <TableCell>{formatNumber(m.balance_after)}</TableCell>
+                            <TableCell className="text-slate-500">{m.reason || "—"}</TableCell>
+                            <TableCell className="text-xs text-slate-500">{formatDate(m.created_at)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>
               )}
             </CardContent>
           </Card>
