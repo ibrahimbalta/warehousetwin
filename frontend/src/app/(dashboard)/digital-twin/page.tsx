@@ -463,8 +463,8 @@ export default function DigitalTwinPage() {
             lightMode ? "border-zinc-200 bg-white/95 text-zinc-900" : "border-slate-800 bg-[#0a0e1a]/95 text-slate-100"
           }`}
         >
-          <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 sm:px-3 sm:py-2">
-            <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex items-center justify-between gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-1.5 sm:px-3 sm:py-2">
+            <div className="flex min-w-0 shrink items-center gap-1 sm:gap-1.5">
               {/* Facility Selector */}
               {warehouses.length > 0 && (
                 <>
@@ -479,7 +479,7 @@ export default function DigitalTwinPage() {
                       setActiveKpiFilter("none");
                       setAiHighlightIds(new Set());
                     }}
-                    className="h-8 max-w-[112px] truncate rounded-lg border border-zinc-200 bg-zinc-50 px-2 text-xs font-semibold text-zinc-900 outline-none focus:border-blue-500 sm:hidden"
+                    className="h-7 min-w-0 max-w-[92px] truncate rounded-lg border border-zinc-200 bg-zinc-50 px-1.5 text-[11px] font-semibold text-zinc-900 outline-none focus:border-blue-500 sm:hidden"
                   >
                     {warehouses.map((w) => (
                       <option key={w.id} value={w.id}>{w.name}</option>
@@ -501,17 +501,17 @@ export default function DigitalTwinPage() {
                 <button
                   type="button"
                   onClick={() => { setTwinPersona("owner"); setBuildMode(false); }}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${activePillCls}`}
+                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-semibold transition sm:px-2 sm:text-[11px] ${activePillCls}`}
                 >
-                  <Eye className="h-3.5 w-3.5" />
+                  <Eye className="hidden h-3.5 w-3.5 sm:inline-block" />
                   {isTr ? "Patron" : "Owner"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setTwinPersona("admin")}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
+                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-semibold transition sm:px-2 sm:text-[11px] ${inactivePillCls}`}
                 >
-                  <Sliders className="h-3.5 w-3.5" />
+                  <Sliders className="hidden h-3.5 w-3.5 sm:inline-block" />
                   {isTr ? "Yönetici" : "Admin"}
                 </button>
               </div>
@@ -537,7 +537,7 @@ export default function DigitalTwinPage() {
               <Button
                 size="sm"
                 variant={mobileSearchOpen ? "default" : "outline"}
-                className={`h-8 w-8 shrink-0 p-0 sm:hidden ${!mobileSearchOpen ? ctrlBtnCls : ""}`}
+                className={`h-7 w-7 shrink-0 p-0 sm:hidden ${!mobileSearchOpen ? ctrlBtnCls : ""}`}
                 onClick={() => setMobileSearchOpen((v) => !v)}
                 aria-label={isTr ? "Ara" : "Search"}
               >
@@ -562,25 +562,25 @@ export default function DigitalTwinPage() {
               <Button
                 size="sm"
                 variant={rightPanel === "movements" ? "default" : "outline"}
-                className={`h-8 shrink-0 gap-1 px-2 text-xs font-semibold sm:px-2.5 ${rightPanel !== "movements" ? ctrlBtnCls : ""}`}
+                className={`h-7 shrink-0 gap-1 px-1.5 text-[11px] font-semibold sm:h-8 sm:px-2.5 sm:text-xs ${rightPanel !== "movements" ? ctrlBtnCls : ""}`}
                 disabled={!whId}
                 onClick={() => { setMobileSheetExpanded(false); setRightPanel(rightPanel === "movements" ? "none" : "movements"); }}
                 title={isTr ? "Canlı Hareketler" : "Live Feed"}
               >
                 <Activity className="h-3.5 w-3.5 text-emerald-600" />
                 <span className="hidden sm:inline">{isTr ? "Hareketler" : "Feed"}</span>
-                <span className="text-[11px]">{liveMovements.length}</span>
+                <span>{liveMovements.length}</span>
               </Button>
 
               {/* Primary CTA: Automated Executive Warehouse Analysis Report */}
               <Button
                 size="sm"
-                className="h-8 shrink-0 gap-1 bg-blue-600 px-2 text-xs font-semibold text-white hover:bg-blue-700 sm:px-2.5"
+                className="h-7 shrink-0 gap-1 bg-blue-600 px-2 text-[11px] font-semibold text-white hover:bg-blue-700 sm:h-8 sm:px-2.5 sm:text-xs"
                 disabled={!whId}
                 onClick={() => setReportOpen(true)}
               >
                 <FileText className="h-3.5 w-3.5" />
-                <span className="hidden xs:inline sm:inline">{isTr ? "Rapor" : "Report"}</span>
+                <span className="hidden sm:inline">{isTr ? "Rapor" : "Report"}</span>
               </Button>
 
               {liveConn && (
