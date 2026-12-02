@@ -637,83 +637,97 @@ export default function DigitalTwinPage() {
         </div>
       ) : (
       <div
-        className={`relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 backdrop-blur-md ${
+        className={`relative z-30 flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b px-2 py-1.5 backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-wrap md:justify-between md:gap-2 md:px-3 md:py-2 ${
           lightMode ? "border-zinc-200 bg-white/95 text-zinc-900" : "border-slate-800 bg-[#0a0e1a]/95 text-slate-100"
         }`}
       >
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1.5 md:flex-wrap md:gap-2">
           {/* 2-Persona Switcher */}
-          <div className={`flex rounded-lg border p-0.5 text-xs ${subBarCls}`}>
+          <div className={`flex shrink-0 rounded-lg border p-0.5 text-xs ${subBarCls}`}>
             <button
               type="button"
               onClick={() => { setTwinPersona("owner"); setBuildMode(false); }}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
             >
-              <Eye className="h-3.5 w-3.5" />
+              <Eye className="hidden h-3.5 w-3.5 sm:inline-block" />
               {isTr ? "Patron" : "Owner"}
             </button>
             <button
               type="button"
               onClick={() => setTwinPersona("admin")}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${activePillCls}`}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${activePillCls}`}
             >
-              <Sliders className="h-3.5 w-3.5" />
+              <Sliders className="hidden h-3.5 w-3.5 sm:inline-block" />
               {isTr ? "Yönetici" : "Admin"}
             </button>
           </div>
 
           {/* Facility Selector */}
           {warehouses.length > 0 && (
-            <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); }}>
-              <SelectTrigger className={`h-8 w-44 text-xs font-semibold ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
-                <SelectValue placeholder={t("sim.warehouse")} />
-              </SelectTrigger>
-              <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
-            </Select>
+            <>
+              <select
+                aria-label={t("sim.warehouse")}
+                value={whId || ""}
+                onChange={(e) => { setSelectedWarehouseId(e.target.value); setSelectedRack(null); setRoute(null); setFocusTarget(null); }}
+                className="h-8 max-w-[110px] shrink-0 truncate rounded-lg border border-zinc-200 bg-zinc-50 px-2 text-xs font-semibold text-zinc-900 outline-none md:hidden"
+              >
+                {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>
+              <div className="hidden md:block">
+                <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); }}>
+                  <SelectTrigger className={`h-8 w-44 text-xs font-semibold ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+                    <SelectValue placeholder={t("sim.warehouse")} />
+                  </SelectTrigger>
+                  <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            </>
           )}
 
-          {/* Turkey-Focused Sector Selector */}
-          <Select
-            value={sectorId}
-            onValueChange={(v) => {
-              const nextSector = v as SectorId;
-              setSectorId(nextSector);
-              setSelectedFloor(0);
-              if (nextSector === "cold_storage") {
-                setViewScope("interior");
-                setLayerMode("expiry");
-              } else {
-                setLayerMode("capacity");
-              }
-            }}
-          >
-            <SelectTrigger className={`h-8 w-44 text-xs font-medium ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(
-                [
-                  ["warehousing", isTr ? "3PL & Genel Depo" : "3PL & Warehousing"],
-                  ["cold_storage", isTr ? "Gıda, İlaç & Soğuk Zincir" : "Food, Pharma & Cold Chain"],
-                  ["ecommerce", isTr ? "E-Ticaret & Tekstil" : "E-Commerce & Apparel"],
-                  ["automotive", isTr ? "Otomotiv & Yedek Parça" : "Automotive & Spare Parts"],
-                  ["wholesale", isTr ? "Toptan Dağıtım & FMCG" : "Wholesale & FMCG"],
-                  ["construction", isTr ? "Yapı Market & Hırdavat" : "Construction & Hardware"],
-                  ["manufacturing", isTr ? "Üretim & Hammadde" : "Manufacturing & Raw"],
-                  ["retail", isTr ? "Perakende & Mağaza" : "Retail & Store"],
-                ] as [SectorId, string][]
-              ).map(([sid, label]) => (
-                <SelectItem key={sid} value={sid}>{label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* Turkey-Focused Sector Selector (Desktop) */}
+          <div className="hidden md:block">
+            <Select
+              value={sectorId}
+              onValueChange={(v) => {
+                const nextSector = v as SectorId;
+                setSectorId(nextSector);
+                setSelectedFloor(0);
+                if (nextSector === "cold_storage") {
+                  setViewScope("interior");
+                  setLayerMode("expiry");
+                } else {
+                  setLayerMode("capacity");
+                }
+              }}
+            >
+              <SelectTrigger className={`h-8 w-44 text-xs font-medium ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(
+                  [
+                    ["warehousing", isTr ? "3PL & Genel Depo" : "3PL & Warehousing"],
+                    ["cold_storage", isTr ? "Gıda, İlaç & Soğuk Zincir" : "Food, Pharma & Cold Chain"],
+                    ["ecommerce", isTr ? "E-Ticaret & Tekstil" : "E-Commerce & Apparel"],
+                    ["automotive", isTr ? "Otomotiv & Yedek Parça" : "Automotive & Spare Parts"],
+                    ["wholesale", isTr ? "Toptan Dağıtım & FMCG" : "Wholesale & FMCG"],
+                    ["construction", isTr ? "Yapı Market & Hırdavat" : "Construction & Hardware"],
+                    ["manufacturing", isTr ? "Üretim & Hammadde" : "Manufacturing & Raw"],
+                    ["retail", isTr ? "Perakende & Mağaza" : "Retail & Store"],
+                  ] as [SectorId, string][]
+                ).map(([sid, label]) => (
+                  <SelectItem key={sid} value={sid}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1.5 md:flex-wrap">
           <Button
             size="sm"
             variant={buildMode ? "default" : "outline"}
-            className={`h-8 px-2.5 text-xs font-semibold ${buildMode ? "bg-emerald-600 text-white hover:bg-emerald-700" : ctrlBtnCls}`}
+            className={`h-8 shrink-0 px-2.5 text-xs font-semibold ${buildMode ? "bg-emerald-600 text-white hover:bg-emerald-700" : ctrlBtnCls}`}
             disabled={!whId}
             onClick={() => {
               const next = !buildMode;
@@ -725,25 +739,25 @@ export default function DigitalTwinPage() {
             }}
           >
             <Hammer className="mr-1 h-3.5 w-3.5" />
-            {isTr ? (buildMode ? "İnşa Açık" : "Raf & Ekipman Ekle") : (buildMode ? "Build ON" : "Build 3D")}
+            {isTr ? (buildMode ? "İnşa Açık" : "Raf Ekle") : (buildMode ? "Build ON" : "Build 3D")}
           </Button>
-          <Button size="sm" variant={rightPanel === "floorplan" ? "default" : "outline"} className={`h-8 px-2.5 text-xs ${rightPanel !== "floorplan" ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "floorplan" ? "none" : "floorplan"); }}>
+          <Button size="sm" variant={rightPanel === "floorplan" ? "default" : "outline"} className={`h-8 shrink-0 px-2.5 text-xs ${rightPanel !== "floorplan" ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "floorplan" ? "none" : "floorplan"); }}>
             <Upload className="mr-1 h-3.5 w-3.5 text-emerald-600" />Plan→3D
           </Button>
-          <Button size="sm" variant={route ? "default" : "outline"} className={`h-8 px-2.5 text-xs ${!route ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => (route ? setRoute(null) : optimizeRoute.mutate())}>
-            <Route className="mr-1 h-3.5 w-3.5" />{isTr ? "Toplama Rotası" : "Pick Route"}
+          <Button size="sm" variant={route ? "default" : "outline"} className={`h-8 shrink-0 px-2.5 text-xs ${!route ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => (route ? setRoute(null) : optimizeRoute.mutate())}>
+            <Route className="mr-1 h-3.5 w-3.5" />{isTr ? "Rota" : "Route"}
           </Button>
-          <Button size="sm" variant={rightPanel === "ai" ? "default" : "outline"} className={`h-8 px-2.5 text-xs ${rightPanel !== "ai" ? ctrlBtnCls : ""}`} onClick={() => setRightPanel(rightPanel === "ai" ? "none" : "ai")}>
+          <Button size="sm" variant={rightPanel === "ai" ? "default" : "outline"} className={`h-8 shrink-0 px-2.5 text-xs ${rightPanel !== "ai" ? ctrlBtnCls : ""}`} onClick={() => setRightPanel(rightPanel === "ai" ? "none" : "ai")}>
             <Bot className="mr-1 h-3.5 w-3.5 text-blue-600" />AI
           </Button>
-          <Button size="sm" className="h-8 bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700" disabled={!whId} onClick={() => setReportOpen(true)}>
+          <Button size="sm" className="h-8 shrink-0 bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700" disabled={!whId} onClick={() => setReportOpen(true)}>
             <FileText className="mr-1 h-3.5 w-3.5" />{isTr ? "Rapor" : "Report"}
           </Button>
           {twinData && (
             <Button
               size="sm"
               variant={leftPanelOpen ? "secondary" : "outline"}
-              className={`h-8 px-2.5 text-xs ${!leftPanelOpen ? ctrlBtnCls : ""}`}
+              className={`h-8 shrink-0 px-2.5 text-xs ${!leftPanelOpen ? ctrlBtnCls : ""}`}
               onClick={() => setLeftPanelOpen((v) => !v)}
               title={isTr ? "Raf & Bölge Listesi" : "Racks & Zones List"}
             >
@@ -754,7 +768,7 @@ export default function DigitalTwinPage() {
           <Button
             size="sm"
             variant={isFullscreen ? "default" : "outline"}
-            className={`h-8 px-2 text-xs ${!isFullscreen ? ctrlBtnCls : ""}`}
+            className={`hidden h-8 px-2 text-xs md:inline-flex ${!isFullscreen ? ctrlBtnCls : ""}`}
             onClick={() => setIsFullscreen((v) => !v)}
             title={isTr ? (isFullscreen ? "Tam Ekrandan Çık (Esc)" : "Tam Ekran") : (isFullscreen ? "Exit Fullscreen (Esc)" : "Fullscreen")}
           >
@@ -953,7 +967,7 @@ export default function DigitalTwinPage() {
         const alertCount = twinData.alerts?.length ?? 0;
         return (
           <div
-            className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] ${
+            className={`hidden shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] md:flex ${
               lightMode ? "border-zinc-200 bg-zinc-50/95 text-zinc-700" : "border-slate-800 bg-[#0b1020] text-slate-300"
             }`}
           >
@@ -1227,18 +1241,16 @@ export default function DigitalTwinPage() {
               >
                 {cameraPreset === "top" ? (isTr ? "🧊 3D Açı" : "🧊 3D View") : (isTr ? "🗺️ Üstten Bakış" : "🗺️ Top View")}
               </button>
-              {twinPersona === "admin" && (
-                <>
-                  <span className="h-3.5 w-px bg-zinc-200" />
-                  <button
-                    type="button"
-                    onClick={() => setViewMode(viewMode === "3d" ? "2d" : "3d")}
-                    className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-zinc-700 transition hover:bg-zinc-100"
-                  >
-                    {viewMode === "3d" ? "2D" : "3D"}
-                  </button>
-                </>
-              )}
+              <span className="h-3.5 w-px bg-zinc-200" />
+              <button
+                type="button"
+                onClick={() => setViewMode(viewMode === "3d" ? "2d" : "3d")}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                  viewMode === "2d" ? "bg-blue-600 text-white" : "text-zinc-700 hover:bg-zinc-100"
+                }`}
+              >
+                {viewMode === "3d" ? (isTr ? "📐 2D Harita" : "📐 2D Map") : "🧊 3D"}
+              </button>
               <span className="h-3.5 w-px bg-zinc-200" />
               <button
                 type="button"

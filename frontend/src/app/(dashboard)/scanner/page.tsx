@@ -23,7 +23,9 @@ import {
   Camera,
   X,
   ClipboardList,
+  Flashlight,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -124,15 +126,41 @@ export default function ScannerPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState("");
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
+  const zxingControlsRef = useRef<{ stop: () => void } | null>(null);
+  const lastScanRef = useRef<{ value: string; at: number }>({ value: "", at: 0 });
 
   const stopCamera = useCallback(() => {
+    if (zxingControlsRef.current) {
+      try {
+        zxingControlsRef.current.stop();
+      } catch {
+        // ignore
+      }
+      zxingControlsRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((tr) => tr.stop());
       streamRef.current = null;
     }
+    setTorchOn(false);
+    setTorchSupported(false);
     setCameraActive(false);
   }, []);
+
+  const toggleTorch = useCallback(async () => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+    try {
+      const next = !torchOn;
+      await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
+      setTorchOn(next);
+    } catch {
+      toast.error(isTr ? "Bu cihazda el feneri desteklenmiyor." : "Torch is not supported on this device.");
+    }
+  }, [torchOn, isTr]);
 
   useEffect(() => () => stopCamera(), [stopCamera]);
 
@@ -535,14 +563,27 @@ export default function ScannerPage() {
       {/* Live Mobile Camera Barcode Scanner */}
       {cameraActive && (
         <Card className="overflow-hidden border-blue-300 bg-slate-950 text-white">
-          <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs">
+          <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2 text-xs">
             <span className="flex items-center gap-2 font-semibold">
               <Camera className="h-4 w-4 text-emerald-400" />
               {t("Kamerayı barkoda veya QR koda tutun...", "Point camera at barcode or QR code...")}
             </span>
-            <Button size="sm" variant="ghost" className="h-7 text-white hover:bg-slate-800" onClick={stopCamera}>
-              <X className="h-4 w-4" />
-            </Button>
+            <div className="flex items-center gap-1">
+              {torchSupported && (
+                <Button
+                  size="sm"
+                  variant={torchOn ? "default" : "ghost"}
+                  className={`h-7 gap-1 px-2 text-xs ${torchOn ? "bg-amber-500 text-slate-950 hover:bg-amber-400" : "text-white hover:bg-slate-800"}`}
+                  onClick={() => void toggleTorch()}
+                >
+                  <Flashlight className="h-3.5 w-3.5" />
+                  {torchOn ? t("Açık", "On") : t("Flaş", "Torch")}
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" className="h-7 text-white hover:bg-slate-800" onClick={stopCamera}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
           <div className="relative flex justify-center bg-black">
             <video ref={videoRef} autoPlay playsInline muted className="max-h-64 w-full object-cover" />
@@ -567,38 +608,70 @@ export default function ScannerPage() {
                   return;
                 }
                 setCameraError("");
-                try {
-                  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-                  streamRef.current = stream;
-                  setCameraActive(true);
-                  setTimeout(() => {
-                    if (videoRef.current) videoRef.current.srcObject = stream;
-                  }, 80);
-                  const BD = (window as unknown as { BarcodeDetector?: new (opts?: { formats?: string[] }) => { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
-                  if (!BD) {
-                    setCameraError(t("Tarayıcınız yerleşik barkod okuyucuyu desteklemiyor — Chrome/Android kullanın veya kodu elle girin.", "Native BarcodeDetector not supported in this browser — use Chrome on Android or type code below."));
+                const handleDetected = (raw: string) => {
+                  const val = raw.trim();
+                  if (!val) return;
+                  const now = Date.now();
+                  // Duplicate scan protection (2.5s cooldown for identical code)
+                  if (lastScanRef.current.value === val && now - lastScanRef.current.at < 2500) {
                     return;
                   }
-                  const detector = new BD({ formats: ["ean_13", "ean_8", "code_128", "code_39", "qr_code", "upc_a"] });
-                  const tick = async () => {
-                    if (!streamRef.current || !videoRef.current) return;
-                    try {
-                      const codes = await detector.detect(videoRef.current);
-                      if (codes.length > 0 && codes[0].rawValue) {
-                        const val = codes[0].rawValue;
-                        stopCamera();
-                        setCode(val);
-                        scanMutation.mutate(val);
-                        return;
+                  lastScanRef.current = { value: val, at: now };
+                  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+                    navigator.vibrate(60);
+                  }
+                  toast.success(isTr ? `Barkod okundu: ${val}` : `Barcode scanned: ${val}`);
+                  stopCamera();
+                  setCode(val);
+                  scanMutation.mutate(val);
+                };
+                try {
+                  const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: "environment" } },
+                  });
+                  streamRef.current = stream;
+                  const videoTrack = stream.getVideoTracks()[0];
+                  const caps = videoTrack?.getCapabilities?.() as { torch?: boolean } | undefined;
+                  setTorchSupported(Boolean(caps?.torch));
+                  setCameraActive(true);
+
+                  await new Promise((r) => setTimeout(r, 90));
+                  if (videoRef.current) {
+                    videoRef.current.srcObject = stream;
+                    await videoRef.current.play().catch(() => {});
+                  }
+
+                  const BD = (window as unknown as { BarcodeDetector?: new (opts?: { formats?: string[] }) => { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
+                  if (BD) {
+                    const detector = new BD({ formats: ["ean_13", "ean_8", "code_128", "code_39", "qr_code", "upc_a"] });
+                    const tick = async () => {
+                      if (!streamRef.current || !videoRef.current) return;
+                      try {
+                        const codes = await detector.detect(videoRef.current);
+                        if (codes.length > 0 && codes[0].rawValue) {
+                          handleDetected(codes[0].rawValue);
+                          return;
+                        }
+                      } catch {
+                        /* frame not ready */
                       }
-                    } catch {
-                      /* frame not ready */
-                    }
-                    if (streamRef.current) requestAnimationFrame(tick);
-                  };
-                  requestAnimationFrame(tick);
+                      if (streamRef.current) requestAnimationFrame(tick);
+                    };
+                    requestAnimationFrame(tick);
+                  } else if (videoRef.current) {
+                    // Lazy-loaded @zxing/browser fallback for all browsers without native BarcodeDetector
+                    const { BrowserMultiFormatReader } = await import("@zxing/browser");
+                    const reader = new BrowserMultiFormatReader();
+                    const controls = await reader.decodeFromStream(stream, videoRef.current, (res) => {
+                      if (res) {
+                        handleDetected(res.getText());
+                      }
+                    });
+                    zxingControlsRef.current = controls;
+                  }
                 } catch {
                   setCameraError(t("Kamera izni alınamadı veya cihazda kamera bulunamadı.", "Camera permission denied or no camera available."));
+                  toast.error(t("Kamera izni alınamadı.", "Camera permission denied."));
                   setCameraActive(true);
                 }
               }}

@@ -15,6 +15,7 @@ import {
   ChevronRight,
   LogOut,
   LayoutDashboard,
+  LayoutGrid,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
@@ -148,11 +149,11 @@ export function MobileBottomNav() {
   const isTr = useLocaleStore((s) => s.locale) === "tr";
 
   const tabs = [
-    { href: "/dashboard", icon: LayoutDashboard, label: isTr ? "Anasayfa" : "Home", center: false },
-    { href: "/digital-twin", icon: Box, label: isTr ? "3D Harita" : "3D Map", center: false },
+    { href: "/dashboard", icon: LayoutDashboard, label: isTr ? "Anasayfa" : "Dashboard", center: false },
+    { href: "/inventory", icon: Package, label: isTr ? "Stok" : "Inventory", center: false },
     { href: "/scanner", icon: ScanBarcode, label: isTr ? "Tara" : "Scan", center: true },
-    { href: "/inventory", icon: Package, label: isTr ? "Stok" : "Stock", center: false },
-    { href: "/settings", icon: Settings, label: isTr ? "Profil" : "Profile", center: false },
+    { href: "/digital-twin", icon: Box, label: isTr ? "Depo" : "Warehouse", center: false },
+    { href: "/more", icon: LayoutGrid, label: isTr ? "Diğer" : "More", center: false },
   ];
 
   return (
