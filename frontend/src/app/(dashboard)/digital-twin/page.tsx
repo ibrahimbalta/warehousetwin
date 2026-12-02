@@ -7,6 +7,7 @@ import {
   SkipBack, SkipForward, RotateCcw, Compass, Eye, Building2, Send, X, ArrowUpRight,
   Cpu, Layers, Sun, Moon, FlaskConical, Activity, Radio, Upload,
   PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronUp, Maximize2, Minimize2, RefreshCw, Hammer, RotateCw,
+  FileText, ArrowDownToLine, ArrowUpFromLine, Clock, AlertTriangle, Sliders, Package,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +37,7 @@ import { RackInspector } from "@/components/twin/rack-inspector";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { ObjectModelingPanel } from "@/components/twin/object-modeling-panel";
 import { FloorplanImportPanel } from "@/components/twin/floorplan-import-panel";
+import { ExecutiveReportDialog, type ExecutiveReportData } from "@/components/twin/executive-report-dialog";
 import { useLocaleStore } from "@/lib/i18n";
 
 interface WarehouseItem { id: string; code: string; name: string }
@@ -112,8 +114,11 @@ export default function DigitalTwinPage() {
     equipment: true,
   });
 
+  const [twinPersona, setTwinPersona] = useState<"owner" | "admin">("owner");
+  const [reportOpen, setReportOpen] = useState(false);
+  const [activeKpiFilter, setActiveKpiFilter] = useState<"none" | "inbound" | "outbound" | "low" | "slow" | "expiry">("none");
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string | null>(null);
-  const [viewScope, setViewScope] = useState<ViewScope>("exterior");
+  const [viewScope, setViewScope] = useState<ViewScope>("interior");
   const [viewMode, setViewMode] = useState<"3d" | "2d">("3d");
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("iso");
   const [qualityTier, setQualityTier] = useState<QualityTier>("medium");
@@ -167,6 +172,7 @@ export default function DigitalTwinPage() {
       setErpSyncNotice(isTr ? `${liveConn?.name} eşitlendi · 3D güncellendi` : `${liveConn?.name} synced · 3D updated`);
       setTimeout(() => setErpSyncNotice(""), 4000);
       qc.invalidateQueries({ queryKey: ["digital-twin"] });
+      qc.invalidateQueries({ queryKey: ["executive-report"] });
       qc.invalidateQueries({ queryKey: ["inventory-balances"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
     },
@@ -216,6 +222,11 @@ export default function DigitalTwinPage() {
   const { data: twinData, isLoading } = useQuery<TwinData>({
     queryKey: ["digital-twin", whId, searchQuery],
     queryFn: () => api.get(`/digital-twin/${whId}${searchQuery ? `?sku_query=${encodeURIComponent(searchQuery)}` : ""}`),
+    enabled: !!whId,
+  });
+  const { data: execReport } = useQuery<ExecutiveReportData>({
+    queryKey: ["executive-report", whId],
+    queryFn: () => api.get(`/digital-twin/${whId}/executive-report`),
     enabled: !!whId,
   });
   const { data: orders = [] } = useQuery<OrderItem[]>({ queryKey: ["orders"], queryFn: () => api.get("/orders") });
@@ -343,6 +354,34 @@ export default function DigitalTwinPage() {
     setRightPanel((prev) => (prev === "draft" ? "draft" : "rack"));
   }, []);
 
+  const highlightRacksBySkus = useCallback(
+    (skus: string[], filterKey: "inbound" | "outbound" | "low" | "slow") => {
+      if (!twinData) return;
+      if (activeKpiFilter === filterKey) {
+        setActiveKpiFilter("none");
+        setAiHighlightIds(new Set());
+        setFocusTarget(null);
+        return;
+      }
+      setActiveKpiFilter(filterKey);
+      setViewScope("interior");
+      setLayerMode("capacity");
+      const skuSet = new Set(skus.map((s) => s.toLowerCase()));
+      const matched = twinData.racks.filter((r) =>
+        r.items.some((it) => skuSet.has(it.sku.toLowerCase()))
+      );
+      setAiHighlightIds(new Set(matched.map((r) => r.id)));
+      if (matched[0]) {
+        setFocusTarget([
+          matched[0].x + matched[0].length_m / 2,
+          matched[0].height_m / 2,
+          matched[0].y + matched[0].depth_m / 2,
+        ]);
+      }
+    },
+    [twinData, activeKpiFilter]
+  );
+
   const handleSelectStage = useCallback((stage: JourneyStage) => {
     setSelectedStage(stage);
     setJourneyStageIdx(stage.index);
@@ -398,13 +437,119 @@ export default function DigitalTwinPage() {
           : "relative h-[calc(100vh-5.75rem)] w-full rounded-2xl border shadow-xl"
       } ${lightMode ? "border-zinc-200 bg-[#f1f5f9]" : "border-slate-800 bg-[#060a14]"}`}
     >
-      {/* DOCKED SINGLE-ROW TOP STUDIO BAR (Zero Overlap!) */}
+      {/* DOCKED SINGLE-ROW TOP BAR — 2-Persona Switcher (Owner View vs Admin Studio) */}
+      {twinPersona === "owner" ? (
+        <div
+          className={`relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 backdrop-blur-md ${
+            lightMode ? "border-zinc-200 bg-white/95 text-zinc-900" : "border-slate-800 bg-[#0a0e1a]/95 text-slate-100"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Facility Selector */}
+            {warehouses.length > 0 && (
+              <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); setActiveKpiFilter("none"); setAiHighlightIds(new Set()); }}>
+                <SelectTrigger className={`h-8 w-44 text-xs font-semibold ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+                  <SelectValue placeholder={t("sim.warehouse")} />
+                </SelectTrigger>
+                <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
+              </Select>
+            )}
+
+            {/* 2-Persona Switcher */}
+            <div className={`flex rounded-lg border p-0.5 text-xs ${subBarCls}`}>
+              <button
+                type="button"
+                onClick={() => { setTwinPersona("owner"); setBuildMode(false); }}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${activePillCls}`}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                {isTr ? "Patron İzleme" : "Owner View"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTwinPersona("admin")}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
+              >
+                <Sliders className="h-3.5 w-3.5" />
+                {isTr ? "Yönetici & Tasarım" : "Admin & Design"}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Quick SKU / Product Search */}
+            <form onSubmit={handleSearchSubmit} className="relative w-44 sm:w-56">
+              <Search className={`absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={isTr ? "Ürün veya SKU bul..." : "Find product or SKU..."}
+                className={`h-8 pl-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}
+              />
+            </form>
+
+            {/* Primary CTA: Automated Executive Warehouse Analysis Report */}
+            <Button
+              size="sm"
+              className="h-8 gap-1.5 bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
+              disabled={!whId}
+              onClick={() => setReportOpen(true)}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              {isTr ? "Depo Analiz Raporu" : "Analysis Report"}
+            </Button>
+
+            {liveConn && (
+              <Button
+                size="sm"
+                variant="outline"
+                className={`h-8 px-2.5 text-xs ${ctrlBtnCls}`}
+                disabled={quickErpSync.isPending}
+                onClick={() => quickErpSync.mutate()}
+                title={isTr ? `ERP Eşitle (${liveConn.name})` : `Sync ERP (${liveConn.name})`}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${quickErpSync.isPending ? "animate-spin" : ""}`} />
+              </Button>
+            )}
+
+            <Button
+              size="sm"
+              variant={isFullscreen ? "default" : "outline"}
+              className={`h-8 px-2 text-xs ${!isFullscreen ? ctrlBtnCls : ""}`}
+              onClick={() => setIsFullscreen((v) => !v)}
+              title={isTr ? (isFullscreen ? "Tam Ekrandan Çık (Esc)" : "Tam Ekran") : (isFullscreen ? "Exit Fullscreen" : "Fullscreen")}
+            >
+              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            </Button>
+          </div>
+        </div>
+      ) : (
       <div
         className={`relative z-30 flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b px-3 py-2 backdrop-blur-md ${
           lightMode ? "border-zinc-200 bg-white/95 text-zinc-900" : "border-slate-800 bg-[#0a0e1a]/95 text-slate-100"
         }`}
       >
         <div className="flex shrink-0 items-center gap-1.5">
+          {/* 2-Persona Switcher */}
+          <div className={`flex rounded-lg border p-0.5 text-xs ${subBarCls}`}>
+            <button
+              type="button"
+              onClick={() => { setTwinPersona("owner"); setBuildMode(false); }}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
+            >
+              <Eye className="h-3 w-3" />
+              {isTr ? "Patron" : "Owner"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTwinPersona("admin")}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${activePillCls}`}
+            >
+              <Sliders className="h-3 w-3" />
+              {isTr ? "Yönetici" : "Admin"}
+            </button>
+          </div>
+
           {/* Docked Left Panel Toggle */}
           {twinData && (
             <Button
@@ -507,6 +652,9 @@ export default function DigitalTwinPage() {
             <Hammer className="mr-1 h-3.5 w-3.5" />
             {isTr ? (buildMode ? "İnşa Modu Açık" : "İnşa Et") : (buildMode ? "Build Mode ON" : "Build 3D")}
           </Button>
+          <Button size="sm" variant="outline" className={`h-7 px-2.5 text-xs font-semibold ${ctrlBtnCls}`} disabled={!whId} onClick={() => setReportOpen(true)}>
+            <FileText className="mr-1 h-3.5 w-3.5 text-blue-600" />{isTr ? "Rapor" : "Report"}
+          </Button>
           <Button size="sm" variant={rightPanel === "floorplan" ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${rightPanel !== "floorplan" ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "floorplan" ? "none" : "floorplan"); }}>
             <Upload className="mr-1 h-3.5 w-3.5 text-emerald-600" />{locale === "tr" ? "Plan→3D" : "Plan→3D"}
           </Button>
@@ -542,9 +690,143 @@ export default function DigitalTwinPage() {
           </Button>
         </div>
       </div>
+      )}
 
-      {/* LIVE EXECUTIVE COMMAND HUD STRIP (Zero Overlap · 1-Click Warehouse Shortcuts) */}
-      {twinData && (() => {
+      {/* OWNER EXECUTIVE 5-KPI LIVE STRIP (Clickable -> Highlights Matching Racks in 3D) */}
+      {twinPersona === "owner" && twinData && (
+        <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-zinc-200 bg-slate-50/95 px-3 py-2 sm:grid-cols-3 md:grid-cols-5">
+          <button
+            type="button"
+            onClick={() =>
+              highlightRacksBySkus(
+                (execReport?.recent_inbound ?? []).map((x) => x.sku),
+                "inbound"
+              )
+            }
+            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+              activeKpiFilter === "inbound"
+                ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200"
+                : "border-zinc-200 bg-white hover:border-emerald-300"
+            }`}
+          >
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+                {isTr ? "Giren Ürünler (7g)" : "Inbound (7d)"}
+              </p>
+              <p className="mt-0.5 text-base font-bold text-emerald-800">
+                +{formatNumber(execReport?.summary.inbound_7d_qty ?? 0)}
+              </p>
+            </div>
+            <ArrowDownToLine className="h-4 w-4 text-emerald-600" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              highlightRacksBySkus(
+                (execReport?.recent_outbound ?? []).map((x) => x.sku),
+                "outbound"
+              )
+            }
+            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+              activeKpiFilter === "outbound"
+                ? "border-blue-500 bg-blue-50 ring-2 ring-blue-200"
+                : "border-zinc-200 bg-white hover:border-blue-300"
+            }`}
+          >
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-700">
+                {isTr ? "Çıkan Ürünler (7g)" : "Outbound (7d)"}
+              </p>
+              <p className="mt-0.5 text-base font-bold text-blue-800">
+                -{formatNumber(execReport?.summary.outbound_7d_qty ?? 0)}
+              </p>
+            </div>
+            <ArrowUpFromLine className="h-4 w-4 text-blue-600" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              highlightRacksBySkus(
+                (execReport?.low_stock_items ?? []).map((x) => x.sku),
+                "low"
+              )
+            }
+            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+              activeKpiFilter === "low"
+                ? "border-red-500 bg-red-50 ring-2 ring-red-200"
+                : "border-zinc-200 bg-white hover:border-red-300"
+            }`}
+          >
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-red-700">
+                {isTr ? "Azalan / Kritik" : "Low Stock"}
+              </p>
+              <p className="mt-0.5 text-base font-bold text-red-800">
+                {execReport?.summary.low_stock_count ?? 0} {isTr ? "ürün" : "SKUs"}
+              </p>
+            </div>
+            <AlertTriangle className="h-4 w-4 text-red-600" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              highlightRacksBySkus(
+                (execReport?.slow_moving_items ?? []).map((x) => x.sku),
+                "slow"
+              )
+            }
+            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+              activeKpiFilter === "slow"
+                ? "border-amber-500 bg-amber-50 ring-2 ring-amber-200"
+                : "border-zinc-200 bg-white hover:border-amber-300"
+            }`}
+          >
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">
+                {isTr ? "Uzun Süredir Duran" : "Slow Moving (30d+)"}
+              </p>
+              <p className="mt-0.5 text-base font-bold text-amber-800">
+                {execReport?.summary.slow_moving_count ?? 0} {isTr ? "ürün" : "SKUs"}
+              </p>
+            </div>
+            <Clock className="h-4 w-4 text-amber-600" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = activeKpiFilter === "expiry" ? "none" : "expiry";
+              setActiveKpiFilter(next);
+              setViewScope("interior");
+              setLayerMode(next === "expiry" ? "expiry" : "capacity");
+            }}
+            className={`col-span-2 flex items-center justify-between rounded-xl border px-3 py-2 text-left transition sm:col-span-1 ${
+              activeKpiFilter === "expiry"
+                ? "border-purple-500 bg-purple-50 ring-2 ring-purple-200"
+                : "border-zinc-200 bg-white hover:border-purple-300"
+            }`}
+          >
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                {isTr ? "Doluluk & SKT" : "Occupancy & Expiry"}
+              </p>
+              <p className="mt-0.5 text-base font-bold text-slate-900">
+                %{twinData.warehouse.utilization_pct}{" "}
+                <span className="text-xs font-semibold text-purple-700">
+                  · {execReport?.summary.expiry_risk_count ?? 0} SKT
+                </span>
+              </p>
+            </div>
+            <Package className="h-4 w-4 text-purple-600" />
+          </button>
+        </div>
+      )}
+
+      {/* LIVE EXECUTIVE COMMAND HUD STRIP (Admin Mode Only) */}
+      {twinPersona === "admin" && twinData && (() => {
         const occupiedRacks = twinData.racks.filter((r) => r.on_hand > 0);
         const emptyRacks = twinData.racks.filter((r) => r.on_hand <= 0);
         const totalOnHand = Math.round(twinData.racks.reduce((acc, r) => acc + r.on_hand, 0));
@@ -625,8 +907,8 @@ export default function DigitalTwinPage() {
         );
       })()}
 
-      {/* GAME-LIKE 1-CLICK 3D WAREHOUSE BUILD PALETTE (Zero Overlap!) */}
-      {twinData && buildMode && (
+      {/* GAME-LIKE 1-CLICK 3D WAREHOUSE BUILD PALETTE (Admin Mode Only) */}
+      {twinPersona === "admin" && twinData && buildMode && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-emerald-200 bg-emerald-50/95 px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-bold text-emerald-900">
@@ -771,6 +1053,62 @@ export default function DigitalTwinPage() {
               />
             </div>
           )}
+
+          {/* OWNER MODE FLOATING QUICK CONTROLS (Mobile-Friendly, 4 Essential Chips Only) */}
+          {twinPersona === "owner" && twinData && (
+            <div className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-zinc-200/90 bg-white/95 px-2 py-1 text-xs shadow-lg backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewScope(viewScope === "interior" ? "exterior" : "interior");
+                  setFocusTarget(null);
+                }}
+                className="rounded-full px-3 py-1 text-[11px] font-semibold text-zinc-700 transition hover:bg-zinc-100"
+              >
+                {viewScope === "interior" ? (isTr ? "🏢 Dış Görünüm" : "🏢 Exterior") : (isTr ? "👁️ İç Görünüm" : "👁️ Interior")}
+              </button>
+              <span className="h-3.5 w-px bg-zinc-200" />
+              <button
+                type="button"
+                onClick={() => {
+                  setViewScope("interior");
+                  setLayerMode(layerMode === "expiry" ? "capacity" : "expiry");
+                }}
+                className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                  layerMode === "expiry" ? "bg-purple-600 text-white" : "text-zinc-700 hover:bg-zinc-100"
+                }`}
+              >
+                {layerMode === "expiry" ? (isTr ? "📦 Kapasite" : "📦 Capacity") : (isTr ? "🗓️ SKT Görünümü" : "🗓️ Expiry View")}
+              </button>
+              <span className="h-3.5 w-px bg-zinc-200" />
+              <button
+                type="button"
+                onClick={() => {
+                  setViewScope("interior");
+                  setFocusTarget(null);
+                  setCameraPreset(cameraPreset === "top" ? "iso" : "top");
+                }}
+                className="rounded-full px-3 py-1 text-[11px] font-semibold text-zinc-700 transition hover:bg-zinc-100"
+              >
+                {cameraPreset === "top" ? (isTr ? "🧊 3D Açı" : "🧊 3D View") : (isTr ? "🗺️ Üstten Bakış" : "🗺️ Top View")}
+              </button>
+              <span className="h-3.5 w-px bg-zinc-200" />
+              <button
+                type="button"
+                onClick={() => {
+                  setFocusTarget(null);
+                  setActiveKpiFilter("none");
+                  setAiHighlightIds(new Set());
+                  setLayerMode("capacity");
+                  setResetNonce((n) => n + 1);
+                }}
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-zinc-700 transition hover:bg-zinc-100"
+              >
+                <RotateCcw className="h-3 w-3" />
+                {isTr ? "Sıfırla" : "Reset"}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* RIGHT PANEL: FLOORPLAN -> 3D TWIN GENERATOR (Docked Right) */}
@@ -789,8 +1127,8 @@ export default function DigitalTwinPage() {
           </div>
         )}
 
-        {/* LEFT SIDEBAR: DOCKED SCENE HIERARCHY, LAYERS & LIVE STATS (Never Covers Canvas) */}
-        {twinData && leftPanelOpen && (
+        {/* LEFT SIDEBAR: DOCKED SCENE HIERARCHY, LAYERS & LIVE STATS (Admin Mode Only) */}
+        {twinPersona === "admin" && twinData && leftPanelOpen && (
           <aside className={`order-1 flex h-full w-64 shrink-0 flex-col overflow-hidden border-r text-xs ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
             <div className={`border-b p-2.5 ${borderSubCls}`}>
               <div className="flex items-center gap-1.5">
@@ -1289,8 +1627,8 @@ export default function DigitalTwinPage() {
         )}
       </div>
 
-      {/* DOCKED BOTTOM TIMELINE & STUDIO PLAYBACK BAR (Never Covers Canvas) */}
-      {twinData && (
+      {/* DOCKED BOTTOM TIMELINE & STUDIO PLAYBACK BAR (Admin Mode Only) */}
+      {twinPersona === "admin" && twinData && (
         <div className={`shrink-0 space-y-2 border-t px-3 py-2 ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
           {bottomBarExpanded && (
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1395,6 +1733,14 @@ export default function DigitalTwinPage() {
           </div>
         </div>
       )}
+
+      {/* AUTOMATED EXECUTIVE WAREHOUSE ANALYSIS REPORT MODAL (PDF / CSV) */}
+      <ExecutiveReportDialog
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        report={execReport}
+        isTr={isTr}
+      />
     </div>
   );
 }

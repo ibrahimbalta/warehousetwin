@@ -1,5 +1,5 @@
 import secrets
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
@@ -1582,3 +1582,241 @@ def quick_delete_rack(
     )
     db.commit()
     return {"deleted": True, "id": rack_id, "code": rack_code}
+
+
+# ========= EXECUTIVE WAREHOUSE ANALYSIS REPORT (Patron / Yönetici Özet & Döküman API) =========
+@router.get("/{warehouse_id}/executive-report")
+def get_warehouse_executive_report(
+    warehouse_id: str,
+    slow_days: int = Query(default=30, ge=1, le=365),
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    """Real-time executive warehouse analysis: inbound, outbound, low-stock, slow-moving (dead) stock,
+    expiry risks, capacity summary, and actionable recommendations for PDF/CSV export."""
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    now = utc_now()
+    since_7d = now - timedelta(days=7)
+    since_30d = now - timedelta(days=30)
+    today = now.date()
+
+    # Map bins -> rack_id / rack_code
+    shelves = db.scalars(select(Shelf).where(Shelf.warehouse_id == wh.id)).all()
+    shelf_to_rack = {s.id: s.rack_id for s in shelves}
+    racks = db.scalars(select(Rack).where(Rack.warehouse_id == wh.id)).all()
+    rack_map = {r.id: r for r in racks}
+    bins = db.scalars(select(Bin).where(Bin.warehouse_id == wh.id)).all()
+    total_capacity = sum(float(b.max_capacity_units or 0) for b in bins)
+
+    # Active balances with product + batch
+    bal_rows = db.execute(
+        select(InventoryBalance, Product, Bin, Batch)
+        .join(Product, Product.id == InventoryBalance.product_id)
+        .join(Bin, Bin.id == InventoryBalance.bin_id)
+        .outerjoin(Batch, Batch.id == InventoryBalance.batch_id)
+        .where(
+            InventoryBalance.organization_id == ctx.org_id,
+            InventoryBalance.warehouse_id == wh.id,
+        )
+    ).all()
+
+    total_on_hand = 0.0
+    total_stock_value = 0.0
+    low_stock_items: list[dict] = []
+    slow_moving_items: list[dict] = []
+    expiry_risk_items: list[dict] = []
+    seen_low_skus: set[str] = set()
+
+    # Sum available stock per product in this warehouse
+    prod_avail_map: dict[str, float] = {}
+    for bal, prod, _b, _batch in bal_rows:
+        prod_avail_map[prod.id] = prod_avail_map.get(prod.id, 0.0) + float(bal.quantity_available)
+
+    for bal, prod, b, batch in bal_rows:
+        qty = float(bal.quantity_on_hand)
+        if qty <= 0:
+            continue
+        total_on_hand += qty
+        val = round(qty * float(prod.unit_cost or 0.0), 2)
+        total_stock_value += val
+        rack_id = shelf_to_rack.get(b.shelf_id) if b.shelf_id else None
+        rack_obj = rack_map.get(rack_id) if rack_id else None
+
+        # Low stock check
+        threshold = max(float(prod.min_stock or 0), float(prod.reorder_point or 0))
+        if threshold > 0 and prod_avail_map.get(prod.id, 0.0) < threshold and prod.sku not in seen_low_skus:
+            seen_low_skus.add(prod.sku)
+            low_stock_items.append(
+                {
+                    "product_id": prod.id,
+                    "sku": prod.sku,
+                    "product_name": prod.name,
+                    "available": round(prod_avail_map.get(prod.id, 0.0), 2),
+                    "min_stock": threshold,
+                    "suggested_order": max(1.0, round(threshold * 2 - prod_avail_map.get(prod.id, 0.0), 2)),
+                    "bin_code": b.code,
+                    "rack_id": rack_id,
+                    "rack_code": rack_obj.code if rack_obj else None,
+                }
+            )
+
+        # Slow-moving / stagnant stock check
+        last_mv = bal.last_movement_at or bal.created_at
+        if last_mv.tzinfo is None:
+            last_mv = last_mv.replace(tzinfo=UTC)
+        days_idle = max(0, (now - last_mv).days)
+        if days_idle >= slow_days:
+            slow_moving_items.append(
+                {
+                    "product_id": prod.id,
+                    "sku": prod.sku,
+                    "product_name": prod.name,
+                    "quantity_on_hand": round(qty, 2),
+                    "stock_value": val,
+                    "days_idle": days_idle,
+                    "bin_code": b.code,
+                    "rack_id": rack_id,
+                    "rack_code": rack_obj.code if rack_obj else None,
+                }
+            )
+
+        # Expiry risk check (expired or <= 30 days)
+        if batch and batch.expires_on:
+            days_left = (batch.expires_on - today).days
+            if days_left <= 30:
+                expiry_risk_items.append(
+                    {
+                        "product_id": prod.id,
+                        "sku": prod.sku,
+                        "product_name": prod.name,
+                        "batch_number": batch.batch_number,
+                        "expires_on": batch.expires_on.isoformat(),
+                        "days_left": days_left,
+                        "quantity_on_hand": round(qty, 2),
+                        "bin_code": b.code,
+                        "rack_id": rack_id,
+                        "rack_code": rack_obj.code if rack_obj else None,
+                    }
+                )
+
+    # Recent movements (last 30 days) for Inbound / Outbound metrics
+    mv_rows = db.execute(
+        select(InventoryMovement, Product, Bin)
+        .join(Product, Product.id == InventoryMovement.product_id)
+        .join(Bin, Bin.id == InventoryMovement.bin_id)
+        .where(
+            InventoryMovement.organization_id == ctx.org_id,
+            InventoryMovement.warehouse_id == wh.id,
+            InventoryMovement.created_at >= since_30d,
+        )
+        .order_by(InventoryMovement.created_at.desc())
+        .limit(200)
+    ).all()
+
+    inbound_7d_qty = 0.0
+    outbound_7d_qty = 0.0
+    inbound_30d_qty = 0.0
+    outbound_30d_qty = 0.0
+    recent_inbound: list[dict] = []
+    recent_outbound: list[dict] = []
+
+    for mv, prod, b in mv_rows:
+        mv_dt = mv.created_at
+        if mv_dt.tzinfo is None:
+            mv_dt = mv_dt.replace(tzinfo=UTC)
+        is_7d = mv_dt >= since_7d
+        row_dict = {
+            "id": mv.id,
+            "sku": prod.sku,
+            "product_name": prod.name,
+            "quantity": round(abs(float(mv.quantity_delta)), 2),
+            "bin_code": b.code,
+            "rack_id": shelf_to_rack.get(b.shelf_id) if b.shelf_id else None,
+            "reason": mv.reason,
+            "created_at": mv.created_at.isoformat(),
+        }
+        if mv.quantity_delta > 0:
+            inbound_30d_qty += float(mv.quantity_delta)
+            if is_7d:
+                inbound_7d_qty += float(mv.quantity_delta)
+            if len(recent_inbound) < 10:
+                recent_inbound.append(row_dict)
+        elif mv.quantity_delta < 0:
+            outbound_30d_qty += abs(float(mv.quantity_delta))
+            if is_7d:
+                outbound_7d_qty += abs(float(mv.quantity_delta))
+            if len(recent_outbound) < 10:
+                recent_outbound.append(row_dict)
+
+    util_pct = round((total_on_hand / total_capacity * 100.0) if total_capacity > 0 else 0.0, 1)
+    recommendations: list[dict] = []
+    if expiry_risk_items:
+        recommendations.append(
+            {
+                "severity": "critical",
+                "title_tr": f"{len(expiry_risk_items)} partide SKT riski var",
+                "title_en": f"{len(expiry_risk_items)} batch(es) have expiry risk",
+                "action_tr": "FEFO önceliğiyle sevkiyata alın veya SKT geçenleri karantinaya ayırın.",
+                "action_en": "Prioritize FEFO dispatch or quarantine expired batches immediately.",
+            }
+        )
+    if low_stock_items:
+        recommendations.append(
+            {
+                "severity": "warning",
+                "title_tr": f"{len(low_stock_items)} ürün kritik stok seviyesinin altında",
+                "title_en": f"{len(low_stock_items)} product(s) below minimum stock",
+                "action_tr": "Envanter → Satın Alma & İkmal sekmesinden tek tıkla tedarik siparişi oluşturun.",
+                "action_en": "Generate a 1-click purchase order from Inventory → Auto Replenishment.",
+            }
+        )
+    if slow_moving_items:
+        recommendations.append(
+            {
+                "severity": "info",
+                "title_tr": f"{len(slow_moving_items)} ürün {slow_days}+ gündür hareketsiz",
+                "title_en": f"{len(slow_moving_items)} item(s) idle for {slow_days}+ days",
+                "action_tr": "Raf alanını açmak için bu ürünleri arka koridora taşıyın veya kampanya planlayın.",
+                "action_en": "Relocate idle stock to deep storage or schedule clearance to free prime racks.",
+            }
+        )
+    if not recommendations:
+        recommendations.append(
+            {
+                "severity": "ok",
+                "title_tr": "Depo operasyonları dengeli görünüyor",
+                "title_en": "Warehouse operations look healthy",
+                "action_tr": "Kritik SKT, eksi stok veya aşırı doluluk uyarısı tespit edilmedi.",
+                "action_en": "No expiry, stockout, or overcapacity bottlenecks detected.",
+            }
+        )
+
+    return {
+        "generated_at": now.isoformat(),
+        "warehouse": {
+            "id": wh.id,
+            "code": wh.code,
+            "name": wh.name,
+            "total_racks": len(racks),
+            "total_bins": len(bins),
+            "total_capacity": round(total_capacity, 2),
+            "total_on_hand": round(total_on_hand, 2),
+            "utilization_pct": util_pct,
+            "total_stock_value": round(total_stock_value, 2),
+        },
+        "summary": {
+            "inbound_7d_qty": round(inbound_7d_qty, 2),
+            "outbound_7d_qty": round(outbound_7d_qty, 2),
+            "inbound_30d_qty": round(inbound_30d_qty, 2),
+            "outbound_30d_qty": round(outbound_30d_qty, 2),
+            "low_stock_count": len(low_stock_items),
+            "slow_moving_count": len(slow_moving_items),
+            "expiry_risk_count": len(expiry_risk_items),
+        },
+        "recent_inbound": recent_inbound,
+        "recent_outbound": recent_outbound,
+        "low_stock_items": low_stock_items,
+        "slow_moving_items": slow_moving_items,
+        "expiry_risk_items": expiry_risk_items,
+        "recommendations": recommendations,
+    }
