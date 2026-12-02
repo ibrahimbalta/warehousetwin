@@ -7,8 +7,9 @@ import {
   SkipBack, SkipForward, RotateCcw, Compass, Eye, Building2, Send, X, ArrowUpRight,
   Cpu, Layers, Sun, Moon, FlaskConical, Activity, Radio, Upload,
   PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronUp, Maximize2, Minimize2, RefreshCw, Hammer, RotateCw,
-  FileText, ArrowDownToLine, ArrowUpFromLine, Clock, AlertTriangle, Sliders, Package,
+  FileText, ArrowDownToLine, ArrowUpFromLine, Clock, AlertTriangle, Sliders, Package, Share2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -581,6 +582,44 @@ export default function DigitalTwinPage() {
               >
                 <FileText className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{isTr ? "Rapor" : "Report"}</span>
+              </Button>
+
+              {/* 1-Click Live Read-Only 3D Warehouse Share Link */}
+              <Button
+                size="sm"
+                variant="outline"
+                className={`hidden h-8 gap-1 px-2 text-xs font-semibold sm:inline-flex ${ctrlBtnCls}`}
+                disabled={!whId}
+                onClick={async () => {
+                  if (!whId) return;
+                  try {
+                    const res = await api.post<{ share_url?: string; token?: string }>(`/digital-twin/${whId}/share-link`, {
+                      expires_hours: 72,
+                    });
+                    const shareLink = res.share_url
+                      ? `${window.location.origin}${res.share_url.startsWith("/") ? "" : "/"}${res.share_url}`
+                      : `${window.location.origin}/digital-twin/`;
+                    if (typeof navigator !== "undefined" && navigator.share) {
+                      await navigator.share({
+                        title: `BayTwin — ${twinData?.warehouse.name || "3D Depo"}`,
+                        url: shareLink,
+                      }).catch(() => {});
+                    } else if (typeof navigator !== "undefined" && navigator.clipboard) {
+                      await navigator.clipboard.writeText(shareLink);
+                    }
+                    toast.success(
+                      isTr
+                        ? "Canlı salt-okunur 3D depo linki kopyalandı (72 saat geçerli)."
+                        : "Live read-only 3D warehouse link copied (valid 72h)."
+                    );
+                  } catch {
+                    toast.error(isTr ? "Paylaşım linki oluşturulamadı." : "Could not generate share link.");
+                  }
+                }}
+                title={isTr ? "Müşteri / Ortak ile Canlı 3D Paylaş" : "Share Live Read-Only 3D Link"}
+              >
+                <Share2 className="h-3.5 w-3.5 text-indigo-600" />
+                <span className="hidden lg:inline">{isTr ? "Paylaş" : "Share"}</span>
               </Button>
 
               {liveConn && (
@@ -1200,6 +1239,16 @@ export default function DigitalTwinPage() {
                   setSelectedWarehouseId(newWhId);
                 }}
               />
+            </div>
+          )}
+
+          {/* Instant Visual Color Legend Pill (Desktop Bottom-Left — Zero Training Required) */}
+          {twinData && viewMode === "3d" && (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-20 hidden items-center gap-2.5 rounded-full border border-zinc-200/90 bg-white/90 px-3 py-1 text-[10px] font-semibold text-zinc-700 shadow-sm backdrop-blur-md lg:flex">
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" />{isTr ? "Normal" : "Healthy"}</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" />{isTr ? "Yoğun" : "Busy"}</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-red-500" />{isTr ? "Kritik / Dolu" : "Critical / Full"}</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-purple-500" />{isTr ? "SKT Riski" : "Expiry Risk"}</span>
             </div>
           )}
 

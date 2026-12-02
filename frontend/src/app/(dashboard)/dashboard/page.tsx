@@ -226,6 +226,34 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {/* First-Run 3-Step Simple Setup Guide (Shown only for brand-new empty accounts) */}
+        {!isLoading && (Number(kpis.total_products ?? 0) === 0 || Number(kpis.total_inventory_units ?? 0) === 0) && (
+          <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 p-4 shadow-sm">
+            <h2 className="text-sm font-extrabold text-slate-900">
+              {isTr ? "3 Adımda Deponuzu Hazırlayın" : "Set Up Your Warehouse in 3 Steps"}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              {isTr
+                ? "ERP gerekmez — 5 dakikada ilk stoğunuzu 3D haritada görebilirsiniz."
+                : "No ERP required — see your live stock in 3D in 5 minutes."}
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              <Link href="/digital-twin" className="flex items-center gap-2 rounded-xl border border-blue-200 bg-white p-3 text-xs font-bold text-slate-900 shadow-xs hover:border-blue-400">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[11px] text-white">1</span>
+                {isTr ? "Depo & Rafları Kur" : "Create Warehouse & Racks"}
+              </Link>
+              <Link href="/products" className="flex items-center gap-2 rounded-xl border border-blue-200 bg-white p-3 text-xs font-bold text-slate-900 shadow-xs hover:border-blue-400">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[11px] text-white">2</span>
+                {isTr ? "Ürün / Excel Yükle" : "Add Products / Excel"}
+              </Link>
+              <Link href="/inbound" className="flex items-center gap-2 rounded-xl border border-blue-200 bg-white p-3 text-xs font-bold text-slate-900 shadow-xs hover:border-blue-400">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[11px] text-white">3</span>
+                {isTr ? "İlk Stok Girişini Yap" : "Post First Stock In"}
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* PWA & Android APK Download Card */}
         <PwaDownloadBanner />
 
