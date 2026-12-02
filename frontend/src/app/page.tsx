@@ -71,6 +71,75 @@ const LOCALES: { code: Locale; label: string }[] = [
   { code: "fr", label: "FR" },
 ];
 
+const PRICING_TIERS_TR = [
+  {
+    name: "Başlangıç (Esnaf & KOBİ)",
+    monthly: 1990,
+    annual: 1590,
+    limits: "1 depo · 3 kullanıcı · Sınırsız ürün · İlk 1 ay ücretsiz",
+    features: [
+      "BoxHero sadeliğinde Stok Giriş / Çıkış / Geçmiş",
+      "Mevcut cep telefonunuzla barkod okutma & etiket basma",
+      "Temiz 3D Depo Haritası & boş/dolu raf takibi",
+      "Kritik stok uyarıları & 1 saatte ücretsiz kurulum desteği",
+    ],
+    highlighted: false,
+  },
+  {
+    name: "Büyüme (Toptancı & E-Ticaret)",
+    monthly: 3990,
+    annual: 3190,
+    limits: "3 depo · 10 kullanıcı · ERP & Pazaryeri dahil",
+    features: [
+      "Gıda & İlaç için SKT Renk Haritası & FEFO Sevkiyat Kilidi",
+      "Oto Yedek Parça OEM/Muadil arama & E-Ticaret Dalga Toplama",
+      "Logo, Mikro, Odoo, Trendyol & Shopify otomatik eşitleme",
+      "Sabah WhatsApp Patron Özeti + PDF / Excel Depo Analiz Raporu",
+    ],
+    highlighted: true,
+  },
+  {
+    name: "Kurumsal & 3PL",
+    monthly: 7990,
+    annual: 6390,
+    limits: "Sınırsız depo · Sınırsız kullanıcı · Özel SLA",
+    features: [
+      "3PL Müşteri Bazlı Palet/Gün Hakediş Raporu",
+      "Müşteriye 72 saatlik salt okunur 3D depo izleme linki",
+      "GİB e-İrsaliye hızlı mal kabul & özel ERP entegrasyonu",
+      "7/24 öncelikli canlı destek ve yerinde ekip eğitimi",
+    ],
+    highlighted: false,
+  },
+];
+
+const TR_FOUR_SECTORS = [
+  {
+    tag: "A · OTO YEDEK PARÇA & HIRDAVAT",
+    title: "Usta Değişse Bile Parça 5 Saniyede Bulunur",
+    pain: "Binlerce küçük parça, OEM kod karmaşası ve 'rafta var gözüküyor ama bulunamıyor' krizi.",
+    bullets: ["OEM / muadil kodla ara → 3D'de raf anında yansın", "Kritik parça bitmeden tek tıkla satın alma uyarısı", "Mevcut telefonla barkod okutup anında çıkış"],
+  },
+  {
+    tag: "B · GIDA, İLAÇ & SOĞUK ZİNCİR",
+    title: "SKT Kaçırmaya ve Çöpe Giden Paletlere Son",
+    pain: "Tarihi geçen tek bir palet ürün, yazılımın 2 yıllık maliyetini 1 günde zarar yazdırır.",
+    bullets: ["3D haritada SKT'si yaklaşan raflar kırmızı/turuncu yanar", "Otomatik FEFO kilidi: eski parti dururken yenisini çıkartmaz", "Parti/lot izlenebilirliği ve soğuk oda alarmı"],
+  },
+  {
+    tag: "C · E-TİCARET & TEKSTİL",
+    title: "Stoksuz Satış ve Geç Kargo Cezasını Bitirin",
+    pain: "Trendyol ve Hepsiburada sipariş yoğunluğunda yanlış ürün toplama ve iade karmaşası.",
+    bullets: ["Trendyol, Shopify & WooCommerce anlık stok eşitleme", "Toplu Dalga Toplama (Wave Picking) ile en kısa yürüyüş rotası", "Tek ekranda iade (RMA) ve beden/varyant takibi"],
+  },
+  {
+    tag: "D · GENEL KOBİ & ESNAF (BOXHERO TR)",
+    title: "Excel'den 10 Dakikada Bulut Stoka Geçin",
+    pain: "Karmaşık ERP'lere servet ödemek istemeyen, ilk gün kullanabileceği sadelik arayan işletmeler.",
+    bullets: ["Sadece 6 net menü: Ürünler, Giriş, Çıkış, Geçmiş, Rapor, 3D", "Tek ekranda barkod/raf etiketi bas ve stok say", "Her sabah patronun cebine WhatsApp günlük depo özeti"],
+  },
+];
+
 const PRICING_TIERS = [
   {
     name: "Starter",
@@ -722,6 +791,53 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* TURKEY 4-SECTOR SOLUTION SHOWCASE (A + B + C + D) */}
+      <section className="mx-auto max-w-7xl px-4 pt-20 sm:px-6 lg:px-8">
+        <div className="max-w-3xl">
+          <p className="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-600">
+            {locale === "tr" ? "TÜRKİYE'DE 4 ANA SEKTÖR İÇİN HAZIR" : "READY FOR 4 HIGH-IMPACT SECTORS"}
+          </p>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-zinc-950">
+            {locale === "tr"
+              ? "İster 100 m² Esnaf Deposu, İster 10.000 m² Soğuk Hava veya E-Ticaret Merkezi"
+              : "From 100 m² SMB Stockrooms to High-Velocity Fulfillment & Cold Chain"}
+          </h2>
+          <p className="mt-2 text-sm text-zinc-600">
+            {locale === "tr"
+              ? "Karmaşık kurulum yok. Sektörünüzü seçin, Excel listenizi yükleyin; 10 dakikada kendi deponuzu 3D haritada yönetmeye başlayın."
+              : "Pick your industry, upload your spreadsheet, and start managing stock in 10 minutes."}
+          </p>
+        </div>
+
+        <div className="mt-8 grid gap-5 md:grid-cols-2">
+          {TR_FOUR_SECTORS.map((sec) => (
+            <div key={sec.tag} className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm transition hover:border-blue-300">
+              <div>
+                <span className="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-blue-700">
+                  {sec.tag}
+                </span>
+                <h3 className="mt-3 text-lg font-bold text-zinc-950">{sec.title}</h3>
+                <p className="mt-1.5 text-xs text-zinc-500">{sec.pain}</p>
+                <ul className="mt-4 space-y-2 text-xs text-zinc-700">
+                  {sec.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="mt-5 pt-3 border-t border-zinc-100">
+                <Link href="/register" className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700">
+                  {locale === "tr" ? "Bu sektörle ücretsiz başla" : "Start free with this template"}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* PRICING */}
       <section id="pricing" className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -750,7 +866,7 @@ export default function LandingPage() {
         </div>
 
         <div className="mt-10 grid gap-6 lg:grid-cols-3">
-          {PRICING_TIERS.map((tier) => (
+          {(locale === "tr" ? PRICING_TIERS_TR : PRICING_TIERS).map((tier) => (
             <div
               key={tier.name}
               className={`flex flex-col justify-between rounded-2xl border p-7 ${
@@ -769,7 +885,9 @@ export default function LandingPage() {
                   )}
                 </div>
                 <p className="mt-4 font-mono text-4xl font-bold">
-                  ${annualBilling ? tier.annual : tier.monthly}
+                  {locale === "tr"
+                    ? `${(annualBilling ? tier.annual : tier.monthly).toLocaleString("tr-TR")} ₺`
+                    : `$${annualBilling ? tier.annual : tier.monthly}`}
                   <span className={`text-sm font-normal ${tier.highlighted ? "text-zinc-400" : "text-zinc-500"}`}>
                     {copy.pricing.perMonth}
                   </span>

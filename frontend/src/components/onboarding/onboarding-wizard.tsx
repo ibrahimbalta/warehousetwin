@@ -56,6 +56,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [sectorId, setSectorId] = useState<SectorId>("warehousing");
+  const [seedSamples, setSeedSamples] = useState(true);
   const [error, setError] = useState("");
   const [form, setForm] = useState({
     name: "Istanbul Central Hub",
@@ -69,9 +70,32 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
     shelf_count: "4",
   });
 
+  const SECTOR_SAMPLES: Record<string, { sku: string; name: string; qty: number; min_stock: number; unit_cost: number; daysExp?: number }[]> = {
+    automotive: [
+      { sku: "OTO-BALATA-01", name: "Bosch Ön Fren Balatası", qty: 45, min_stock: 20, unit_cost: 680 },
+      { sku: "OTO-FILTRE-02", name: "Mann Yağ Filtresi W712", qty: 12, min_stock: 25, unit_cost: 195 },
+      { sku: "OTO-AKU-60AH", name: "Varta 12V 60Ah Akü", qty: 18, min_stock: 10, unit_cost: 2450 },
+    ],
+    cold_storage: [
+      { sku: "GIDA-SUT-1L", name: "Pastörize Günlük Süt 1L", qty: 120, min_stock: 50, unit_cost: 34, daysExp: 14 },
+      { sku: "GIDA-KASAR-1K", name: "Taze Kaşar Peyniri 1kg", qty: 35, min_stock: 40, unit_cost: 260, daysExp: 25 },
+      { sku: "MED-SERUM-500", name: "İzotonik Serum 500ml", qty: 200, min_stock: 80, unit_cost: 42, daysExp: 120 },
+    ],
+    ecommerce: [
+      { sku: "ET-TSHIRT-L", name: "Pamuklu Oversize Tişört (L)", qty: 85, min_stock: 30, unit_cost: 180 },
+      { sku: "ET-KARGO-3040", name: "Kargo Poşeti 30x40 (100lü)", qty: 15, min_stock: 25, unit_cost: 95 },
+      { sku: "ET-SNEAKER-42", name: "Günlük Spor Ayakkabı 42", qty: 28, min_stock: 15, unit_cost: 890 },
+    ],
+    default: [
+      { sku: "KOBI-BANT-45", name: "Akrilik Koli Bandı 45mm", qty: 140, min_stock: 50, unit_cost: 28 },
+      { sku: "KOBI-STREC-300", name: "Palet Streç Film 300m", qty: 16, min_stock: 25, unit_cost: 165 },
+      { sku: "KOBI-KOLI-40", name: "Oluklu Kargo Kolisi 40x30", qty: 220, min_stock: 100, unit_cost: 19 },
+    ],
+  };
+
   const createFacility = useMutation({
-    mutationFn: () =>
-      api.post<{ id: string }>("/warehouses", {
+    mutationFn: async () => {
+      const created = await api.post<{ id: string }>("/warehouses", {
         name: form.name.trim(),
         code: form.code.trim().toUpperCase(),
         country: form.country.trim().toUpperCase() || "TR",
@@ -82,10 +106,45 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
         aisle_count: Number(form.aisle_count) || 3,
         racks_per_aisle_side: Number(form.racks_per_aisle_side) || 4,
         shelf_count: Number(form.shelf_count) || 4,
-      }),
+      });
+
+      if (seedSamples) {
+        try {
+          const bins = await api.get<{ id: string }[]>(`/warehouses/${created.id}/bins`);
+          const samples = SECTOR_SAMPLES[sectorId] || SECTOR_SAMPLES.default;
+          const suffix = Math.floor(10 + Math.random() * 89);
+          for (let i = 0; i < samples.length && i < bins.length; i++) {
+            const s = samples[i];
+            const prod = await api.post<{ id: string }>("/products", {
+              sku: `${s.sku}-${suffix}`,
+              name: s.name,
+              min_stock: s.min_stock,
+              unit_cost: s.unit_cost,
+            });
+            const expDate = s.daysExp ? new Date(Date.now() + s.daysExp * 86400000).toISOString().slice(0, 10) : undefined;
+            await api.post("/inventory/adjust", {
+              warehouse_id: created.id,
+              product_id: prod.id,
+              bin_id: bins[i].id,
+              movement_type: "receipt",
+              quantity_delta: s.qty,
+              batch_number: expDate ? `LOT-${suffix}${i}` : undefined,
+              expires_on: expDate,
+              reason: "Başlangıç örnek stoğu",
+            });
+          }
+        } catch {
+          // Non-blocking: warehouse is already created cleanly
+        }
+      }
+      return created;
+    },
     onSuccess: (created) => {
       setError("");
       qc.invalidateQueries({ queryKey: ["warehouses"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["inventory-balances"] });
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       onComplete(created.id, sectorId);
     },
@@ -278,6 +337,18 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                   )}
                 </p>
               </div>
+
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-xs font-medium text-emerald-900">
+                <input
+                  type="checkbox"
+                  checked={seedSamples}
+                  onChange={(e) => setSeedSamples(e.target.checked)}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                {isTr
+                  ? "Sektörünüze özel 3 örnek ürünü raflara otomatik yerleştir (hemen test etmek için önerilir)"
+                  : "Auto-populate 3 sample products for your sector onto racks (recommended)"}
+              </label>
 
               <div className="flex justify-between pt-2">
                 <Button variant="outline" onClick={() => setStep(2)}>{isTr ? "Geri" : "Back"}</Button>
