@@ -19,6 +19,7 @@ import {
   Warehouse,
   Boxes,
   Users,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
@@ -122,6 +123,20 @@ export function Sidebar() {
               </Link>
             );
           })}
+          {user?.is_platform_admin && (
+            <Link
+              href="/admin"
+              className={cn(
+                "mt-1.5 flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] transition-colors",
+                pathname.startsWith("/admin")
+                  ? "bg-indigo-600 font-semibold text-white shadow-sm"
+                  : "bg-indigo-50/80 font-semibold text-indigo-700 hover:bg-indigo-100"
+              )}
+            >
+              <ShieldCheck className={cn("h-4 w-4 shrink-0", pathname.startsWith("/admin") ? "text-white" : "text-indigo-600")} />
+              {!collapsed && <span>{isTr ? "SaaS Yönetim" : "SaaS Admin"}</span>}
+            </Link>
+          )}
         </div>
       </nav>
 

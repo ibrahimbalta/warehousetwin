@@ -5,6 +5,7 @@ export interface User {
   email: string;
   full_name: string;
   locale: string;
+  is_platform_admin?: boolean;
 }
 
 export interface Organization {

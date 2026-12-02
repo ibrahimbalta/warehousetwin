@@ -33,6 +33,7 @@ from app.modules.operations.router import router as operations_router
 from app.modules.orders.router import router as orders_router
 from app.modules.sectors.router import router as sectors_router
 from app.modules.simulation.router import router as simulation_router
+from app.modules.super_admin.router import router as super_admin_router
 from app.modules.tenants.models import Membership
 from app.modules.tenants.router import router as tenants_router
 from app.modules.warehouses.router import router as warehouses_router
@@ -255,5 +256,6 @@ for r in (
     wms_v2_router,
     operations_router,
     sectors_router,
+    super_admin_router,
 ):
     app.include_router(r, prefix=settings.API_V1_PREFIX)

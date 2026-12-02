@@ -155,7 +155,13 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     return TokenResponse(
         access_token=access,
         refresh_token=refresh,
-        user={"id": user.id, "email": user.email, "full_name": user.full_name, "locale": user.locale},
+        user={
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "locale": user.locale,
+            "is_platform_admin": user.is_platform_admin,
+        },
         organizations=orgs,
         active_organization_id=org.id,
     )
@@ -220,7 +226,13 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     return TokenResponse(
         access_token=access,
         refresh_token=refresh,
-        user={"id": user.id, "email": user.email, "full_name": user.full_name, "locale": user.locale},
+        user={
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "locale": user.locale,
+            "is_platform_admin": user.is_platform_admin,
+        },
         organizations=orgs,
         active_organization_id=orgs[0]["id"] if orgs else None,
     )
@@ -254,7 +266,13 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)):
     return TokenResponse(
         access_token=new_access,
         refresh_token=new_refresh,
-        user={"id": user.id, "email": user.email, "full_name": user.full_name, "locale": user.locale},
+        user={
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "locale": user.locale,
+            "is_platform_admin": user.is_platform_admin,
+        },
         organizations=orgs,
         active_organization_id=orgs[0]["id"] if orgs else None,
     )
