@@ -18,6 +18,7 @@ import {
   User,
   Users,
   ClipboardList,
+  Warehouse,
 } from "lucide-react";
 import { useAuthStore, canViewFinancials } from "@/lib/auth-store";
 import { useLocaleStore } from "@/lib/i18n";
@@ -33,6 +34,7 @@ export default function MorePage() {
     {
       title: isTr ? "Depo Operasyonları" : "Warehouse Operations",
       items: [
+        { href: "/warehouses", icon: Warehouse, label: isTr ? "Depolarım (Yeni Depo Ekle)" : "Warehouses (Add New)", color: "bg-blue-100 text-blue-700" },
         { href: "/inbound", icon: ArrowDownToLine, label: isTr ? "Mal Kabul (Stok Giriş)" : "Receiving (Stock In)", color: "bg-emerald-100 text-emerald-700" },
         { href: "/outbound", icon: ArrowUpFromLine, label: isTr ? "Sevkiyat (Stok Çıkış)" : "Shipping (Stock Out)", color: "bg-rose-100 text-rose-700" },
         { href: "/pick-pack", icon: PackageCheck, label: isTr ? "Sipariş Toplama & Paketleme" : "Picking & Packing", color: "bg-blue-100 text-blue-700" },

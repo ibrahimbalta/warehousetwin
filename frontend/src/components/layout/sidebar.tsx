@@ -16,6 +16,9 @@ import {
   LogOut,
   LayoutDashboard,
   LayoutGrid,
+  Warehouse,
+  Boxes,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
@@ -24,8 +27,10 @@ import { Button } from "@/components/ui/button";
 import { BayTwinLogo } from "@/components/brand/baytwin-logo";
 
 const CORE_NAV = [
+  { href: "/dashboard", icon: LayoutDashboard, tr: "Özet Panel", en: "Dashboard" },
   { href: "/digital-twin", icon: Box, tr: "Depo Haritası (3D)", en: "3D Warehouse Twin" },
-  { href: "/inventory", icon: Package, tr: "Ürünler & Stok", en: "Items & Stock" },
+  { href: "/warehouses", icon: Warehouse, tr: "Depolar (Yeni Ekle)", en: "Warehouses" },
+  { href: "/inventory", icon: Package, tr: "Stok & Bakiyeler", en: "Stock & Balances" },
   { href: "/inbound", icon: ArrowDownToLine, tr: "Stok Giriş", en: "Stock In" },
   { href: "/outbound", icon: ArrowUpFromLine, tr: "Stok Çıkış", en: "Stock Out" },
   { href: "/reports", icon: FileText, tr: "Geçmiş & Rapor", en: "History & Reports" },
@@ -33,6 +38,8 @@ const CORE_NAV = [
 
 const UTILITY_NAV = [
   { href: "/scanner", icon: ScanBarcode, tr: "Barkod Terminali", en: "Barcode Scanner" },
+  { href: "/products", icon: Boxes, tr: "Ürünler & Etiket", en: "Products & Labels" },
+  { href: "/team", icon: Users, tr: "Ekip & Yetkiler", en: "Team & Staff" },
   { href: "/integrations", icon: Plug, tr: "ERP & Pazaryeri", en: "ERP & Channels" },
   { href: "/settings", icon: Settings, tr: "Ayarlar", en: "Settings" },
 ];
