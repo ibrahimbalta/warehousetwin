@@ -109,7 +109,7 @@ export function PwaDownloadBanner({ compact = false }: { compact?: boolean }) {
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           <a
-            href="/downloads/baytwin.apk"
+            href="https://github.com/ibrahimbalta/warehousetwin/raw/main/android-apk/baytwin.apk"
             download="BayTwin.apk"
             className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-2 text-[11px] font-bold text-white shadow-sm transition hover:bg-emerald-700"
           >
@@ -174,7 +174,7 @@ export function PwaDownloadBanner({ compact = false }: { compact?: boolean }) {
 
       <div className="mt-3 grid grid-cols-2 gap-2">
         <a
-          href="/downloads/baytwin.apk"
+          href="https://github.com/ibrahimbalta/warehousetwin/raw/main/android-apk/baytwin.apk"
           download="BayTwin.apk"
           className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-[0.98] hover:bg-emerald-700"
         >
