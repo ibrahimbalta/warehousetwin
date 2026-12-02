@@ -204,19 +204,21 @@ class OdooConnector(BaseERPConnector):
                 ],
             )
         rows = self._json2_call("product.product", "search_read", {"domain": [["active", "=", True]], "fields": ["id", "default_code", "name", "barcode", "write_date"], "limit": 100})
-        return ConnectorFetchResult(
-            records=[
+        self._product_sku_map: dict[int, str] = {}
+        records = []
+        for r in rows:
+            sku = (r.get("default_code") or "").strip() or f"ODOO-{r['id']}"
+            self._product_sku_map[int(r["id"])] = sku
+            records.append(
                 {
                     "external_id": str(r["id"]),
-                    "sku": r.get("default_code") or f"ODOO-{r['id']}",
+                    "sku": sku,
                     "name": r["name"],
                     "barcode": r.get("barcode") or None,
                     "external_version": str(r.get("write_date", "")),
                 }
-                for r in rows
-            ],
-            simulated=False,
-        )
+            )
+        return ConnectorFetchResult(records=records, simulated=False)
 
     def fetch_locations(self, cursor: str | None = None) -> ConnectorFetchResult:
         if self.mode == "sandbox":
@@ -234,7 +236,13 @@ class OdooConnector(BaseERPConnector):
                 ],
             )
         rows = self._json2_call("stock.quant", "search_read", {"domain": [["quantity", ">", 0]], "fields": ["id", "product_id", "location_id", "quantity"], "limit": 200})
-        return ConnectorFetchResult(records=[{"external_id": str(r["id"]), "sku": str(r["product_id"][0]), "quantity": float(r["quantity"])} for r in rows], simulated=False)
+        sku_map = getattr(self, "_product_sku_map", {})
+        records = []
+        for r in rows:
+            pid = r["product_id"][0] if isinstance(r.get("product_id"), list) else r.get("product_id")
+            sku = sku_map.get(int(pid), f"ODOO-{pid}") if pid is not None else "ODOO-UNKNOWN"
+            records.append({"external_id": str(r["id"]), "sku": sku, "quantity": float(r["quantity"])})
+        return ConnectorFetchResult(records=records, simulated=False)
 
     def fetch_orders(self, cursor: str | None = None) -> ConnectorFetchResult:
         if self.mode == "sandbox":

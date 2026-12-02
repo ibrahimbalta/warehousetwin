@@ -190,6 +190,7 @@ export default function IntegrationsPage() {
     onSuccess: (res) => setGs1Result(res),
   });
 
+  const [createError, setCreateError] = useState("");
   const fail = (e: unknown) => setMsg(e instanceof ApiError ? e.message : tr("İstek başarısız oldu", "Request failed"));
 
   const create = useMutation({
@@ -220,6 +221,7 @@ export default function IntegrationsPage() {
       });
     },
     onSuccess: () => {
+      setCreateError("");
       qc.invalidateQueries({ queryKey: ["integrations"] });
       setForm(INITIAL_FORM);
       setOpen(false);
@@ -230,14 +232,19 @@ export default function IntegrationsPage() {
         )
       );
     },
-    onError: fail,
+    onError: (e: unknown) => {
+      const m = e instanceof ApiError ? e.message : tr("Bağlantı oluşturulamadı", "Failed to create connection");
+      setCreateError(m);
+      setMsg(m);
+    },
   });
 
   const test = useMutation({
-    mutationFn: (id: string) => api.post<{ ok: boolean; simulated?: boolean; message?: string }>(`/integrations/${id}/test`),
+    mutationFn: (id: string) => api.post<{ ok: boolean; simulated?: boolean; message?: string; error?: string }>(`/integrations/${id}/test`),
     onSuccess: (r) => {
+      const detail = r.message || r.error;
       setMsg(
-        `${r.ok ? tr("Bağlantı başarılı", "Connection OK") : tr("Bağlantı başarısız", "Connection failed")}${r.simulated ? tr(" (sandbox simülasyonu)", " (sandbox simulated)") : ""}${r.message ? ` — ${r.message}` : ""}`
+        `${r.ok ? tr("Bağlantı başarılı", "Connection OK") : tr("Bağlantı başarısız", "Connection failed")}${r.simulated ? tr(" (sandbox simülasyonu)", " (sandbox simulated)") : ""}${detail ? ` — ${detail}` : ""}`
       );
       qc.invalidateQueries({ queryKey: ["integrations"] });
     },
@@ -295,11 +302,18 @@ export default function IntegrationsPage() {
             </DialogHeader>
             <form
               className="mt-4 space-y-3"
+              autoComplete="off"
               onSubmit={(e) => {
                 e.preventDefault();
+                setCreateError("");
                 create.mutate();
               }}
             >
+              {createError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-700">
+                  {createError}
+                </div>
+              )}
               <Input
                 placeholder={tr("Bağlantı adı (örn. SAP S/4HANA Canlı)", "Connection name (e.g. SAP S/4HANA Prod)")}
                 value={form.name}
@@ -374,12 +388,14 @@ export default function IntegrationsPage() {
                     {tr("Canlı Kimlik Bilgileri ve Uç Nokta (Fernet şifreli, SSRF doğrulamalı)", "Live Credentials & Endpoint (Fernet-encrypted, SSRF-validated)")}
                   </p>
                   <Input
-                    placeholder={tr("Temel URL (https://erp.sirket.com/api)", "Base URL (https://erp.company.com/api)")}
+                    autoComplete="off"
+                    placeholder={tr("Temel URL (https://sirket.odoo.com)", "Base URL (https://company.odoo.com)")}
                     value={form.base_url}
                     onChange={(e) => setForm({ ...form, base_url: e.target.value })}
                   />
                   <Input
                     type="password"
+                    autoComplete="new-password"
                     placeholder={tr("API Anahtarı / Bearer Token (şifreli saklanır)", "API Key / Bearer Token (encrypted at rest)")}
                     value={form.api_key}
                     onChange={(e) => setForm({ ...form, api_key: e.target.value })}
@@ -411,12 +427,16 @@ export default function IntegrationsPage() {
                   {tr("Giden Webhook (HMAC-SHA256)", "Outbound Webhook (HMAC-SHA256)")}
                 </p>
                 <Input
-                  placeholder={tr("Webhook URL (https://hooks.sirket.com/baytwin)", "Webhook URL (https://hooks.company.com/baytwin)")}
+                  autoComplete="off"
+                  name="baytwin_outbound_webhook_url"
+                  placeholder={tr("Webhook URL (isteğe bağlı — https://hooks.sirket.com)", "Webhook URL (optional — https://hooks.company.com)")}
                   value={form.webhook_url}
                   onChange={(e) => setForm({ ...form, webhook_url: e.target.value })}
                 />
                 <Input
                   type="password"
+                  autoComplete="new-password"
+                  name="baytwin_outbound_webhook_secret"
                   placeholder={tr("Webhook HMAC Gizli Anahtarı (isteğe bağlı, şifreli)", "Webhook HMAC Secret (optional, encrypted)")}
                   value={form.webhook_secret}
                   onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })}
