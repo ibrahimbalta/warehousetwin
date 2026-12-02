@@ -67,7 +67,7 @@ export default function DigitalTwinPage() {
   const [selectedFloor, setSelectedFloor] = useState(0);
   const [timeRange, setTimeRange] = useState<"24h" | "7d" | "30d">("24h");
   const [leftTab, setLeftTab] = useState<"hierarchy" | "layers" | "stats">("hierarchy");
-  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
+  const [leftPanelOpen, setLeftPanelOpen] = useState(false);
   const [bottomBarExpanded, setBottomBarExpanded] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [erpSyncNotice, setErpSyncNotice] = useState("");
@@ -525,120 +525,83 @@ export default function DigitalTwinPage() {
         </div>
       ) : (
       <div
-        className={`relative z-30 flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b px-3 py-2 backdrop-blur-md ${
+        className={`relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 backdrop-blur-md ${
           lightMode ? "border-zinc-200 bg-white/95 text-zinc-900" : "border-slate-800 bg-[#0a0e1a]/95 text-slate-100"
         }`}
       >
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {/* 2-Persona Switcher */}
           <div className={`flex rounded-lg border p-0.5 text-xs ${subBarCls}`}>
             <button
               type="button"
               onClick={() => { setTwinPersona("owner"); setBuildMode(false); }}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
             >
-              <Eye className="h-3 w-3" />
+              <Eye className="h-3.5 w-3.5" />
               {isTr ? "Patron" : "Owner"}
             </button>
             <button
               type="button"
               onClick={() => setTwinPersona("admin")}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${activePillCls}`}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${activePillCls}`}
             >
-              <Sliders className="h-3 w-3" />
+              <Sliders className="h-3.5 w-3.5" />
               {isTr ? "Yönetici" : "Admin"}
             </button>
           </div>
 
-          {/* Docked Left Panel Toggle */}
-          {twinData && (
-            <Button
-              size="sm"
-              variant={leftPanelOpen ? "secondary" : "outline"}
-              className={`h-8 px-2 text-xs ${!leftPanelOpen ? ctrlBtnCls : ""}`}
-              onClick={() => setLeftPanelOpen((v) => !v)}
-              title={isTr ? (leftPanelOpen ? "Sol Paneli Gizle" : "Sol Paneli Aç") : (leftPanelOpen ? "Hide Left Panel" : "Show Left Panel")}
-            >
-              {leftPanelOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
-            </Button>
-          )}
-          {/* Sector Selector (8 Universal Sectors) */}
-          <Select value={sectorId} onValueChange={(v) => { setSectorId(v as SectorId); setSelectedFloor(0); }}>
-            <SelectTrigger className={`h-8 w-32 text-xs font-medium ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SECTOR_LIST.map((s) => (
-                <SelectItem key={s.id} value={s.id}>{t(`twin.sector.${s.id}`)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
           {/* Facility Selector */}
           {warehouses.length > 0 && (
             <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); }}>
-              <SelectTrigger className={`h-8 w-40 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+              <SelectTrigger className={`h-8 w-44 text-xs font-semibold ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
                 <SelectValue placeholder={t("sim.warehouse")} />
               </SelectTrigger>
               <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
             </Select>
           )}
 
-          {/* 3 Operating Modes: EXPLORE / OPERATE / SIMULATE */}
-          <div className={`flex rounded-lg border p-0.5 text-xs ${subBarCls}`}>
-            {(["explore", "operate", "simulate"] as StudioMode[]).map((m) => (
-              <button
-                key={m}
-                onClick={() => {
-                  setStudioMode(m);
-                  if (m === "operate" || m === "simulate") setViewScope("interior");
-                }}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide transition-colors ${
-                  studioMode === m ? activePillCls : inactivePillCls
-                }`}
-              >
-                {t(`twin.mode.${m}`)}
-              </button>
-            ))}
-          </div>
-
-          {/* Truthful Telemetry Status Badge */}
-          {studioMode === "simulate" ? (
-            <Badge variant="warning" className="text-[10px]"><FlaskConical className="mr-1 h-3 w-3" />{t("twin.telemetry.sim")}</Badge>
-          ) : liveSensors.length > 0 ? (
-            <Badge variant="success" className="text-[10px]"><Radio className="mr-1 h-3 w-3 animate-pulse" />{t("twin.telemetry.live")} ({liveSensors.length})</Badge>
-          ) : (
-            <Badge variant="outline" className={`text-[10px] ${lightMode ? "border-zinc-300 bg-zinc-50 text-zinc-600" : ""}`}>
-              <Activity className="mr-1 h-3 w-3" />{t("twin.telemetry.none")}
-            </Badge>
-          )}
+          {/* Turkey-Focused Sector Selector */}
+          <Select
+            value={sectorId}
+            onValueChange={(v) => {
+              const nextSector = v as SectorId;
+              setSectorId(nextSector);
+              setSelectedFloor(0);
+              if (nextSector === "cold_storage") {
+                setViewScope("interior");
+                setLayerMode("expiry");
+              } else {
+                setLayerMode("capacity");
+              }
+            }}
+          >
+            <SelectTrigger className={`h-8 w-44 text-xs font-medium ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(
+                [
+                  ["warehousing", isTr ? "3PL & Genel Depo" : "3PL & Warehousing"],
+                  ["cold_storage", isTr ? "Gıda, İlaç & Soğuk Zincir" : "Food, Pharma & Cold Chain"],
+                  ["ecommerce", isTr ? "E-Ticaret & Tekstil" : "E-Commerce & Apparel"],
+                  ["automotive", isTr ? "Otomotiv & Yedek Parça" : "Automotive & Spare Parts"],
+                  ["wholesale", isTr ? "Toptan Dağıtım & FMCG" : "Wholesale & FMCG"],
+                  ["construction", isTr ? "Yapı Market & Hırdavat" : "Construction & Hardware"],
+                  ["manufacturing", isTr ? "Üretim & Hammadde" : "Manufacturing & Raw"],
+                  ["retail", isTr ? "Perakende & Mağaza" : "Retail & Store"],
+                ] as [SectorId, string][]
+              ).map(([sid, label]) => (
+                <SelectItem key={sid} value={sid}>{label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <div className={`flex rounded-lg border p-0.5 ${subBarCls}`}>
-            <button
-              type="button"
-              className={`inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium transition ${
-                viewScope === "exterior" ? activePillCls : inactivePillCls
-              }`}
-              onClick={() => { setViewScope("exterior"); setFollowPackage(false); setFocusTarget(null); }}
-            >
-              <Building2 className="mr-1 h-3.5 w-3.5" />{t("twin.ext")}
-            </button>
-            <button
-              type="button"
-              className={`inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium transition ${
-                viewScope === "interior" ? activePillCls : inactivePillCls
-              }`}
-              onClick={() => { setViewScope("interior"); setFocusTarget(null); }}
-            >
-              <Eye className="mr-1 h-3.5 w-3.5" />{t("twin.int")}
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
             size="sm"
             variant={buildMode ? "default" : "outline"}
-            className={`h-7 px-2.5 text-xs font-semibold ${buildMode ? "bg-emerald-600 text-white hover:bg-emerald-700" : ctrlBtnCls}`}
+            className={`h-8 px-2.5 text-xs font-semibold ${buildMode ? "bg-emerald-600 text-white hover:bg-emerald-700" : ctrlBtnCls}`}
             disabled={!whId}
             onClick={() => {
               const next = !buildMode;
@@ -650,41 +613,38 @@ export default function DigitalTwinPage() {
             }}
           >
             <Hammer className="mr-1 h-3.5 w-3.5" />
-            {isTr ? (buildMode ? "İnşa Modu Açık" : "İnşa Et") : (buildMode ? "Build Mode ON" : "Build 3D")}
+            {isTr ? (buildMode ? "İnşa Açık" : "Raf & Ekipman Ekle") : (buildMode ? "Build ON" : "Build 3D")}
           </Button>
-          <Button size="sm" variant="outline" className={`h-7 px-2.5 text-xs font-semibold ${ctrlBtnCls}`} disabled={!whId} onClick={() => setReportOpen(true)}>
-            <FileText className="mr-1 h-3.5 w-3.5 text-blue-600" />{isTr ? "Rapor" : "Report"}
+          <Button size="sm" variant={rightPanel === "floorplan" ? "default" : "outline"} className={`h-8 px-2.5 text-xs ${rightPanel !== "floorplan" ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "floorplan" ? "none" : "floorplan"); }}>
+            <Upload className="mr-1 h-3.5 w-3.5 text-emerald-600" />Plan→3D
           </Button>
-          <Button size="sm" variant={rightPanel === "floorplan" ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${rightPanel !== "floorplan" ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "floorplan" ? "none" : "floorplan"); }}>
-            <Upload className="mr-1 h-3.5 w-3.5 text-emerald-600" />{locale === "tr" ? "Plan→3D" : "Plan→3D"}
+          <Button size="sm" variant={route ? "default" : "outline"} className={`h-8 px-2.5 text-xs ${!route ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => (route ? setRoute(null) : optimizeRoute.mutate())}>
+            <Route className="mr-1 h-3.5 w-3.5" />{isTr ? "Toplama Rotası" : "Pick Route"}
           </Button>
-          <Button size="sm" variant={rightPanel === "ai" ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${rightPanel !== "ai" ? ctrlBtnCls : ""}`} onClick={() => setRightPanel(rightPanel === "ai" ? "none" : "ai")}>
+          <Button size="sm" variant={rightPanel === "ai" ? "default" : "outline"} className={`h-8 px-2.5 text-xs ${rightPanel !== "ai" ? ctrlBtnCls : ""}`} onClick={() => setRightPanel(rightPanel === "ai" ? "none" : "ai")}>
             <Bot className="mr-1 h-3.5 w-3.5 text-blue-600" />AI
           </Button>
-          <Button size="sm" variant={route ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${!route ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => (route ? setRoute(null) : optimizeRoute.mutate())}>
-            <Route className="mr-1 h-3.5 w-3.5" />{t("twin.route")}
+          <Button size="sm" className="h-8 bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700" disabled={!whId} onClick={() => setReportOpen(true)}>
+            <FileText className="mr-1 h-3.5 w-3.5" />{isTr ? "Rapor" : "Report"}
           </Button>
-          <Button size="sm" variant={fleetRobots.length > 0 ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${fleetRobots.length === 0 ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => stepFleet.mutate()}>
-            <Cpu className="mr-1 h-3.5 w-3.5" />{t("twin.sim")} {fleetTick > 0 ? `T${fleetTick}` : ""}
-          </Button>
-          <Button size="sm" variant={showSafety ? "destructive" : "outline"} className={`h-7 px-2 text-xs ${!showSafety ? ctrlBtnCls : ""}`} onClick={() => { setViewScope("interior"); setShowSafety(!showSafety); }}>
-            <ShieldAlert className="h-3.5 w-3.5" />
-          </Button>
-          <Button size="sm" variant={rightPanel === "draft" ? "default" : "outline"} className={`h-7 px-2 text-xs ${rightPanel !== "draft" ? ctrlBtnCls : ""}`} onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "draft" ? "none" : "draft"); }}>
-            <Wrench className="h-3.5 w-3.5" />
-          </Button>
-          <Button size="sm" variant="outline" className={`h-7 px-2 text-xs ${ctrlBtnCls}`} onClick={() => setViewMode(viewMode === "3d" ? "2d" : "3d")}>
-            {viewMode === "3d" ? <MapIcon className="h-3.5 w-3.5" /> : <Box className="h-3.5 w-3.5" />}
-          </Button>
-          <Button size="sm" variant="outline" className={`h-7 px-2 text-xs ${ctrlBtnCls}`} onClick={() => setLightMode(!lightMode)} title="Toggle Light/Dark Studio Theme">
-            {lightMode ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-          </Button>
+          {twinData && (
+            <Button
+              size="sm"
+              variant={leftPanelOpen ? "secondary" : "outline"}
+              className={`h-8 px-2.5 text-xs ${!leftPanelOpen ? ctrlBtnCls : ""}`}
+              onClick={() => setLeftPanelOpen((v) => !v)}
+              title={isTr ? "Raf & Bölge Listesi" : "Racks & Zones List"}
+            >
+              {leftPanelOpen ? <PanelLeftClose className="mr-1 h-3.5 w-3.5" /> : <PanelLeftOpen className="mr-1 h-3.5 w-3.5" />}
+              {isTr ? "Liste" : "List"}
+            </Button>
+          )}
           <Button
             size="sm"
             variant={isFullscreen ? "default" : "outline"}
-            className={`h-7 px-2 text-xs ${!isFullscreen ? ctrlBtnCls : ""}`}
+            className={`h-8 px-2 text-xs ${!isFullscreen ? ctrlBtnCls : ""}`}
             onClick={() => setIsFullscreen((v) => !v)}
-            title={isTr ? (isFullscreen ? "Tam Ekrandan Çık (Esc)" : "Tam Ekran Komuta Merkezi") : (isFullscreen ? "Exit Fullscreen (Esc)" : "Fullscreen Command Center")}
+            title={isTr ? (isFullscreen ? "Tam Ekrandan Çık (Esc)" : "Tam Ekran") : (isFullscreen ? "Exit Fullscreen (Esc)" : "Fullscreen")}
           >
             {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </Button>
@@ -825,8 +785,8 @@ export default function DigitalTwinPage() {
         </div>
       )}
 
-      {/* LIVE EXECUTIVE COMMAND HUD STRIP (Admin Mode Only) */}
-      {twinPersona === "admin" && twinData && (() => {
+      {/* LIVE EXECUTIVE COMMAND HUD STRIP (Admin Mode Only — Hidden during Build Mode so bars never stack!) */}
+      {twinPersona === "admin" && !buildMode && twinData && (() => {
         const occupiedRacks = twinData.racks.filter((r) => r.on_hand > 0);
         const emptyRacks = twinData.racks.filter((r) => r.on_hand <= 0);
         const totalOnHand = Math.round(twinData.racks.reduce((acc, r) => acc + r.on_hand, 0));
@@ -1054,8 +1014,8 @@ export default function DigitalTwinPage() {
             </div>
           )}
 
-          {/* OWNER MODE FLOATING QUICK CONTROLS (Mobile-Friendly, 4 Essential Chips Only) */}
-          {twinPersona === "owner" && twinData && (
+          {/* FLOATING QUICK CONTROLS (Clean, Mobile-Friendly — Replaces Cluttered Bottom Playback Bar) */}
+          {twinData && (
             <div className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-zinc-200/90 bg-white/95 px-2 py-1 text-xs shadow-lg backdrop-blur-md">
               <button
                 type="button"
@@ -1092,6 +1052,18 @@ export default function DigitalTwinPage() {
               >
                 {cameraPreset === "top" ? (isTr ? "🧊 3D Açı" : "🧊 3D View") : (isTr ? "🗺️ Üstten Bakış" : "🗺️ Top View")}
               </button>
+              {twinPersona === "admin" && (
+                <>
+                  <span className="h-3.5 w-px bg-zinc-200" />
+                  <button
+                    type="button"
+                    onClick={() => setViewMode(viewMode === "3d" ? "2d" : "3d")}
+                    className="rounded-full px-2.5 py-1 text-[11px] font-semibold text-zinc-700 transition hover:bg-zinc-100"
+                  >
+                    {viewMode === "3d" ? "2D" : "3D"}
+                  </button>
+                </>
+              )}
               <span className="h-3.5 w-px bg-zinc-200" />
               <button
                 type="button"
@@ -1626,113 +1598,6 @@ export default function DigitalTwinPage() {
           </aside>
         )}
       </div>
-
-      {/* DOCKED BOTTOM TIMELINE & STUDIO PLAYBACK BAR (Admin Mode Only) */}
-      {twinPersona === "admin" && twinData && (
-        <div className={`shrink-0 space-y-2 border-t px-3 py-2 ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
-          {bottomBarExpanded && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className={`text-[11px] font-bold uppercase tracking-wider ${lightMode ? "text-zinc-900" : ""}`} style={lightMode ? undefined : { color: sector.accentColor }}>
-                {t(`twin.sector.${sectorId}`)} {t("twin.flow")}
-              </span>
-              <Select value={selectedOrderId} onValueChange={setSelectedOrderId}>
-                <SelectTrigger className={`h-7 w-40 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="demo-journey">{t("twin.simParcel")}</SelectItem>
-                  {orders.map((o) => <SelectItem key={o.id} value={o.id}>{o.order_number}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <div className={`flex rounded border p-0.5 text-[10px] ${subBarCls}`}>
-                {(["24h", "7d", "30d"] as const).map((tr) => (
-                  <button
-                    key={tr}
-                    onClick={() => {
-                      setTimeRange(tr);
-                      setRightPanel("timeline");
-                    }}
-                    className={`rounded px-1.5 py-0.5 font-medium ${timeRange === tr ? activePillCls : inactivePillCls}`}
-                  >
-                    {tr}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1">
-              {JOURNEY_STAGES.map((st, idx) => (
-                <button
-                  key={st.id}
-                  onClick={() => handleSelectStage(st)}
-                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                    idx === journeyStageIdx
-                      ? activePillCls
-                      : lightMode
-                        ? "border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
-                        : "bg-slate-800/70 text-slate-400 hover:text-white"
-                  }`}
-                >
-                  {idx + 1}. {sectorId === "warehousing" ? t(`twin.stage.${idx}`) : (sector.workflows[idx] || st.shortName)}
-                </button>
-              ))}
-            </div>
-          </div>
-          )}
-
-          <div className={`flex flex-wrap items-center justify-between gap-2 ${bottomBarExpanded ? `border-t pt-2 ${borderSubCls}` : ""}`}>
-            <div className="flex items-center gap-1.5">
-              <Button size="sm" variant="outline" className={`h-7 px-2 ${ctrlBtnCls}`} onClick={() => { setViewScope("interior"); setJourneyStageIdx((i) => (i - 1 + 7) % 7); }}><SkipBack className="h-3.5 w-3.5" /></Button>
-              <Button size="sm" variant={journeyPlaying ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${!journeyPlaying ? ctrlBtnCls : ""}`} onClick={() => { setViewScope("interior"); setJourneyPlaying(!journeyPlaying); }}>
-                {journeyPlaying ? <><Pause className="mr-1 h-3.5 w-3.5" />{t("twin.pause")}</> : <><Play className="mr-1 h-3.5 w-3.5" />{t("twin.play")}</>}
-              </Button>
-              <Button size="sm" variant="outline" className={`h-7 px-2 ${ctrlBtnCls}`} onClick={() => { setViewScope("interior"); setJourneyStageIdx((i) => (i + 1) % 7); }}><SkipForward className="h-3.5 w-3.5" /></Button>
-              <Button size="sm" variant={followPackage ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${!followPackage ? ctrlBtnCls : ""}`} onClick={() => { setViewScope("interior"); setFollowPackage(!followPackage); }}>{t("twin.follow")}</Button>
-              <div className={`flex rounded border p-0.5 text-[11px] ${subBarCls}`}>
-                {[0.5, 1, 2].map((sp) => (
-                  <button key={sp} onClick={() => setJourneySpeed(sp)} className={`rounded px-1.5 py-0.5 font-medium ${journeySpeed === sp ? activePillCls : inactivePillCls}`}>{sp}x</button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" variant={autoOrbit ? "default" : "outline"} className={`h-7 px-2 text-xs ${!autoOrbit ? ctrlBtnCls : ""}`} onClick={() => setAutoOrbit(!autoOrbit)}><Compass className="mr-1 h-3.5 w-3.5" />{t("twin.orbit")}</Button>
-              <Button size="sm" variant="outline" className={`h-7 px-2 text-xs ${ctrlBtnCls}`} onClick={() => { setFocusTarget(null); setFollowPackage(false); setAiHighlightIds(new Set()); setResetNonce((n) => n + 1); }}><RotateCcw className="mr-1 h-3.5 w-3.5" />{t("twin.reset")}</Button>
-              {viewMode === "3d" && viewScope === "interior" && (
-                <>
-                  {(["iso", "top", "front", "side"] as CameraPreset[]).map((p) => (
-                    <Button key={p} size="sm" variant={cameraPreset === p ? "secondary" : "outline"} className={`h-7 px-2 text-[11px] uppercase ${cameraPreset !== p ? ctrlBtnCls : ""}`} onClick={() => { setFocusTarget(null); setCameraPreset(p); }}>{t(`twin.cam.${p}`)}</Button>
-                  ))}
-                  <Select value={layerMode} onValueChange={(v) => setLayerMode(v as SceneLayerMode)}>
-                    <SelectTrigger className={`h-7 w-24 text-[11px] ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="capacity">{t("twin.layer.capacity")}</SelectItem>
-                      <SelectItem value="heatmap">{t("twin.layer.heatmap")}</SelectItem>
-                      <SelectItem value="expiry">{isTr ? "SKT / Kalite" : "Expiry / QC"}</SelectItem>
-                      <SelectItem value="traffic">{t("twin.layer.traffic")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </>
-              )}
-              <Select value={qualityTier} onValueChange={(v) => setQualityTier(v as QualityTier)}>
-                <SelectTrigger className={`h-7 w-24 text-[11px] ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="low">{t("twin.gpu.low")}</SelectItem>
-                  <SelectItem value="medium">{t("twin.gpu.medium")}</SelectItem>
-                  <SelectItem value="high">{t("twin.gpu.high")}</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button
-                size="sm"
-                variant="outline"
-                className={`h-7 px-2 text-xs ${ctrlBtnCls}`}
-                onClick={() => setBottomBarExpanded((v) => !v)}
-                title={isTr ? (bottomBarExpanded ? "Alt Çubuğu Daralt" : "Alt Çubuğu Genişlet") : (bottomBarExpanded ? "Collapse Bottom Bar" : "Expand Bottom Bar")}
-              >
-                {bottomBarExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* AUTOMATED EXECUTIVE WAREHOUSE ANALYSIS REPORT MODAL (PDF / CSV) */}
       <ExecutiveReportDialog
