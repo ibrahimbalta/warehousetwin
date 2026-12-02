@@ -62,6 +62,12 @@ export default function DashboardPage() {
     queryKey: ["dashboard"],
     queryFn: () => api.get("/analytics/dashboard"),
   });
+  const { data: recentMovements = [] } = useQuery<
+    { id: string; sku: string; bin_code: string; quantity_delta: number; balance_after: number; created_at: string }[]
+  >({
+    queryKey: ["dashboard-recent-movements"],
+    queryFn: () => api.get("/inventory/movements?limit=5"),
+  });
 
   if (isLoading || !data) {
     return (
@@ -88,45 +94,47 @@ export default function DashboardPage() {
   ];
 
   const mobileTiles = [
-    { href: "/digital-twin", icon: Box, label: isTr ? "3D Depo" : "3D Map", bg: "bg-sky-50 border-sky-100", iconCls: "text-sky-600" },
-    { href: "/inbound", icon: ArrowDownToLine, label: isTr ? "Stok Giriş" : "Stock In", bg: "bg-emerald-50 border-emerald-100", iconCls: "text-emerald-600" },
-    { href: "/outbound", icon: ArrowUpFromLine, label: isTr ? "Stok Çıkış" : "Stock Out", bg: "bg-rose-50 border-rose-100", iconCls: "text-rose-600" },
-    { href: "/inventory", icon: Package, label: isTr ? "Ürünler" : "Items", bg: "bg-violet-50 border-violet-100", iconCls: "text-violet-600" },
-    { href: "/scanner", icon: ScanBarcode, label: isTr ? "Barkod Tara" : "Scan", bg: "bg-amber-50 border-amber-100", iconCls: "text-amber-600" },
-    { href: "/reports", icon: FileText, label: isTr ? "Raporlar" : "Reports", bg: "bg-blue-50 border-blue-100", iconCls: "text-blue-600" },
+    { href: "/digital-twin", icon: Box, label: isTr ? "3D Depo" : "3D Map", bg: "bg-sky-50 border-sky-200", badge: "bg-sky-500 text-white" },
+    { href: "/inbound", icon: ArrowDownToLine, label: isTr ? "Stok Giriş" : "Stock In", bg: "bg-emerald-50 border-emerald-200", badge: "bg-emerald-500 text-white" },
+    { href: "/outbound", icon: ArrowUpFromLine, label: isTr ? "Stok Çıkış" : "Stock Out", bg: "bg-rose-50 border-rose-200", badge: "bg-rose-500 text-white" },
+    { href: "/inventory", icon: Package, label: isTr ? "Ürünler" : "Items", bg: "bg-violet-50 border-violet-200", badge: "bg-violet-500 text-white" },
+    { href: "/scanner", icon: ScanBarcode, label: isTr ? "Barkod Tara" : "Scan", bg: "bg-amber-50 border-amber-200", badge: "bg-amber-500 text-white" },
+    { href: "/reports", icon: FileText, label: isTr ? "Raporlar" : "Reports", bg: "bg-blue-50 border-blue-200", badge: "bg-blue-600 text-white" },
   ];
 
   return (
     <div className="space-y-6">
-      {/* NATIVE MOBILE APP HOME SCREEN (Dark Summary Card + 3x2 Pastel App Tiles) */}
-      <div className="space-y-5 md:hidden">
-        <div className="flex items-center justify-between pt-1">
+      {/* NATIVE MOBILE APP HOME SCREEN (High-Contrast Vibrant Gradient + Live Operational Data) */}
+      <div className="space-y-4 md:hidden">
+        <div className="flex items-center justify-between pt-0.5">
           <div>
             <p className="text-lg font-extrabold tracking-tight text-slate-900">
-              {user?.full_name ? user.full_name.split(" ")[0] : isTr ? "Hoş Geldiniz" : "Welcome"}
+              {isTr ? "Merhaba," : "Hello,"}{" "}
+              {user?.full_name ? user.full_name.split(" ")[0] : isTr ? "Yönetici" : "Manager"} 👋
             </p>
-            <p className="text-xs text-slate-500">
-              {isTr ? "Deponuzu ve stoklarınızı kolayca yönetin" : "Manage your warehouse effortlessly"}
+            <p className="text-xs font-medium text-slate-500">
+              {isTr ? "Deponuzun anlık durumu ve hızlı işlemler" : "Live warehouse status & quick actions"}
             </p>
           </div>
           <Link
             href="/digital-twin"
-            className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700"
+            className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm"
           >
             <Box className="h-3.5 w-3.5" />
             3D
           </Link>
         </div>
 
-        {/* Dark Premium Live Summary Card */}
-        <div className="rounded-3xl bg-gradient-to-br from-[#0f172a] via-[#131e38] to-[#1e293b] p-5 text-white shadow-xl shadow-slate-900/15">
+        {/* Vibrant High-Contrast Live Summary Card (Explicit White Text — Immune to Light Shell Override!) */}
+        <div className="rounded-3xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 p-5 shadow-xl shadow-blue-600/25">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-300">
-              {isTr ? "Canlı Depo Özeti" : "Live Warehouse Summary"}
+            <span className="text-xs font-bold tracking-wide text-white" style={{ color: "#ffffff" }}>
+              {isTr ? "CANLI DEPO ÖZETİ" : "LIVE WAREHOUSE SUMMARY"}
             </span>
             <Link
               href="/reports"
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white transition hover:bg-white/30"
+              style={{ color: "#ffffff" }}
             >
               <ChevronRight className="h-4 w-4" />
             </Link>
@@ -134,60 +142,165 @@ export default function DashboardPage() {
 
           <div className="mt-3 flex items-end justify-between gap-2">
             <div>
-              <p className="text-[11px] text-slate-400">{isTr ? "Toplam Stok" : "Total Stock"}</p>
-              <p className="mt-0.5 font-mono text-3xl font-extrabold tracking-tight">
+              <p className="text-xs font-medium" style={{ color: "#dbeafe" }}>
+                {isTr ? "Toplam Stok" : "Total Stock"}
+              </p>
+              <p className="mt-0.5 font-mono text-3xl font-extrabold tracking-tight" style={{ color: "#ffffff" }}>
                 {formatNumber(kpis.total_inventory_units ?? 0)}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-[11px] text-slate-400">{isTr ? "Stok Değeri" : "Stock Value"}</p>
-              <p className="mt-0.5 font-mono text-lg font-bold text-emerald-400">
+              <p className="text-xs font-medium" style={{ color: "#dbeafe" }}>
+                {isTr ? "Stok Değeri" : "Stock Value"}
+              </p>
+              <p className="mt-0.5 font-mono text-xl font-extrabold" style={{ color: "#86efac" }}>
                 {formatCurrency(Math.round(kpis.inventory_value_usd ?? 0))}
               </p>
             </div>
           </div>
 
           <div className="mt-4 grid grid-cols-3 gap-2">
-            <div className="rounded-2xl bg-white/10 p-2.5">
-              <p className="text-[10px] text-slate-300">{isTr ? "Doluluk" : "Occupancy"}</p>
-              <p className="mt-1 font-mono text-sm font-bold">%{Number(kpis.warehouse_utilization_pct ?? 0).toFixed(1)}</p>
-            </div>
-            <div className="rounded-2xl bg-white/10 p-2.5">
-              <p className="text-[10px] text-slate-300">{isTr ? "Ürün Çeşidi" : "Products"}</p>
-              <p className="mt-1 font-mono text-sm font-bold">{formatNumber(kpis.total_products ?? 0)}</p>
-            </div>
-            <div className="rounded-2xl bg-white/10 p-2.5">
-              <p className="text-[10px] text-slate-300">{isTr ? "Kritik Stok" : "Low Stock"}</p>
-              <p className={`mt-1 font-mono text-sm font-bold ${(kpis.low_stock_alerts ?? 0) > 0 ? "text-amber-300" : "text-emerald-300"}`}>
-                {formatNumber(kpis.low_stock_alerts ?? 0)}
+            <div className="rounded-2xl border border-white/15 bg-white/15 p-2.5">
+              <p className="text-[11px] font-semibold" style={{ color: "#e0e7ff" }}>
+                {isTr ? "Doluluk" : "Occupancy"}
+              </p>
+              <p className="mt-1 font-mono text-base font-extrabold" style={{ color: "#ffffff" }}>
+                %{Number(kpis.warehouse_utilization_pct ?? 0).toFixed(1)}
               </p>
             </div>
+            <div className="rounded-2xl border border-white/15 bg-white/15 p-2.5">
+              <p className="text-[11px] font-semibold" style={{ color: "#e0e7ff" }}>
+                {isTr ? "Ürün Çeşidi" : "Products"}
+              </p>
+              <p className="mt-1 font-mono text-base font-extrabold" style={{ color: "#ffffff" }}>
+                {formatNumber(kpis.total_products ?? 0)}
+              </p>
+            </div>
+            <Link href="/inventory" className="rounded-2xl border border-white/15 bg-white/15 p-2.5">
+              <p className="text-[11px] font-semibold" style={{ color: "#e0e7ff" }}>
+                {isTr ? "Kritik Stok" : "Low Stock"}
+              </p>
+              <p
+                className="mt-1 font-mono text-base font-extrabold"
+                style={{ color: (kpis.low_stock_alerts ?? 0) > 0 ? "#fde047" : "#86efac" }}
+              >
+                {formatNumber(kpis.low_stock_alerts ?? 0)}
+              </p>
+            </Link>
           </div>
         </div>
 
-        {/* 3x2 Soft Pastel App Action Tiles */}
-        <div className="space-y-3">
+        {/* Vibrant 3x2 App Action Tiles */}
+        <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">{isTr ? "Depo İşlemleri" : "Quick Actions"}</h2>
-            <Link href="/settings" className="text-xs font-semibold text-blue-600">
-              {isTr ? "Ayarlar & ERP" : "Settings & ERP"}
+            <h2 className="text-sm font-extrabold text-slate-900">{isTr ? "Hızlı İşlemler" : "Quick Actions"}</h2>
+            <Link href="/settings" className="text-xs font-bold text-blue-600">
+              {isTr ? "Ayarlar & ERP →" : "Settings & ERP →"}
             </Link>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2.5">
             {mobileTiles.map((tile) => (
               <Link
                 key={tile.href}
                 href={tile.href}
-                className={`flex flex-col items-center justify-center gap-2 rounded-2xl border p-4 text-center shadow-xs transition active:scale-95 ${tile.bg}`}
+                className={`flex flex-col items-center justify-center gap-2 rounded-2xl border p-3.5 text-center shadow-xs transition active:scale-95 ${tile.bg}`}
               >
-                <span className={`flex h-11 w-11 items-center justify-center rounded-xl bg-white/85 shadow-xs ${tile.iconCls}`}>
-                  <tile.icon className="h-6 w-6" />
+                <span className={`flex h-11 w-11 items-center justify-center rounded-xl shadow-md ${tile.badge}`}>
+                  <tile.icon className="h-5 w-5" />
                 </span>
-                <span className="text-xs font-bold text-slate-800">{tile.label}</span>
+                <span className="text-xs font-bold text-slate-900">{tile.label}</span>
               </Link>
             ))}
           </div>
+        </div>
+
+        {/* Key Live Attention Metrics */}
+        <div className="grid grid-cols-3 gap-2">
+          <Link href="/inventory" className="rounded-2xl border border-red-200 bg-red-50 p-3">
+            <p className="text-[10px] font-bold uppercase text-red-700">{isTr ? "Kritik Stok" : "Low Stock"}</p>
+            <p className="mt-1 font-mono text-lg font-extrabold text-red-800">{formatNumber(kpis.low_stock_alerts ?? 0)}</p>
+          </Link>
+          <Link href="/reports" className="rounded-2xl border border-amber-200 bg-amber-50 p-3">
+            <p className="text-[10px] font-bold uppercase text-amber-800">{isTr ? "Yavaş Stok" : "Slow Stock"}</p>
+            <p className="mt-1 font-mono text-lg font-extrabold text-amber-900">{formatNumber(kpis.slow_moving_skus ?? 0)}</p>
+          </Link>
+          <Link href="/orders" className="rounded-2xl border border-indigo-200 bg-indigo-50 p-3">
+            <p className="text-[10px] font-bold uppercase text-indigo-700">{isTr ? "Sipariş (30g)" : "Orders 30d"}</p>
+            <p className="mt-1 font-mono text-lg font-extrabold text-indigo-900">{formatNumber(kpis.total_orders ?? 0)}</p>
+          </Link>
+        </div>
+
+        {/* Live Warehouse Occupancy Bars */}
+        {data.warehouse_utilization.length > 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                {isTr ? "Depo Doluluk Durumu" : "Warehouse Occupancy"}
+              </h3>
+              <Link href="/digital-twin" className="text-xs font-bold text-blue-600">
+                {isTr ? "3D Gör →" : "View 3D →"}
+              </Link>
+            </div>
+            <div className="space-y-3">
+              {data.warehouse_utilization.map((w) => (
+                <div key={w.code} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="truncate font-bold text-slate-900">{w.name}</span>
+                    <span className="font-mono font-bold text-blue-700">
+                      %{w.utilization_pct} · {formatNumber(w.on_hand)}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className={`h-full rounded-full ${
+                        w.utilization_pct >= 85 ? "bg-red-500" : w.utilization_pct >= 60 ? "bg-amber-500" : "bg-blue-600"
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(4, w.utilization_pct))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Recent Live Stock Movements */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+              {isTr ? "Son Stok Hareketleri" : "Recent Stock Movements"}
+            </h3>
+            <Link href="/reports" className="text-xs font-bold text-blue-600">
+              {isTr ? "Tümü →" : "All →"}
+            </Link>
+          </div>
+          {recentMovements.length === 0 ? (
+            <p className="py-3 text-center text-xs text-slate-500">
+              {isTr ? "Henüz hareket kaydı yok." : "No movements yet."}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {recentMovements.slice(0, 4).map((m) => {
+                const isPos = m.quantity_delta > 0;
+                return (
+                  <div key={m.id} className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono font-bold text-slate-900">{m.sku}</p>
+                      <p className="font-mono text-[10px] text-slate-500">{m.bin_code}</p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-bold ${
+                        isPos ? "bg-emerald-100 text-emerald-800" : "bg-blue-100 text-blue-800"
+                      }`}
+                    >
+                      {isPos ? "+" : ""}{formatNumber(m.quantity_delta)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
