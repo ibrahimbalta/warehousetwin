@@ -449,22 +449,22 @@ export default function DigitalTwinPage() {
     <div
       className={`flex flex-col overflow-hidden ${
         isFullscreen
-          ? "fixed inset-0 z-50 h-screen w-screen rounded-none border-0"
-          : "relative h-[calc(100vh-5.75rem)] w-full rounded-2xl border shadow-xl"
+          ? "fixed inset-0 z-50 h-dvh w-screen rounded-none border-0"
+          : "relative h-[calc(100dvh-9.25rem)] w-full rounded-xl border shadow-md lg:h-[calc(100vh-5.75rem)] lg:rounded-2xl lg:shadow-xl"
       } ${lightMode ? "border-zinc-200 bg-[#f1f5f9]" : "border-slate-800 bg-[#060a14]"}`}
     >
       {/* DOCKED SINGLE-ROW TOP BAR — 2-Persona Switcher (Owner View vs Admin Studio) */}
       {twinPersona === "owner" ? (
         <div
-          className={`relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 backdrop-blur-md ${
+          className={`relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b px-2.5 py-1.5 backdrop-blur-md sm:px-3 sm:py-2 ${
             lightMode ? "border-zinc-200 bg-white/95 text-zinc-900" : "border-slate-800 bg-[#0a0e1a]/95 text-slate-100"
           }`}
         >
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-1 flex-wrap items-center gap-1.5 sm:flex-none">
             {/* Facility Selector */}
             {warehouses.length > 0 && (
               <Select value={whId || ""} onValueChange={(v) => { setSelectedWarehouseId(v); setSelectedRack(null); setRoute(null); setFocusTarget(null); setActiveKpiFilter("none"); setAiHighlightIds(new Set()); }}>
-                <SelectTrigger className={`h-8 w-44 text-xs font-semibold ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
+                <SelectTrigger className={`h-8 w-36 text-xs font-semibold sm:w-44 ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}>
                   <SelectValue placeholder={t("sim.warehouse")} />
                 </SelectTrigger>
                 <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
@@ -476,47 +476,47 @@ export default function DigitalTwinPage() {
               <button
                 type="button"
                 onClick={() => { setTwinPersona("owner"); setBuildMode(false); }}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${activePillCls}`}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${activePillCls}`}
               >
                 <Eye className="h-3.5 w-3.5" />
-                {isTr ? "Patron İzleme" : "Owner View"}
+                {isTr ? "Patron" : "Owner"}
               </button>
               <button
                 type="button"
                 onClick={() => setTwinPersona("admin")}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${inactivePillCls}`}
               >
                 <Sliders className="h-3.5 w-3.5" />
-                {isTr ? "Yönetici & Tasarım" : "Admin & Design"}
+                {isTr ? "Yönetici" : "Admin"}
               </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex w-full items-center gap-1.5 sm:w-auto">
             {/* Quick SKU / Product Search (Adapts to Automotive OEM Pack) */}
-            <form onSubmit={handleSearchSubmit} className="relative w-44 sm:w-56">
+            <form onSubmit={handleSearchSubmit} className="relative min-w-0 flex-1 sm:w-52 sm:flex-none">
               <Search className={`absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   hasAutomotiveOem
-                    ? isTr ? "OEM / muadil kod veya parça ara..." : "Search OEM / part code..."
-                    : isTr ? "Ürün veya SKU bul..." : "Find product or SKU..."
+                    ? isTr ? "OEM / parça ara..." : "Search OEM..."
+                    : isTr ? "Ürün / SKU bul..." : "Find SKU..."
                 }
                 className={`h-8 pl-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}
               />
             </form>
 
             {hasFefoExpiry && (
-              <Badge variant="success" className="hidden text-[10px] sm:inline-flex">
-                {isTr ? "FEFO & SKT Aktif" : "FEFO Active"}
+              <Badge variant="success" className="hidden text-[10px] md:inline-flex">
+                {isTr ? "FEFO & SKT" : "FEFO Active"}
               </Badge>
             )}
             {hasEcommerceWave && (
               <Link
                 href="/wms-operations"
-                className="hidden h-8 items-center rounded-md border border-purple-200 bg-purple-50 px-2.5 text-[11px] font-semibold text-purple-700 hover:bg-purple-100 sm:inline-flex"
+                className="hidden h-8 items-center rounded-md border border-purple-200 bg-purple-50 px-2.5 text-[11px] font-semibold text-purple-700 hover:bg-purple-100 md:inline-flex"
               >
                 {isTr ? "Dalga Toplama" : "Wave Pick"}
               </Link>
@@ -526,30 +526,32 @@ export default function DigitalTwinPage() {
             <Button
               size="sm"
               variant={rightPanel === "movements" ? "default" : "outline"}
-              className={`h-8 gap-1.5 px-2.5 text-xs font-semibold ${rightPanel !== "movements" ? ctrlBtnCls : ""}`}
+              className={`h-8 shrink-0 gap-1 px-2 text-xs font-semibold sm:px-2.5 ${rightPanel !== "movements" ? ctrlBtnCls : ""}`}
               disabled={!whId}
               onClick={() => setRightPanel(rightPanel === "movements" ? "none" : "movements")}
+              title={isTr ? "Canlı Hareketler" : "Live Feed"}
             >
               <Activity className="h-3.5 w-3.5 text-emerald-600" />
-              {isTr ? `Canlı Hareketler (${liveMovements.length})` : `Live Feed (${liveMovements.length})`}
+              <span className="hidden sm:inline">{isTr ? "Hareketler" : "Feed"}</span>
+              <span>({liveMovements.length})</span>
             </Button>
 
             {/* Primary CTA: Automated Executive Warehouse Analysis Report */}
             <Button
               size="sm"
-              className="h-8 gap-1.5 bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
+              className="h-8 shrink-0 gap-1 bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700"
               disabled={!whId}
               onClick={() => setReportOpen(true)}
             >
               <FileText className="h-3.5 w-3.5" />
-              {isTr ? "Analiz Raporu" : "Analysis Report"}
+              <span>{isTr ? "Rapor" : "Report"}</span>
             </Button>
 
             {liveConn && (
               <Button
                 size="sm"
                 variant="outline"
-                className={`h-8 px-2.5 text-xs ${ctrlBtnCls}`}
+                className={`hidden h-8 px-2 text-xs sm:inline-flex ${ctrlBtnCls}`}
                 disabled={quickErpSync.isPending}
                 onClick={() => quickErpSync.mutate()}
                 title={isTr ? `ERP Eşitle (${liveConn.name})` : `Sync ERP (${liveConn.name})`}
@@ -561,7 +563,7 @@ export default function DigitalTwinPage() {
             <Button
               size="sm"
               variant={isFullscreen ? "default" : "outline"}
-              className={`h-8 px-2 text-xs ${!isFullscreen ? ctrlBtnCls : ""}`}
+              className={`hidden h-8 px-2 text-xs sm:inline-flex ${!isFullscreen ? ctrlBtnCls : ""}`}
               onClick={() => setIsFullscreen((v) => !v)}
               title={isTr ? (isFullscreen ? "Tam Ekrandan Çık (Esc)" : "Tam Ekran") : (isFullscreen ? "Exit Fullscreen" : "Fullscreen")}
             >
@@ -698,9 +700,9 @@ export default function DigitalTwinPage() {
       </div>
       )}
 
-      {/* OWNER EXECUTIVE 5-KPI LIVE STRIP (Clickable -> Highlights Matching Racks in 3D) */}
+      {/* OWNER EXECUTIVE 5-KPI LIVE STRIP (1-Row Horizontal Swipe on Mobile -> 5-Col Grid on Desktop) */}
       {twinPersona === "owner" && twinData && (
-        <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-zinc-200 bg-slate-50/95 px-3 py-2 sm:grid-cols-3 md:grid-cols-5">
+        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-zinc-200 bg-slate-50/95 px-2.5 py-1.5 scrollbar-none md:grid md:grid-cols-5 md:px-3 md:py-2">
           <button
             type="button"
             onClick={() =>
@@ -709,7 +711,7 @@ export default function DigitalTwinPage() {
                 "inbound"
               )
             }
-            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+            className={`flex min-w-[138px] shrink-0 items-center justify-between rounded-xl border px-2.5 py-1.5 text-left transition md:min-w-0 md:px-3 md:py-2 ${
               activeKpiFilter === "inbound"
                 ? "border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200"
                 : "border-zinc-200 bg-white hover:border-emerald-300"
@@ -717,9 +719,9 @@ export default function DigitalTwinPage() {
           >
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
-                {isTr ? "Giren Ürünler (7g)" : "Inbound (7d)"}
+                {isTr ? "Giren (7g)" : "Inbound (7d)"}
               </p>
-              <p className="mt-0.5 text-base font-bold text-emerald-800">
+              <p className="mt-0.5 text-sm font-bold text-emerald-800 md:text-base">
                 +{formatNumber(execReport?.summary.inbound_7d_qty ?? 0)}
               </p>
             </div>
@@ -734,7 +736,7 @@ export default function DigitalTwinPage() {
                 "outbound"
               )
             }
-            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+            className={`flex min-w-[138px] shrink-0 items-center justify-between rounded-xl border px-2.5 py-1.5 text-left transition md:min-w-0 md:px-3 md:py-2 ${
               activeKpiFilter === "outbound"
                 ? "border-blue-500 bg-blue-50 ring-2 ring-blue-200"
                 : "border-zinc-200 bg-white hover:border-blue-300"
@@ -742,9 +744,9 @@ export default function DigitalTwinPage() {
           >
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-700">
-                {isTr ? "Çıkan Ürünler (7g)" : "Outbound (7d)"}
+                {isTr ? "Çıkan (7g)" : "Outbound (7d)"}
               </p>
-              <p className="mt-0.5 text-base font-bold text-blue-800">
+              <p className="mt-0.5 text-sm font-bold text-blue-800 md:text-base">
                 -{formatNumber(execReport?.summary.outbound_7d_qty ?? 0)}
               </p>
             </div>
@@ -759,7 +761,7 @@ export default function DigitalTwinPage() {
                 "low"
               )
             }
-            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+            className={`flex min-w-[138px] shrink-0 items-center justify-between rounded-xl border px-2.5 py-1.5 text-left transition md:min-w-0 md:px-3 md:py-2 ${
               activeKpiFilter === "low"
                 ? "border-red-500 bg-red-50 ring-2 ring-red-200"
                 : "border-zinc-200 bg-white hover:border-red-300"
@@ -769,7 +771,7 @@ export default function DigitalTwinPage() {
               <p className="text-[10px] font-semibold uppercase tracking-wider text-red-700">
                 {isTr ? "Azalan / Kritik" : "Low Stock"}
               </p>
-              <p className="mt-0.5 text-base font-bold text-red-800">
+              <p className="mt-0.5 text-sm font-bold text-red-800 md:text-base">
                 {execReport?.summary.low_stock_count ?? 0} {isTr ? "ürün" : "SKUs"}
               </p>
             </div>
@@ -784,7 +786,7 @@ export default function DigitalTwinPage() {
                 "slow"
               )
             }
-            className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+            className={`flex min-w-[148px] shrink-0 items-center justify-between rounded-xl border px-2.5 py-1.5 text-left transition md:min-w-0 md:px-3 md:py-2 ${
               activeKpiFilter === "slow"
                 ? "border-amber-500 bg-amber-50 ring-2 ring-amber-200"
                 : "border-zinc-200 bg-white hover:border-amber-300"
@@ -792,9 +794,9 @@ export default function DigitalTwinPage() {
           >
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">
-                {isTr ? "Uzun Süredir Duran" : "Slow Moving (30d+)"}
+                {isTr ? "Uzun Duran" : "Slow (30d+)"}
               </p>
-              <p className="mt-0.5 text-base font-bold text-amber-800">
+              <p className="mt-0.5 text-sm font-bold text-amber-800 md:text-base">
                 {execReport?.summary.slow_moving_count ?? 0} {isTr ? "ürün" : "SKUs"}
               </p>
             </div>
@@ -809,7 +811,7 @@ export default function DigitalTwinPage() {
               setViewScope("interior");
               setLayerMode(next === "expiry" ? "expiry" : "capacity");
             }}
-            className={`col-span-2 flex items-center justify-between rounded-xl border px-3 py-2 text-left transition sm:col-span-1 ${
+            className={`flex min-w-[148px] shrink-0 items-center justify-between rounded-xl border px-2.5 py-1.5 text-left transition md:min-w-0 md:px-3 md:py-2 ${
               activeKpiFilter === "expiry"
                 ? "border-purple-500 bg-purple-50 ring-2 ring-purple-200"
                 : "border-zinc-200 bg-white hover:border-purple-300"
@@ -817,9 +819,9 @@ export default function DigitalTwinPage() {
           >
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">
-                {isTr ? "Doluluk & SKT" : "Occupancy & Expiry"}
+                {isTr ? "Doluluk & SKT" : "Occupancy & SKT"}
               </p>
-              <p className="mt-0.5 text-base font-bold text-slate-900">
+              <p className="mt-0.5 text-sm font-bold text-slate-900 md:text-base">
                 %{twinData.warehouse.utilization_pct}{" "}
                 <span className="text-xs font-semibold text-purple-700">
                   · {execReport?.summary.expiry_risk_count ?? 0} SKT
@@ -1060,9 +1062,9 @@ export default function DigitalTwinPage() {
             </div>
           )}
 
-          {/* FLOATING QUICK CONTROLS (Clean, Mobile-Friendly — Replaces Cluttered Bottom Playback Bar) */}
+          {/* FLOATING QUICK CONTROLS (Mobile-Safe Compact Scrollable Pill) */}
           {twinData && (
-            <div className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-zinc-200/90 bg-white/95 px-2 py-1 text-xs shadow-lg backdrop-blur-md">
+            <div className="pointer-events-auto absolute bottom-2.5 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-zinc-200/90 bg-white/95 px-1.5 py-1 text-xs shadow-lg backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => {
@@ -1387,9 +1389,9 @@ export default function DigitalTwinPage() {
           </aside>
         )}
 
-        {/* RIGHT INSPECTOR & AI COPILOT DRAWER (Docked Right — Never Covers Canvas) */}
+        {/* RIGHT INSPECTOR & AI COPILOT DRAWER (Mobile Full-Width Bottom Sheet -> Desktop Docked Right) */}
         {rightPanel !== "none" && rightPanel !== "floorplan" && (
-          <aside className={`order-3 h-full w-80 shrink-0 overflow-y-auto border-l p-3 ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
+          <aside className={`fixed inset-x-0 bottom-16 top-20 z-40 order-3 overflow-y-auto rounded-t-2xl border-t p-3 shadow-2xl lg:static lg:h-full lg:w-80 lg:shrink-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none ${lightMode ? "border-zinc-200 bg-white text-zinc-900" : "border-slate-800 bg-[#0a0e1a] text-slate-100"}`}>
             <div className={`mb-2 flex items-center justify-between border-b pb-2 ${borderSubCls}`}>
               <span className={`text-xs font-semibold uppercase tracking-wider ${lightMode ? "text-zinc-900" : "text-cyan-400"}`}>
                 {rightPanel === "rack"
