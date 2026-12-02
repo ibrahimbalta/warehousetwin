@@ -233,6 +233,40 @@ function PulsingAlarmBeacons({
   );
 }
 
+/** Suspended Industrial Aisle Overhead Signboards (like real Amazon/DHL/3PL corridors) */
+function AisleOverheadSigns({ aisles }: { aisles?: TwinAisle[] }) {
+  if (!aisles || aisles.length === 0) return null;
+  return (
+    <group>
+      {aisles.map((a) => {
+        const signZ = Math.min(a.y_start, a.y_end) - 0.6;
+        return (
+          <group key={a.id} position={[a.x, 4.9, signZ]}>
+            <mesh castShadow>
+              <boxGeometry args={[2.1, 0.72, 0.14]} />
+              <meshStandardMaterial color="#0f172a" roughness={0.35} metalness={0.4} />
+            </mesh>
+            <mesh position={[0, 0.38, 0]}>
+              <boxGeometry args={[2.16, 0.08, 0.16]} />
+              <meshStandardMaterial color="#f59e0b" roughness={0.4} />
+            </mesh>
+            <Text
+              position={[0, 0, 0.09]}
+              fontSize={0.36}
+              color="#ffffff"
+              anchorX="center"
+              anchorY="middle"
+              fontWeight="bold"
+            >
+              {a.code}
+            </Text>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 const ZONE_COLORS: Record<string, string> = {
   storage: "#3b82f6",
   receiving: "#22d3ee",
@@ -1292,6 +1326,7 @@ export function WarehouseScene({
                 onSelectRack={onSelectRack}
                 layerMode={layerMode}
               />
+              <AisleOverheadSigns aisles={data.aisles} />
               <PulsingAlarmBeacons racks={data.racks} onSelectRack={onSelectRack} />
             </>
           )}

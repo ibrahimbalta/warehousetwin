@@ -6,7 +6,7 @@ import {
   Search, Route, Map as MapIcon, Box, ShieldAlert, Wrench, Bot, Play, Pause,
   SkipBack, SkipForward, RotateCcw, Compass, Eye, Building2, Send, X, ArrowUpRight,
   Cpu, Layers, Sun, Moon, FlaskConical, Activity, Radio, Upload,
-  PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronUp,
+  PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronUp, Maximize2, Minimize2, RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +66,16 @@ export default function DigitalTwinPage() {
   const [leftTab, setLeftTab] = useState<"hierarchy" | "layers" | "stats">("hierarchy");
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
   const [bottomBarExpanded, setBottomBarExpanded] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [erpSyncNotice, setErpSyncNotice] = useState("");
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isFullscreen) setIsFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isFullscreen]);
   const [visibleLayers, setVisibleLayers] = useState<SceneLayerToggles>({
     zones: true,
     racks: true,
@@ -114,6 +124,24 @@ export default function DigitalTwinPage() {
 
   // Live Authorized Backend Queries
   const { data: warehouses = [], isLoading: warehousesLoading } = useQuery<WarehouseItem[]>({ queryKey: ["warehouses"], queryFn: () => api.get("/warehouses") });
+  const { data: integrations = [] } = useQuery<{ id: string; name: string; mode: string; connector_type: string; is_enabled?: boolean }[]>({
+    queryKey: ["integrations"],
+    queryFn: () => api.get("/integrations"),
+  });
+  const liveConn = integrations.find((c) => c.mode === "live") || integrations[0] || null;
+  const quickErpSync = useMutation({
+    mutationFn: () => {
+      if (!liveConn) throw new Error("No ERP connection");
+      return api.post(`/integrations/${liveConn.id}/sync`, { sync_type: "full" });
+    },
+    onSuccess: () => {
+      setErpSyncNotice(isTr ? `${liveConn?.name} eşitlendi · 3D güncellendi` : `${liveConn?.name} synced · 3D updated`);
+      setTimeout(() => setErpSyncNotice(""), 4000);
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+      qc.invalidateQueries({ queryKey: ["inventory-balances"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
   const whId = selectedWarehouseId || warehouses[0]?.id || null;
 
   const { data: twinData, isLoading } = useQuery<TwinData>({
@@ -295,9 +323,11 @@ export default function DigitalTwinPage() {
 
   return (
     <div
-      className={`relative flex h-[calc(100vh-5.75rem)] w-full flex-col overflow-hidden rounded-2xl border shadow-xl ${
-        lightMode ? "border-zinc-200 bg-[#f1f5f9]" : "border-slate-800 bg-[#060a14]"
-      }`}
+      className={`flex flex-col overflow-hidden ${
+        isFullscreen
+          ? "fixed inset-0 z-50 h-screen w-screen rounded-none border-0"
+          : "relative h-[calc(100vh-5.75rem)] w-full rounded-2xl border shadow-xl"
+      } ${lightMode ? "border-zinc-200 bg-[#f1f5f9]" : "border-slate-800 bg-[#060a14]"}`}
     >
       {/* DOCKED SINGLE-ROW TOP STUDIO BAR (Zero Overlap!) */}
       <div
@@ -415,8 +445,99 @@ export default function DigitalTwinPage() {
           <Button size="sm" variant="outline" className={`h-7 px-2 text-xs ${ctrlBtnCls}`} onClick={() => setLightMode(!lightMode)} title="Toggle Light/Dark Studio Theme">
             {lightMode ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
           </Button>
+          <Button
+            size="sm"
+            variant={isFullscreen ? "default" : "outline"}
+            className={`h-7 px-2 text-xs ${!isFullscreen ? ctrlBtnCls : ""}`}
+            onClick={() => setIsFullscreen((v) => !v)}
+            title={isTr ? (isFullscreen ? "Tam Ekrandan Çık (Esc)" : "Tam Ekran Komuta Merkezi") : (isFullscreen ? "Exit Fullscreen (Esc)" : "Fullscreen Command Center")}
+          >
+            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          </Button>
         </div>
       </div>
+
+      {/* LIVE EXECUTIVE COMMAND HUD STRIP (Zero Overlap · 1-Click Warehouse Shortcuts) */}
+      {twinData && (() => {
+        const occupiedRacks = twinData.racks.filter((r) => r.on_hand > 0);
+        const emptyRacks = twinData.racks.filter((r) => r.on_hand <= 0);
+        const totalOnHand = Math.round(twinData.racks.reduce((acc, r) => acc + r.on_hand, 0));
+        const alertCount = twinData.alerts?.length ?? 0;
+        return (
+          <div
+            className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px] ${
+              lightMode ? "border-zinc-200 bg-zinc-50/95 text-zinc-700" : "border-slate-800 bg-[#0b1020] text-slate-300"
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">{isTr ? "Doluluk:" : "Occupancy:"}</span>
+                <b className="font-mono text-xs text-blue-600">{twinData.warehouse.utilization_pct}%</b>
+              </span>
+              <span className="opacity-30">|</span>
+              <span className="flex items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">{isTr ? "Canlı Stok:" : "Live Stock:"}</span>
+                <b className="font-mono text-xs">{formatNumber(totalOnHand)}</b>
+              </span>
+              <span className="opacity-30">|</span>
+              <span className="flex items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider opacity-70">{isTr ? "Raflar:" : "Racks:"}</span>
+                <b className="font-mono text-xs text-emerald-600">{occupiedRacks.length} {isTr ? "dolu" : "used"}</b>
+                <span>/</span>
+                <b className="font-mono text-xs">{emptyRacks.length} {isTr ? "boş" : "free"}</b>
+              </span>
+              <span className="opacity-30">|</span>
+              <span className={`flex items-center gap-1 font-semibold ${alertCount > 0 ? "text-red-600" : "text-emerald-600"}`}>
+                <span className={`h-2 w-2 rounded-full ${alertCount > 0 ? "animate-ping bg-red-600" : "bg-emerald-500"}`} />
+                {alertCount > 0 ? `${alertCount} ${isTr ? "Alarm" : "Alerts"}` : isTr ? "Sorun Yok" : "All Clear"}
+              </span>
+              {erpSyncNotice && (
+                <Badge variant="success" className="text-[10px]">{erpSyncNotice}</Badge>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewScope("interior");
+                  setAiHighlightIds(new Set(emptyRacks.map((r) => r.id)));
+                }}
+                className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+                  lightMode ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : "border-emerald-700 bg-emerald-950 text-emerald-300"
+                }`}
+              >
+                {isTr ? `Boş Rafları Göster (${emptyRacks.length})` : `Show Empty (${emptyRacks.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setViewScope("interior");
+                  setAiHighlightIds(new Set(occupiedRacks.map((r) => r.id)));
+                }}
+                className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+                  lightMode ? "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100" : "border-blue-700 bg-blue-950 text-blue-300"
+                }`}
+              >
+                {isTr ? `Dolu Rafları Göster (${occupiedRacks.length})` : `Show Occupied (${occupiedRacks.length})`}
+              </button>
+              {liveConn && (
+                <button
+                  type="button"
+                  disabled={quickErpSync.isPending}
+                  onClick={() => quickErpSync.mutate()}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+                    lightMode ? "border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100" : "border-slate-700 bg-slate-800 text-slate-100"
+                  }`}
+                >
+                  <RefreshCw className={`h-3 w-3 ${quickErpSync.isPending ? "animate-spin" : ""}`} />
+                  {quickErpSync.isPending ? (isTr ? "Eşitleniyor..." : "Syncing...") : (isTr ? `ERP Eşitle (${liveConn.name})` : `Sync ERP (${liveConn.name})`)}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* STUDIO VIEWPORT AREA (Docked Flex Layout — Zero Overlap Over 3D/2D Canvas) */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
