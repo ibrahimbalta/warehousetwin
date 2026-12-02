@@ -375,53 +375,115 @@ function WarehouseExterior({
   const laneColor = lightMode ? "#ffffff" : "#475569";
   const trimColor = lightMode ? "#2563eb" : accentColor;
 
+  const colCount = Math.max(3, Math.min(8, Math.round(length / 10)));
+  const colPositions = Array.from({ length: colCount }, (_, i) => (i / (colCount - 1)) * length);
+
   return (
     <group>
-      {/* Clean DexoryView / SKUSavvy Studio Backdrop Ground */}
+      {/* Clean Studio Backdrop Ground */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.06, cz]} receiveShadow>
-        <planeGeometry args={[length + 60, width + 60]} />
-        <meshStandardMaterial color={lightMode ? "#f1f5f9" : "#060a14"} roughness={0.95} />
+        <planeGeometry args={[length + 70, width + 70]} />
+        <meshStandardMaterial color={lightMode ? "#e8edf3" : "#060a14"} roughness={0.95} />
       </mesh>
 
-      {/* Crisp Architectural Warehouse Concrete Floor Slab */}
+      {/* Paved Concrete Loading Apron in front of Dock Bays */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.03, -6.5]} receiveShadow>
+        <planeGeometry args={[length + 6, 13]} />
+        <meshStandardMaterial color={lightMode ? "#d7dfe8" : "#111827"} roughness={0.88} />
+      </mesh>
+
+      {/* Polished Industrial Epoxy Warehouse Floor Slab */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.01, cz]} receiveShadow>
         <planeGeometry args={[length + 0.6, width + 0.6]} />
-        <meshStandardMaterial color={floorColor} roughness={0.82} />
+        <meshStandardMaterial color={lightMode ? "#f8fafc" : "#0f172a"} roughness={0.45} metalness={0.08} />
       </mesh>
 
-      {/* Clean Minimal Dock Gate Floor Markers (No Toy Trucks, No Cartoon Trees) */}
+      {/* Subtle Safety Perimeter Walkway Lines (Real Logistics Standard) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.006, 1.1]}>
+        <planeGeometry args={[Math.max(4, length - 2), 0.1]} />
+        <meshStandardMaterial color="#f59e0b" roughness={0.6} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.006, width - 1.1]}>
+        <planeGeometry args={[Math.max(4, length - 2), 0.1]} />
+        <meshStandardMaterial color="#f59e0b" roughness={0.6} />
+      </mesh>
+
+      {/* 3 Realistic Loading Dock Bays (Roll-up Shutters, Dock Levelers, Wheel Guides & Signage) */}
       {[0.2, 0.5, 0.8].map((frac, idx) => {
         const tx = frac * length;
         return (
-          <group key={idx} position={[tx, 0.01, -0.15]}>
-            <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[3.4, 0.7]} />
-              <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.7} />
+          <group key={idx} position={[tx, 0, -0.18]}>
+            {/* Recessed Dock Leveler Plate */}
+            <mesh position={[0, 0.015, 0.6]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[2.8, 1.4]} />
+              <meshStandardMaterial color="#64748b" roughness={0.5} metalness={0.4} />
             </mesh>
-            <mesh position={[0, 0.02, -0.35]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[3.4, 0.12]} />
-              <meshStandardMaterial color="#3b82f6" />
+            {/* Dock Door Frame & Sectional Shutter */}
+            <mesh position={[0, 1.75, 0]} castShadow>
+              <boxGeometry args={[3.2, 3.5, 0.24]} />
+              <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.35} />
             </mesh>
+            <mesh position={[0, 1.75, -0.14]}>
+              <boxGeometry args={[2.8, 3.1, 0.06]} />
+              <meshStandardMaterial color={lightMode ? "#e2e8f0" : "#1e293b"} roughness={0.55} metalness={0.25} />
+            </mesh>
+            {/* Dock Canopy / Awning */}
+            <mesh position={[0, 3.65, -0.65]} castShadow>
+              <boxGeometry args={[3.6, 0.14, 1.1]} />
+              <meshStandardMaterial color="#1e293b" roughness={0.4} metalness={0.5} />
+            </mesh>
+            {/* Yellow Safety Wheel Guides on Apron */}
+            {[-1.55, 1.55].map((gx, gi) => (
+              <mesh key={gi} position={[gx, 0.08, -2.6]} castShadow>
+                <boxGeometry args={[0.14, 0.16, 4.2]} />
+                <meshStandardMaterial color="#eab308" roughness={0.45} />
+              </mesh>
+            ))}
+            {/* Dock Gate Number Badge */}
+            <Text
+              position={[0, 3.95, -0.25]}
+              rotation={[0, Math.PI, 0]}
+              fontSize={0.55}
+              color={lightMode ? "#0f172a" : "#f8fafc"}
+              anchorX="center"
+              anchorY="middle"
+            >
+              {`R${idx + 1}`}
+            </Text>
           </group>
         );
       })}
 
-      {/* Sleek Architectural Low Perimeter Frame */}
-      <mesh position={[cx, 0.16, width + 0.2]}>
-        <boxGeometry args={[length + 0.6, 0.32, 0.22]} />
-        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.6} />
+      {/* Realistic Perimeter Steel I-Beam Columns (Architectural Depth) */}
+      {colPositions.map((xPos, i) => (
+        <React.Fragment key={`col-${i}`}>
+          <mesh position={[xPos, showShell ? height / 2 : 1.9, width + 0.18]} castShadow>
+            <boxGeometry args={[0.28, showShell ? height : 3.8, 0.28]} />
+            <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.6} />
+          </mesh>
+          <mesh position={[xPos, showShell ? height / 2 : 1.9, -0.18]} castShadow>
+            <boxGeometry args={[0.28, showShell ? height : 3.8, 0.28]} />
+            <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.6} />
+          </mesh>
+        </React.Fragment>
+      ))}
+
+      {/* Sleek Architectural Cutaway Perimeter Walls (Interior Mode) */}
+      <mesh position={[cx, 0.45, width + 0.2]}>
+        <boxGeometry args={[length + 0.6, 0.9, 0.24]} />
+        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.55} />
       </mesh>
-      <mesh position={[cx, 0.16, -0.2]}>
-        <boxGeometry args={[length + 0.6, 0.32, 0.22]} />
-        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.6} />
+      <mesh position={[cx, 2.2, width + 0.2]}>
+        <boxGeometry args={[length + 0.4, 2.6, 0.08]} />
+        <meshStandardMaterial color="#94a3b8" transparent opacity={0.14} roughness={0.2} metalness={0.3} />
       </mesh>
-      <mesh position={[-0.2, 0.16, cz]}>
-        <boxGeometry args={[0.22, 0.32, width + 0.6]} />
-        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.6} />
+      <mesh position={[-0.2, 0.45, cz]}>
+        <boxGeometry args={[0.24, 0.9, width + 0.6]} />
+        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.55} />
       </mesh>
-      <mesh position={[length + 0.2, 0.16, cz]}>
-        <boxGeometry args={[0.22, 0.32, width + 0.6]} />
-        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.6} />
+      <mesh position={[length + 0.2, 0.45, cz]}>
+        <boxGeometry args={[0.24, 0.9, width + 0.6]} />
+        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.55} />
       </mesh>
 
       {/* Full Architectural Building Shell & Brand Signboard (Exterior Mode) */}
@@ -1348,36 +1410,114 @@ export function WarehouseScene({
               {fleetRobots && fleetRobots.length > 0 && <FleetRobots3D robots={fleetRobots} />}
               {(data.digital_objects || []).map((obj) => {
                 const isSel = selectedObjectId === obj.id;
-                const statusColor =
-                  obj.status === "maintenance"
-                    ? "#ef4444"
-                    : obj.status === "warning"
-                      ? "#f59e0b"
-                      : obj.status === "idle" || obj.status === "offline"
-                        ? "#64748b"
-                        : "#2563eb";
+                const otype = (obj.object_type || "").toLowerCase();
+                const rotRad = (obj.rotation_deg * Math.PI) / 180;
+                const posX = obj.x + obj.length_m / 2;
+                const posZ = obj.y + obj.width_m / 2;
                 return (
                   <group
                     key={obj.id}
-                    position={[obj.x + obj.length_m / 2, obj.z + obj.height_m / 2, obj.y + obj.width_m / 2]}
-                    rotation={[0, (obj.rotation_deg * Math.PI) / 180, 0]}
+                    position={[posX, obj.z, posZ]}
+                    rotation={[0, rotRad, 0]}
                     onClick={(e: ThreeEvent<MouseEvent>) => {
                       e.stopPropagation();
                       onSelectObject?.(obj);
                     }}
                   >
-                    <mesh castShadow receiveShadow>
-                      <boxGeometry args={[obj.length_m, obj.height_m, obj.width_m]} />
-                      <meshStandardMaterial
-                        color={isSel ? "#1d4ed8" : statusColor}
-                        roughness={0.45}
-                        metalness={0.25}
-                      />
-                    </mesh>
+                    {otype.includes("forklift") ? (
+                      <group>
+                        {/* Counterbalance Forklift Body */}
+                        <mesh position={[0, 0.55, 0]} castShadow>
+                          <boxGeometry args={[1.6, 0.75, 1.05]} />
+                          <meshStandardMaterial color={isSel ? "#2563eb" : "#f59e0b"} roughness={0.35} metalness={0.3} />
+                        </mesh>
+                        {/* Overhead Safety Guard */}
+                        <mesh position={[-0.1, 1.45, 0]} castShadow>
+                          <boxGeometry args={[1.1, 0.08, 0.95]} />
+                          <meshStandardMaterial color="#1e293b" roughness={0.4} metalness={0.6} />
+                        </mesh>
+                        {/* Twin Steel Mast */}
+                        <mesh position={[0.82, 1.15, -0.32]} castShadow>
+                          <boxGeometry args={[0.1, 2.2, 0.1]} />
+                          <meshStandardMaterial color="#334155" metalness={0.7} roughness={0.3} />
+                        </mesh>
+                        <mesh position={[0.82, 1.15, 0.32]} castShadow>
+                          <boxGeometry args={[0.1, 2.2, 0.1]} />
+                          <meshStandardMaterial color="#334155" metalness={0.7} roughness={0.3} />
+                        </mesh>
+                        {/* Forks */}
+                        <mesh position={[1.3, 0.12, -0.25]} castShadow>
+                          <boxGeometry args={[0.95, 0.06, 0.14]} />
+                          <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+                        </mesh>
+                        <mesh position={[1.3, 0.12, 0.25]} castShadow>
+                          <boxGeometry args={[0.95, 0.06, 0.14]} />
+                          <meshStandardMaterial color="#475569" metalness={0.7} roughness={0.3} />
+                        </mesh>
+                      </group>
+                    ) : otype.includes("conveyor") ? (
+                      <group>
+                        <mesh position={[0, 0.85, 0]} castShadow receiveShadow>
+                          <boxGeometry args={[obj.length_m, 0.14, obj.width_m]} />
+                          <meshStandardMaterial color={isSel ? "#2563eb" : "#475569"} roughness={0.4} metalness={0.6} />
+                        </mesh>
+                        <mesh position={[-obj.length_m * 0.42, 0.42, 0]}>
+                          <boxGeometry args={[0.12, 0.84, obj.width_m * 0.88]} />
+                          <meshStandardMaterial color="#334155" metalness={0.5} />
+                        </mesh>
+                        <mesh position={[obj.length_m * 0.42, 0.42, 0]}>
+                          <boxGeometry args={[0.12, 0.84, obj.width_m * 0.88]} />
+                          <meshStandardMaterial color="#334155" metalness={0.5} />
+                        </mesh>
+                      </group>
+                    ) : otype.includes("workstation") || otype.includes("pack") ? (
+                      <group>
+                        {/* Industrial Packing Bench */}
+                        <mesh position={[0, 0.9, 0]} castShadow receiveShadow>
+                          <boxGeometry args={[obj.length_m, 0.08, obj.width_m]} />
+                          <meshStandardMaterial color={isSel ? "#3b82f6" : "#e2e8f0"} roughness={0.5} />
+                        </mesh>
+                        {[-1, 1].map((sx) => (
+                          <mesh key={sx} position={[sx * (obj.length_m / 2 - 0.12), 0.45, 0]} castShadow>
+                            <boxGeometry args={[0.08, 0.9, obj.width_m * 0.85]} />
+                            <meshStandardMaterial color="#334155" metalness={0.5} />
+                          </mesh>
+                        ))}
+                        {/* Monitor */}
+                        <mesh position={[-obj.length_m * 0.25, 1.25, -obj.width_m * 0.25]}>
+                          <boxGeometry args={[0.5, 0.35, 0.06]} />
+                          <meshStandardMaterial color="#0f172a" emissive="#38bdf8" emissiveIntensity={0.35} />
+                        </mesh>
+                      </group>
+                    ) : (
+                      /* Sleek Architectural Industrial Station Module (No Chunky Blue Minecraft Cubes!) */
+                      <group>
+                        <mesh position={[0, 0.05, 0]} receiveShadow>
+                          <boxGeometry args={[obj.length_m, 0.1, obj.width_m]} />
+                          <meshStandardMaterial color={isSel ? "#2563eb" : "#cbd5e1"} roughness={0.6} />
+                        </mesh>
+                        <mesh position={[0, Math.min(obj.height_m, 2.2) / 2, 0]} castShadow>
+                          <boxGeometry args={[obj.length_m * 0.92, Math.min(obj.height_m, 2.2), obj.width_m * 0.92]} />
+                          <meshStandardMaterial
+                            color={isSel ? "#3b82f6" : "#e2e8f0"}
+                            roughness={0.35}
+                            metalness={0.2}
+                            transparent
+                            opacity={0.78}
+                          />
+                        </mesh>
+                        <mesh position={[0, Math.min(obj.height_m, 2.2) + 0.04, 0]}>
+                          <boxGeometry args={[obj.length_m * 0.94, 0.08, obj.width_m * 0.94]} />
+                          <meshStandardMaterial color={isSel ? "#1d4ed8" : "#475569"} roughness={0.4} metalness={0.5} />
+                        </mesh>
+                      </group>
+                    )}
                     <Text
-                      position={[0, obj.height_m / 2 + 0.55, 0]}
-                      fontSize={0.55}
-                      color={lightMode ? "#0f172a" : "#f8fafc"}
+                      position={[0, Math.min(obj.height_m, 2.4) + 0.45, 0]}
+                      fontSize={0.45}
+                      color={lightMode ? "#1e293b" : "#f8fafc"}
+                      outlineWidth={0.03}
+                      outlineColor={lightMode ? "#ffffff" : "#020617"}
                       anchorX="center"
                       anchorY="middle"
                     >

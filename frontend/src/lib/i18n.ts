@@ -516,8 +516,8 @@ interface LocaleState {
 }
 
 export const useLocaleStore = create<LocaleState>((set) => ({
-  locale: "en",
-  currency: "USD",
+  locale: "tr",
+  currency: "TRY",
   unitSystem: "metric",
   setLocale: (locale) => {
     if (typeof window !== "undefined") localStorage.setItem("wt_locale", locale);
@@ -537,11 +537,11 @@ export const useLocaleStore = create<LocaleState>((set) => ({
     const saved = localStorage.getItem("wt_locale") as Locale | null;
     const savedCurr = localStorage.getItem("wt_currency") as CurrencyCode | null;
     const savedUnit = localStorage.getItem("wt_unit_system") as UnitSystem | null;
-    const nextLocale = saved && saved in DICTIONARY ? saved : "en";
+    const nextLocale = saved && saved in DICTIONARY ? saved : "tr";
     applyDocumentDirection(nextLocale);
     set({
       locale: nextLocale,
-      currency: savedCurr && ["USD", "TRY", "EUR", "GBP", "AED"].includes(savedCurr) ? savedCurr : "USD",
+      currency: savedCurr && ["USD", "TRY", "EUR", "GBP", "AED"].includes(savedCurr) ? savedCurr : "TRY",
       unitSystem: savedUnit === "imperial" ? "imperial" : "metric",
     });
   },

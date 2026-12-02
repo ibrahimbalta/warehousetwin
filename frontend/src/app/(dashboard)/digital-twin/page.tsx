@@ -49,7 +49,7 @@ interface SafetyPlan { disclaimer: string; exits: { id: string }[]; blocked_aisl
 interface DraftItem { id: string; name: string; status: string; validation_report?: { valid: boolean } }
 
 type StudioMode = "explore" | "operate" | "simulate";
-type RightPanel = "none" | "rack" | "zone" | "stage" | "ai" | "draft" | "timeline" | "floorplan";
+type RightPanel = "none" | "rack" | "zone" | "stage" | "ai" | "draft" | "timeline" | "floorplan" | "movements";
 
 export default function DigitalTwinPage() {
   const qc = useQueryClient();
@@ -228,6 +228,14 @@ export default function DigitalTwinPage() {
     queryKey: ["executive-report", whId],
     queryFn: () => api.get(`/digital-twin/${whId}/executive-report`),
     enabled: !!whId,
+  });
+  const { data: liveMovements = [] } = useQuery<
+    { id: string; sku: string; bin_code: string; movement_type: string; quantity_delta: number; balance_after: number; reason?: string | null; created_at: string }[]
+  >({
+    queryKey: ["twin-live-movements", whId],
+    queryFn: () => api.get(`/inventory/movements?warehouse_id=${whId}&limit=30`),
+    enabled: !!whId,
+    refetchInterval: 15000,
   });
   const { data: orders = [] } = useQuery<OrderItem[]>({ queryKey: ["orders"], queryFn: () => api.get("/orders") });
   const { data: devices = [] } = useQuery<DeviceItem[]>({ queryKey: ["devices", whId], queryFn: () => api.get("/iot/devices"), enabled: !!whId });
@@ -488,6 +496,18 @@ export default function DigitalTwinPage() {
               />
             </form>
 
+            {/* Live Warehouse Movements Drawer Button */}
+            <Button
+              size="sm"
+              variant={rightPanel === "movements" ? "default" : "outline"}
+              className={`h-8 gap-1.5 px-2.5 text-xs font-semibold ${rightPanel !== "movements" ? ctrlBtnCls : ""}`}
+              disabled={!whId}
+              onClick={() => setRightPanel(rightPanel === "movements" ? "none" : "movements")}
+            >
+              <Activity className="h-3.5 w-3.5 text-emerald-600" />
+              {isTr ? `Canlı Hareketler (${liveMovements.length})` : `Live Feed (${liveMovements.length})`}
+            </Button>
+
             {/* Primary CTA: Automated Executive Warehouse Analysis Report */}
             <Button
               size="sm"
@@ -496,7 +516,7 @@ export default function DigitalTwinPage() {
               onClick={() => setReportOpen(true)}
             >
               <FileText className="h-3.5 w-3.5" />
-              {isTr ? "Depo Analiz Raporu" : "Analysis Report"}
+              {isTr ? "Analiz Raporu" : "Analysis Report"}
             </Button>
 
             {liveConn && (
@@ -1354,9 +1374,11 @@ export default function DigitalTwinPage() {
                     ? t("twin.inspector.stage")
                     : rightPanel === "ai"
                       ? t("twin.inspector.ai")
-                      : rightPanel === "timeline"
-                        ? locale === "tr" ? `Operasyon Olayları (${timeRange})` : `Operational Events (${timeRange})`
-                        : locale === "tr" ? "Modelleme & Yerleşim Stüdyosu" : "Modeling & Layout Studio"}
+                      : rightPanel === "movements"
+                        ? isTr ? "Canlı Depo Hareketleri" : "Live Warehouse Movements"
+                        : rightPanel === "timeline"
+                          ? locale === "tr" ? `Operasyon Olayları (${timeRange})` : `Operational Events (${timeRange})`
+                          : locale === "tr" ? "Modelleme & Yerleşim Stüdyosu" : "Modeling & Layout Studio"}
               </span>
               <button onClick={() => setRightPanel("none")} className={`${mutedTextCls} hover:text-blue-600`}><X className="h-4 w-4" /></button>
             </div>
@@ -1572,6 +1594,67 @@ export default function DigitalTwinPage() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {rightPanel === "movements" && (
+              <div className="space-y-2 text-xs">
+                <p className={`text-[11px] ${mutedTextCls}`}>
+                  {isTr
+                    ? "Bir harekete tıklayarak kamerayı direkt o rafa odaklayabilirsiniz."
+                    : "Click any movement to fly the 3D camera directly to that rack."}
+                </p>
+                {liveMovements.length === 0 ? (
+                  <p className={`py-6 text-center ${mutedTextCls}`}>
+                    {isTr ? "Bu depoda henüz hareket kaydı yok." : "No recorded movements in this warehouse yet."}
+                  </p>
+                ) : (
+                  liveMovements.map((mv) => {
+                    const isPos = mv.quantity_delta > 0;
+                    return (
+                      <button
+                        key={mv.id}
+                        type="button"
+                        onClick={() => {
+                          if (!twinData) return;
+                          const matchedRack = twinData.racks.find(
+                            (r) => mv.bin_code.startsWith(r.code) || r.items.some((it) => it.sku === mv.sku)
+                          );
+                          if (matchedRack) {
+                            setViewScope("interior");
+                            setSelectedRack(matchedRack);
+                            setAiHighlightIds(new Set([matchedRack.id]));
+                            setFocusTarget([
+                              matchedRack.x + matchedRack.length_m / 2,
+                              matchedRack.height_m / 2,
+                              matchedRack.y + matchedRack.depth_m / 2,
+                            ]);
+                          }
+                        }}
+                        className={`w-full rounded-xl border p-2.5 text-left transition ${
+                          lightMode
+                            ? "border-zinc-200 bg-zinc-50 hover:border-blue-400 hover:bg-blue-50/40"
+                            : "border-slate-700 bg-slate-800/50 hover:border-blue-500"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-slate-900">{mv.sku}</span>
+                          <Badge variant={isPos ? "success" : "default"} className="font-mono text-[10px]">
+                            {isPos ? "+" : ""}{formatNumber(mv.quantity_delta)}
+                          </Badge>
+                        </div>
+                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                          <span className="font-mono text-blue-700">{mv.bin_code}</span>
+                          <span>{isTr ? "Kalan:" : "Bal:"} <b>{formatNumber(mv.balance_after)}</b></span>
+                        </div>
+                        {mv.reason && <p className="mt-1 truncate text-[10px] text-slate-500">{mv.reason}</p>}
+                        <p className="mt-1 font-mono text-[9px] text-slate-400">
+                          {new Date(mv.created_at).toLocaleString()}
+                        </p>
+                      </button>
+                    );
+                  })
+                )}
               </div>
             )}
 
