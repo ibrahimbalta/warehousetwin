@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   Package, Boxes, ShoppingCart, AlertTriangle, Gauge, DollarSign, RefreshCw, Snail, CheckCircle2, Lock,
-  Box, ArrowRightLeft, ScanBarcode, Warehouse, Plus,
+  Box, ArrowRightLeft, ScanBarcode, Warehouse, Plus, ArrowDownToLine, ArrowUpFromLine, FileText, ChevronRight,
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line, Legend,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
+import { useAuthStore } from "@/lib/auth-store";
 import { useT, useLocaleStore } from "@/lib/i18n";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 
@@ -56,6 +57,7 @@ function fmt(value: number | null | undefined, f?: string) {
 export default function DashboardPage() {
   const t = useT();
   const isTr = useLocaleStore((s) => s.locale) === "tr";
+  const { user } = useAuthStore();
   const { data, isLoading } = useQuery<DashboardData>({
     queryKey: ["dashboard"],
     queryFn: () => api.get("/analytics/dashboard"),
@@ -85,8 +87,112 @@ export default function DashboardPage() {
     { href: "/warehouses", label: isTr ? "Yeni Depo Kur" : "Setup Warehouse", icon: Warehouse, cls: "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50" },
   ];
 
+  const mobileTiles = [
+    { href: "/digital-twin", icon: Box, label: isTr ? "3D Depo" : "3D Map", bg: "bg-sky-50 border-sky-100", iconCls: "text-sky-600" },
+    { href: "/inbound", icon: ArrowDownToLine, label: isTr ? "Stok Giriş" : "Stock In", bg: "bg-emerald-50 border-emerald-100", iconCls: "text-emerald-600" },
+    { href: "/outbound", icon: ArrowUpFromLine, label: isTr ? "Stok Çıkış" : "Stock Out", bg: "bg-rose-50 border-rose-100", iconCls: "text-rose-600" },
+    { href: "/inventory", icon: Package, label: isTr ? "Ürünler" : "Items", bg: "bg-violet-50 border-violet-100", iconCls: "text-violet-600" },
+    { href: "/scanner", icon: ScanBarcode, label: isTr ? "Barkod Tara" : "Scan", bg: "bg-amber-50 border-amber-100", iconCls: "text-amber-600" },
+    { href: "/reports", icon: FileText, label: isTr ? "Raporlar" : "Reports", bg: "bg-blue-50 border-blue-100", iconCls: "text-blue-600" },
+  ];
+
   return (
     <div className="space-y-6">
+      {/* NATIVE MOBILE APP HOME SCREEN (Dark Summary Card + 3x2 Pastel App Tiles) */}
+      <div className="space-y-5 md:hidden">
+        <div className="flex items-center justify-between pt-1">
+          <div>
+            <p className="text-lg font-extrabold tracking-tight text-slate-900">
+              {user?.full_name ? user.full_name.split(" ")[0] : isTr ? "Hoş Geldiniz" : "Welcome"}
+            </p>
+            <p className="text-xs text-slate-500">
+              {isTr ? "Deponuzu ve stoklarınızı kolayca yönetin" : "Manage your warehouse effortlessly"}
+            </p>
+          </div>
+          <Link
+            href="/digital-twin"
+            className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700"
+          >
+            <Box className="h-3.5 w-3.5" />
+            3D
+          </Link>
+        </div>
+
+        {/* Dark Premium Live Summary Card */}
+        <div className="rounded-3xl bg-gradient-to-br from-[#0f172a] via-[#131e38] to-[#1e293b] p-5 text-white shadow-xl shadow-slate-900/15">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-300">
+              {isTr ? "Canlı Depo Özeti" : "Live Warehouse Summary"}
+            </span>
+            <Link
+              href="/reports"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          <div className="mt-3 flex items-end justify-between gap-2">
+            <div>
+              <p className="text-[11px] text-slate-400">{isTr ? "Toplam Stok" : "Total Stock"}</p>
+              <p className="mt-0.5 font-mono text-3xl font-extrabold tracking-tight">
+                {formatNumber(kpis.total_inventory_units ?? 0)}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-slate-400">{isTr ? "Stok Değeri" : "Stock Value"}</p>
+              <p className="mt-0.5 font-mono text-lg font-bold text-emerald-400">
+                {formatCurrency(Math.round(kpis.inventory_value_usd ?? 0))}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="rounded-2xl bg-white/10 p-2.5">
+              <p className="text-[10px] text-slate-300">{isTr ? "Doluluk" : "Occupancy"}</p>
+              <p className="mt-1 font-mono text-sm font-bold">%{Number(kpis.warehouse_utilization_pct ?? 0).toFixed(1)}</p>
+            </div>
+            <div className="rounded-2xl bg-white/10 p-2.5">
+              <p className="text-[10px] text-slate-300">{isTr ? "Ürün Çeşidi" : "Products"}</p>
+              <p className="mt-1 font-mono text-sm font-bold">{formatNumber(kpis.total_products ?? 0)}</p>
+            </div>
+            <div className="rounded-2xl bg-white/10 p-2.5">
+              <p className="text-[10px] text-slate-300">{isTr ? "Kritik Stok" : "Low Stock"}</p>
+              <p className={`mt-1 font-mono text-sm font-bold ${(kpis.low_stock_alerts ?? 0) > 0 ? "text-amber-300" : "text-emerald-300"}`}>
+                {formatNumber(kpis.low_stock_alerts ?? 0)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* 3x2 Soft Pastel App Action Tiles */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900">{isTr ? "Depo İşlemleri" : "Quick Actions"}</h2>
+            <Link href="/settings" className="text-xs font-semibold text-blue-600">
+              {isTr ? "Ayarlar & ERP" : "Settings & ERP"}
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            {mobileTiles.map((tile) => (
+              <Link
+                key={tile.href}
+                href={tile.href}
+                className={`flex flex-col items-center justify-center gap-2 rounded-2xl border p-4 text-center shadow-xs transition active:scale-95 ${tile.bg}`}
+              >
+                <span className={`flex h-11 w-11 items-center justify-center rounded-xl bg-white/85 shadow-xs ${tile.iconCls}`}>
+                  <tile.icon className="h-6 w-6" />
+                </span>
+                <span className="text-xs font-bold text-slate-800">{tile.label}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* DESKTOP DASHBOARD */}
+      <div className="hidden space-y-6 md:block">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">{t("dash.title")}</h1>
@@ -235,6 +341,7 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+      </div>
       </div>
     </div>
   );

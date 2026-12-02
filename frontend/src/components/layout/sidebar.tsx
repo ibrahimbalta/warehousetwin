@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
+  LayoutDashboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
@@ -147,11 +148,11 @@ export function MobileBottomNav() {
   const isTr = useLocaleStore((s) => s.locale) === "tr";
 
   const tabs = [
+    { href: "/dashboard", icon: LayoutDashboard, label: isTr ? "Anasayfa" : "Home", center: false },
     { href: "/digital-twin", icon: Box, label: isTr ? "3D Harita" : "3D Map", center: false },
-    { href: "/inventory", icon: Package, label: isTr ? "Stok" : "Stock", center: false },
     { href: "/scanner", icon: ScanBarcode, label: isTr ? "Tara" : "Scan", center: true },
-    { href: "/inbound", icon: ArrowDownToLine, label: isTr ? "Giriş" : "In", center: false },
-    { href: "/outbound", icon: ArrowUpFromLine, label: isTr ? "Çıkış" : "Out", center: false },
+    { href: "/inventory", icon: Package, label: isTr ? "Stok" : "Stock", center: false },
+    { href: "/settings", icon: Settings, label: isTr ? "Profil" : "Profile", center: false },
   ];
 
   return (
