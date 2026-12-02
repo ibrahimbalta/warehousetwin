@@ -59,47 +59,51 @@ export default function RegisterPage() {
           <Link href="/">
             <BayTwinLogo theme="light" size="lg" />
           </Link>
-          <p className="text-sm text-zinc-500">Spatial operations for physical facilities.</p>
+          <p className="text-sm text-zinc-500">
+            {isTr ? "15 dakikada 3D dijital deponuzu kurun." : "Spatial operations for physical facilities."}
+          </p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Create Account</CardTitle>
-            <CardDescription>Start your 14-day free trial</CardDescription>
+            <CardTitle>{isTr ? "Ücretsiz Hesap Oluştur" : "Create Account"}</CardTitle>
+            <CardDescription>
+              {isTr ? "14 gün ücretsiz deneyin — kredi kartı gerekmez" : "Start your 14-day free trial"}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
-              {error && <div className="rounded-lg bg-red-600/10 p-3 text-sm text-red-400">{error}</div>}
+              {error && <div className="rounded-lg bg-red-600/10 p-3 text-sm text-red-600">{error}</div>}
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Full Name</label>
+                <label className="text-sm font-medium text-zinc-700">{isTr ? "Ad Soyad" : "Full Name"}</label>
                 <Input
                   value={form.full_name}
                   onChange={(e) => update("full_name", e.target.value)}
-                  placeholder="John Doe"
+                  placeholder={isTr ? "Ahmet Yılmaz" : "John Doe"}
                   required
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Email</label>
+                <label className="text-sm font-medium text-zinc-700">{isTr ? "E-posta" : "Email"}</label>
                 <Input
                   type="email"
                   value={form.email}
                   onChange={(e) => update("email", e.target.value)}
-                  placeholder="you@company.com"
+                  placeholder="ornek@firma.com"
                   required
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Company Name</label>
+                <label className="text-sm font-medium text-zinc-700">{isTr ? "Firma Adı" : "Company Name"}</label>
                 <Input
                   value={form.organization_name}
                   onChange={(e) => update("organization_name", e.target.value)}
-                  placeholder="Acme Logistics"
+                  placeholder={isTr ? "Anadolu Toptan Lojistik" : "Acme Logistics"}
                   required
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Password</label>
+                <label className="text-sm font-medium text-zinc-700">{isTr ? "Şifre (en az 8 karakter)" : "Password"}</label>
                 <Input
                   type="password"
                   value={form.password}
@@ -111,12 +115,12 @@ export default function RegisterPage() {
               </div>
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Create Account
+                {isTr ? "Hesap Oluştur ve Başla" : "Create Account"}
               </Button>
-              <p className="text-center text-sm text-slate-400">
-                Already have an account?{" "}
-                <Link href="/login" className="text-blue-400 hover:underline">
-                  Sign In
+              <p className="text-center text-sm text-zinc-500">
+                {isTr ? "Zaten hesabınız var mı?" : "Already have an account?"}{" "}
+                <Link href="/login" className="font-semibold text-blue-600 hover:underline">
+                  {isTr ? "Giriş Yap" : "Sign In"}
                 </Link>
               </p>
             </form>

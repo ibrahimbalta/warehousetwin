@@ -45,12 +45,34 @@ export default function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError && err.message === "MFA_REQUIRED") {
         setMfaRequired(true);
-        setError("Enter the 6-digit code from your Authenticator app.");
+        setError(
+          isTr
+            ? "Authenticator uygulamanızdaki 6 haneli doğrulama kodunu girin."
+            : "Enter the 6-digit code from your Authenticator app."
+        );
       } else if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError("Login failed. Please try again.");
+        setError(isTr ? "Giriş yapılamadı. Lütfen tekrar deneyin." : "Login failed. Please try again.");
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      await api.post("/demo/seed", {}).catch(() => {});
+      const data = await api.post<AuthResponse>("/auth/login", {
+        email: "demo@warehousetwin.ai",
+        password: "DemoPassword123!",
+      });
+      setAuth(data);
+      router.push("/dashboard");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : isTr ? "Demo girişi başarısız." : "Demo login failed.");
     } finally {
       setLoading(false);
     }
@@ -123,12 +145,21 @@ export default function LoginPage() {
               )}
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Sign In
+                {isTr ? "Giriş Yap" : "Sign In"}
               </Button>
-              <p className="text-center text-sm text-slate-400">
-                Don&apos;t have an account?{" "}
-                <Link href="/register" className="text-blue-400 hover:underline">
-                  Sign Up
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full border-blue-200 bg-blue-50/60 font-semibold text-blue-700 hover:bg-blue-100"
+                disabled={loading}
+                onClick={() => void handleDemoLogin()}
+              >
+                {isTr ? "Canlı Demo Deposunu İncele (Tek Tık)" : "Try Live Demo Warehouse (1-Click)"}
+              </Button>
+              <p className="text-center text-sm text-zinc-500">
+                {isTr ? "Hesabınız yok mu?" : "Don't have an account?"}{" "}
+                <Link href="/register" className="font-semibold text-blue-600 hover:underline">
+                  {isTr ? "Ücretsiz Kayıt Ol" : "Sign Up"}
                 </Link>
               </p>
             </form>
