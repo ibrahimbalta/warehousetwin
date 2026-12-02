@@ -39,6 +39,8 @@ interface ProductItem {
   barcode?: string | null;
   unit?: string | null;
   min_stock?: number;
+  units_per_pack?: number | null;
+  pack_unit_name?: string | null;
 }
 interface BalanceItem {
   product_id: string;
@@ -50,6 +52,7 @@ interface BalanceItem {
 interface CartRow {
   product: ProductItem;
   qty: number;
+  packMultiplier: number;
   batchNumber: string;
   expiresOn: string;
 }
@@ -125,7 +128,7 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
         next[idx] = { ...next[idx], qty: next[idx].qty + 1 };
         return next;
       }
-      return [...prev, { product: prod, qty: 1, batchNumber: "", expiresOn: "" }];
+      return [...prev, { product: prod, qty: 1, packMultiplier: 1, batchNumber: "", expiresOn: "" }];
     });
   };
 
@@ -135,34 +138,45 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
     );
   };
 
+  const updatePackMultiplier = (pid: string, packMultiplier: number) => {
+    setCart((prev) =>
+      prev.map((r) => (r.product.id === pid ? { ...r, packMultiplier: Math.max(1, packMultiplier) } : r))
+    );
+  };
+
   const removeFromCart = (pid: string) => {
     setCart((prev) => prev.filter((r) => r.product.id !== pid));
   };
 
-  const totalUnits = cart.reduce((s, r) => s + r.qty, 0);
+  const totalUnits = cart.reduce((s, r) => s + r.qty * r.packMultiplier, 0);
 
   const commitAll = useMutation({
     mutationFn: async () => {
       if (!whId || !binId) throw new Error(tr("Lütfen depo ve raf seçin.", "Please select a warehouse and bin."));
       if (cart.length === 0) throw new Error(tr("Lütfen en az bir ürün ekleyin.", "Please add at least one product."));
       for (const row of cart) {
+        const effectiveUnits = row.qty * row.packMultiplier;
         // For stock out, prefer a bin that actually holds this product if user didn't pick a specific bin
         let useBin = binId;
         if (!isIn) {
           const holding = balances.find(
-            (b) => b.warehouse_id === whId && b.product_id === row.product.id && b.quantity_on_hand >= row.qty
+            (b) => b.warehouse_id === whId && b.product_id === row.product.id && b.quantity_on_hand >= effectiveUnits
           );
           if (holding) useBin = holding.bin_id;
         }
+        const packSuffix =
+          row.packMultiplier > 1
+            ? ` (${row.qty} × ${row.packMultiplier} = ${effectiveUnits} ${row.product.unit || "ADET"})`
+            : "";
         await api.post("/inventory/adjust", {
           warehouse_id: whId,
           product_id: row.product.id,
           bin_id: useBin,
           movement_type: isIn ? "receipt" : "issue",
-          quantity_delta: row.qty,
+          quantity_delta: effectiveUnits,
           batch_number: row.batchNumber.trim() || undefined,
           expires_on: row.expiresOn || undefined,
-          reason: note.trim() || (isIn ? "Hızlı Stok Girişi" : "Hızlı Stok Çıkışı"),
+          reason: (note.trim() || (isIn ? "Hızlı Stok Girişi" : "Hızlı Stok Çıkışı")) + packSuffix,
         });
       }
     },
@@ -391,8 +405,8 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
-                    <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Button
                           type="button"
                           size="icon"
@@ -407,7 +421,7 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
                           min={1}
                           value={row.qty}
                           onChange={(e) => updateQty(row.product.id, Number(e.target.value) || 1)}
-                          className="h-8 w-20 bg-white text-center font-bold"
+                          className="h-8 w-16 bg-white text-center font-bold"
                         />
                         <Button
                           type="button"
@@ -418,6 +432,28 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </Button>
+                        <select
+                          aria-label={tr("Birim", "Unit")}
+                          value={row.packMultiplier}
+                          onChange={(e) => updatePackMultiplier(row.product.id, Number(e.target.value) || 1)}
+                          className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 outline-none focus:border-blue-500"
+                        >
+                          <option value={1}>{row.product.unit || tr("Adet", "Unit")} (×1)</option>
+                          {row.product.units_per_pack && row.product.units_per_pack > 1 && ![6, 12, 24, 48].includes(row.product.units_per_pack) && (
+                            <option value={row.product.units_per_pack}>
+                              {row.product.pack_unit_name || tr("Koli", "Box")} (×{row.product.units_per_pack})
+                            </option>
+                          )}
+                          <option value={6}>{tr("Paket", "Pack")} (×6)</option>
+                          <option value={12}>{tr("Koli", "Box")} (×12)</option>
+                          <option value={24}>{tr("Koli", "Box")} (×24)</option>
+                          <option value={48}>{tr("Palet", "Pallet")} (×48)</option>
+                        </select>
+                        {row.packMultiplier > 1 && (
+                          <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-bold text-blue-700">
+                            = {formatNumber(row.qty * row.packMultiplier)} {row.product.unit || tr("adet", "pcs")}
+                          </span>
+                        )}
                       </div>
                       {isIn && (
                         <div className="flex items-center gap-1.5">

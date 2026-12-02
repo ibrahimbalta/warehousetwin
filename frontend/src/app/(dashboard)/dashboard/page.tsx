@@ -11,7 +11,7 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
-import { useAuthStore } from "@/lib/auth-store";
+import { useAuthStore, canViewFinancials } from "@/lib/auth-store";
 import { useT, useLocaleStore } from "@/lib/i18n";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 import { PwaDownloadBanner } from "@/components/pwa/pwa-install";
@@ -58,7 +58,9 @@ function fmt(value: number | null | undefined, f?: string) {
 export default function DashboardPage() {
   const t = useT();
   const isTr = useLocaleStore((s) => s.locale) === "tr";
-  const { user } = useAuthStore();
+  const { user, organizations, activeOrgId } = useAuthStore();
+  const activeOrg = organizations.find((o) => o.id === activeOrgId) || organizations[0];
+  const showFinancials = canViewFinancials(activeOrg?.role);
   const { data, isLoading } = useQuery<DashboardData>({
     queryKey: ["dashboard"],
     queryFn: () => api.get("/analytics/dashboard"),
@@ -150,14 +152,22 @@ export default function DashboardPage() {
                 {formatNumber(kpis.total_inventory_units ?? 0)}
               </p>
             </div>
-            <div className="text-right">
-              <p className="text-xs font-medium" style={{ color: "#dbeafe" }}>
-                {isTr ? "Stok Değeri" : "Stock Value"}
-              </p>
-              <p className="mt-0.5 font-mono text-xl font-extrabold" style={{ color: "#86efac" }}>
-                {formatCurrency(Math.round(kpis.inventory_value_usd ?? 0))}
-              </p>
-            </div>
+            {showFinancials ? (
+              <div className="text-right">
+                <p className="text-xs font-medium" style={{ color: "#dbeafe" }}>
+                  {isTr ? "Stok Değeri" : "Stock Value"}
+                </p>
+                <p className="mt-0.5 font-mono text-xl font-extrabold" style={{ color: "#86efac" }}>
+                  {formatCurrency(Math.round(kpis.inventory_value_usd ?? 0))}
+                </p>
+              </div>
+            ) : (
+              <div className="text-right">
+                <span className="inline-block rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-bold" style={{ color: "#ffffff" }}>
+                  {isTr ? "Saha Operatörü" : "Floor Operator"}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="mt-4 grid grid-cols-3 gap-2">
@@ -330,7 +340,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {KPI_CONFIG.map((k) => (
+        {KPI_CONFIG.filter((k) => showFinancials || k.key !== "inventory_value_usd").map((k) => (
           <Card key={k.key}>
             <CardContent className="flex items-center gap-3 p-4">
               <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-lg", k.color)}>

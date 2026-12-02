@@ -24,6 +24,7 @@ import {
   X,
   ClipboardList,
   Flashlight,
+  ArrowRightLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -196,11 +197,13 @@ export default function ScannerPage() {
   const [successMsg, setSuccessMsg] = useState("");
   const [history, setHistory] = useState<{ code: string; type: string; label: string; time: string }[]>([]);
 
-  // Quick stock action state
-  const [actionType, setActionType] = useState<"receive" | "issue" | "adjustment">("receive");
+  // Quick stock action state (4 one-handed mobile operations: receive, issue, transfer, count)
+  const [actionType, setActionType] = useState<"receive" | "issue" | "transfer" | "count">("receive");
   const [qty, setQty] = useState("10");
+  const [countedQty, setCountedQty] = useState("0");
   const [selectedWh, setSelectedWh] = useState("");
   const [selectedBin, setSelectedBin] = useState("");
+  const [targetBin, setTargetBin] = useState("");
   const [reason, setReason] = useState("Handheld scanner operation");
   const [copiedZpl, setCopiedZpl] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
@@ -288,6 +291,7 @@ export default function ScannerPage() {
       ]);
       if (data.match_type === "product" && data.locations.length > 0) {
         setSelectedBin(data.locations[0].bin_id);
+        setCountedQty(String(data.locations[0].on_hand));
       }
     },
     onError: (e) => {
@@ -301,11 +305,51 @@ export default function ScannerPage() {
       if (!result || result.match_type !== "product") throw new Error(t("Önce bir ürün tarayın", "Scan a product first"));
       const binId = selectedBin || result.locations[0]?.bin_id || bins[0]?.id;
       if (!activeWh || !binId) throw new Error(t("Bir depo ve raf seçin", "Select a warehouse and bin"));
-      const numericQty = Math.abs(Number(qty));
-      const delta = actionType === "issue" ? -numericQty : numericQty;
-      const backendType: "receipt" | "issue" | "adjustment" = actionType === "receive" ? "receipt" : actionType;
-      const binCode = bins.find((b) => b.id === binId)?.code || result.locations.find((l) => l.bin_id === binId)?.bin_code || binId;
       const idemKey = `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+      // 1) Bin-to-Bin Transfer
+      if (actionType === "transfer") {
+        const destBin = targetBin || bins.find((b) => b.id !== binId)?.id;
+        if (!destBin || destBin === binId) {
+          throw new Error(t("Kaynak raftan farklı bir hedef raf seçin", "Select a destination bin different from source bin"));
+        }
+        const transferQty = Math.abs(Number(qty));
+        if (!transferQty || transferQty <= 0) throw new Error(t("Geçerli bir transfer miktarı girin", "Enter a valid transfer quantity"));
+        await api.post("/inventory/transfer", {
+          product_id: result.id,
+          from_warehouse_id: activeWh,
+          from_bin_id: binId,
+          to_warehouse_id: activeWh,
+          to_bin_id: destBin,
+          quantity: transferQty,
+          reason: reason || "Mobile scanner bin transfer",
+          idempotency_key: idemKey,
+        });
+        return { queuedOffline: false, matchedExact: false, labelTr: "raf transferi", labelEn: "bin transfer" };
+      }
+
+      // 2) Cycle Count (Automatic discrepancy calculation: counted - system)
+      let delta = 0;
+      let backendType: "receipt" | "issue" | "adjustment" = "receipt";
+      let finalReason = reason;
+      if (actionType === "count") {
+        const sysQty = result.locations.find((l) => l.bin_id === binId)?.on_hand ?? 0;
+        const counted = Math.max(0, Number(countedQty));
+        delta = counted - sysQty;
+        if (delta === 0) {
+          return { queuedOffline: false, matchedExact: true, labelTr: "sayım", labelEn: "cycle count" };
+        }
+        backendType = "adjustment";
+        finalReason = isTr
+          ? `Mobil raf sayımı (Sistem: ${sysQty} → Sayılan: ${counted}, Fark: ${delta > 0 ? "+" : ""}${delta})`
+          : `Mobile cycle count (System: ${sysQty} → Counted: ${counted}, Diff: ${delta > 0 ? "+" : ""}${delta})`;
+      } else {
+        const numericQty = Math.abs(Number(qty));
+        delta = actionType === "issue" ? -numericQty : numericQty;
+        backendType = actionType === "receive" ? "receipt" : "issue";
+      }
+
+      const binCode = bins.find((b) => b.id === binId)?.code || result.locations.find((l) => l.bin_id === binId)?.bin_code || binId;
 
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         const next = enqueueOfflineScan({
@@ -316,11 +360,11 @@ export default function ScannerPage() {
           bin_code: binCode,
           movement_type: backendType,
           quantity_delta: delta,
-          reason,
+          reason: finalReason,
           idempotency_key: idemKey,
         });
         setOfflineQueue(next);
-        return { queuedOffline: true };
+        return { queuedOffline: true, matchedExact: false };
       }
 
       try {
@@ -330,10 +374,15 @@ export default function ScannerPage() {
           bin_id: binId,
           movement_type: backendType,
           quantity_delta: delta,
-          reason,
+          reason: finalReason,
           idempotency_key: idemKey,
         });
-        return { queuedOffline: false };
+        return {
+          queuedOffline: false,
+          matchedExact: false,
+          labelTr: actionType === "receive" ? "mal kabul" : actionType === "issue" ? "çıkış" : "sayım farkı",
+          labelEn: actionType === "receive" ? "receiving" : actionType === "issue" ? "issue" : "cycle count",
+        };
       } catch (err) {
         if (!(err instanceof ApiError)) {
           const next = enqueueOfflineScan({
@@ -344,11 +393,11 @@ export default function ScannerPage() {
             bin_code: binCode,
             movement_type: backendType,
             quantity_delta: delta,
-            reason,
+            reason: finalReason,
             idempotency_key: idemKey,
           });
           setOfflineQueue(next);
-          return { queuedOffline: true };
+          return { queuedOffline: true, matchedExact: false };
         }
         throw err;
       }
@@ -356,19 +405,26 @@ export default function ScannerPage() {
     onSuccess: (res) => {
       setError("");
       if (res?.queuedOffline) {
-        setSuccessMsg(
-          isTr
-            ? "Bağlantı yok: İşlem çevrimdışı kuyruğa alındı. İnternet gelince otomatik senkronize edilecek."
-            : "Offline: Action saved to offline queue. It will auto-sync when connectivity returns."
-        );
+        const msg = isTr
+          ? "Bağlantı yok: İşlem IndexedDB çevrimdışı kuyruğuna alındı. İnternet gelince otomatik senkronize edilecek."
+          : "Offline: Action saved to IndexedDB offline queue. It will auto-sync when connectivity returns.";
+        setSuccessMsg(msg);
+        toast.info(msg);
         return;
       }
-      const actionTr = actionType === "receive" ? "yerleştirme" : actionType === "issue" ? "çıkış" : "düzeltme";
-      setSuccessMsg(
-        isTr
-          ? `Stok ${actionTr} hareketi değişmez deftere işlendi (3D İkiz güncellendi).`
-          : `Stock ${actionType} posted to immutable ledger (3D Twin updated).`
-      );
+      if (res?.matchedExact) {
+        const msg = isTr
+          ? "Sayım tamamlandı: Sistem stoğu ile birebir eşleşiyor (Fark: 0)."
+          : "Cycle count complete: Exact match with system stock (Diff: 0).";
+        setSuccessMsg(msg);
+        toast.success(msg);
+        return;
+      }
+      const msg = isTr
+        ? `Stok ${res?.labelTr || "hareketi"} değişmez deftere işlendi (3D İkiz güncellendi).`
+        : `Stock ${res?.labelEn || "action"} posted to immutable ledger (3D Twin updated).`;
+      setSuccessMsg(msg);
+      toast.success(msg);
       qc.invalidateQueries({ queryKey: ["inventory-balances"] });
       qc.invalidateQueries({ queryKey: ["inventory-movements"] });
       qc.invalidateQueries({ queryKey: ["digital-twin"] });
@@ -379,7 +435,9 @@ export default function ScannerPage() {
     },
     onError: (e) => {
       setSuccessMsg("");
-      setError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : t("Stok hareketi başarısız", "Stock movement failed"));
+      const msg = e instanceof ApiError ? e.message : e instanceof Error ? e.message : t("Stok hareketi başarısız", "Stock movement failed");
+      setError(msg);
+      toast.error(msg);
     },
   });
 
@@ -810,33 +868,47 @@ export default function ScannerPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <Button
                       type="button"
                       variant={actionType === "receive" ? "default" : "outline"}
-                      className="h-11"
+                      className="h-11 text-xs font-bold"
                       onClick={() => setActionType("receive")}
                     >
-                      <ArrowDownToLine className="mr-2 h-4 w-4" />
-                      {t("Yerleştir (+)", "Putaway (+)")}
+                      <ArrowDownToLine className="mr-1.5 h-4 w-4" />
+                      {t("Mal Kabul (+)", "Receive (+)")}
                     </Button>
                     <Button
                       type="button"
                       variant={actionType === "issue" ? "default" : "outline"}
-                      className="h-11"
+                      className="h-11 text-xs font-bold"
                       onClick={() => setActionType("issue")}
                     >
-                      <ArrowUpFromLine className="mr-2 h-4 w-4" />
-                      {t("Topla / Çıkış (-)", "Pick / Issue (-)")}
+                      <ArrowUpFromLine className="mr-1.5 h-4 w-4" />
+                      {t("Çıkış (-)", "Issue (-)")}
                     </Button>
                     <Button
                       type="button"
-                      variant={actionType === "adjustment" ? "default" : "outline"}
-                      className="h-11"
-                      onClick={() => setActionType("adjustment")}
+                      variant={actionType === "transfer" ? "default" : "outline"}
+                      className="h-11 text-xs font-bold"
+                      onClick={() => setActionType("transfer")}
                     >
-                      <Package className="mr-2 h-4 w-4" />
-                      {t("Düzelt (+)", "Adjust (+)")}
+                      <ArrowRightLeft className="mr-1.5 h-4 w-4" />
+                      {t("Raf Transferi", "Transfer")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={actionType === "count" ? "default" : "outline"}
+                      className="h-11 text-xs font-bold"
+                      onClick={() => {
+                        setActionType("count");
+                        const activeBinId = selectedBin || result.locations[0]?.bin_id || bins[0]?.id;
+                        const sys = result.locations.find((l) => l.bin_id === activeBinId)?.on_hand ?? 0;
+                        setCountedQty(String(sys));
+                      }}
+                    >
+                      <Package className="mr-1.5 h-4 w-4" />
+                      {t("Raf Sayımı", "Cycle Count")}
                     </Button>
                   </div>
 
@@ -854,7 +926,9 @@ export default function ScannerPage() {
                     </div>
                     <div>
                       <div className="mb-1 flex items-center justify-between">
-                        <label className="block text-xs text-slate-500">{t("Hedef Raf", "Target Bin")}</label>
+                        <label className="block text-xs text-slate-500">
+                          {actionType === "transfer" ? t("Kaynak Raf", "Source Bin") : t("Hedef Raf", "Target Bin")}
+                        </label>
                         {actionType === "receive" && activeWh && (
                           <button
                             type="button"
@@ -883,7 +957,16 @@ export default function ScannerPage() {
                           </button>
                         )}
                       </div>
-                      <Select value={selectedBin || bins[0]?.id || ""} onValueChange={setSelectedBin}>
+                      <Select
+                        value={selectedBin || bins[0]?.id || ""}
+                        onValueChange={(v) => {
+                          setSelectedBin(v);
+                          if (actionType === "count") {
+                            const sys = result.locations.find((l) => l.bin_id === v)?.on_hand ?? 0;
+                            setCountedQty(String(sys));
+                          }
+                        }}
+                      >
                         <SelectTrigger><SelectValue placeholder={t("Raf seçin", "Select bin")} /></SelectTrigger>
                         <SelectContent>
                           {bins.map((b) => (
@@ -892,11 +975,63 @@ export default function ScannerPage() {
                         </SelectContent>
                       </Select>
                     </div>
+
+                    {actionType === "transfer" ? (
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-500">{t("Hedef Raf", "Destination Bin")}</label>
+                        <Select value={targetBin || bins.find((b) => b.id !== (selectedBin || bins[0]?.id))?.id || ""} onValueChange={setTargetBin}>
+                          <SelectTrigger><SelectValue placeholder={t("Hedef raf seçin", "Select destination")} /></SelectTrigger>
+                          <SelectContent>
+                            {bins
+                              .filter((b) => b.id !== (selectedBin || bins[0]?.id))
+                              .map((b) => (
+                                <SelectItem key={b.id} value={b.id}>{b.code}</SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : actionType === "count" ? (
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-500">{t("Sayılan Gerçek Adet", "Counted Quantity")}</label>
+                        <Input type="number" min="0" step="1" value={countedQty} onChange={(e) => setCountedQty(e.target.value)} />
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="mb-1 block text-xs text-slate-500">{t("Miktar", "Quantity")}</label>
+                        <Input type="number" min="1" step="1" value={qty} onChange={(e) => setQty(e.target.value)} />
+                      </div>
+                    )}
+                  </div>
+
+                  {actionType === "transfer" && (
                     <div>
-                      <label className="mb-1 block text-xs text-slate-500">{t("Miktar", "Quantity")}</label>
+                      <label className="mb-1 block text-xs text-slate-500">{t("Transfer Miktarı", "Transfer Quantity")}</label>
                       <Input type="number" min="1" step="1" value={qty} onChange={(e) => setQty(e.target.value)} />
                     </div>
-                  </div>
+                  )}
+
+                  {actionType === "count" && (() => {
+                    const activeBinId = selectedBin || result.locations[0]?.bin_id || bins[0]?.id;
+                    const sysQty = result.locations.find((l) => l.bin_id === activeBinId)?.on_hand ?? 0;
+                    const counted = Math.max(0, Number(countedQty) || 0);
+                    const diff = counted - sysQty;
+                    return (
+                      <div className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                        diff === 0
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : diff > 0
+                            ? "border-blue-200 bg-blue-50 text-blue-800"
+                            : "border-red-200 bg-red-50 text-red-800"
+                      }`}>
+                        <span>
+                          {t("Sistemdeki Stok:", "System Stock:")} <b>{sysQty}</b> · {t("Sayılan:", "Counted:")} <b>{counted}</b>
+                        </span>
+                        <span className="font-mono text-sm font-extrabold">
+                          {diff === 0 ? t("Fark: 0 (Eşleşti)", "Diff: 0 (Match)") : `${t("Fark:", "Diff:")} ${diff > 0 ? `+${diff}` : diff}`}
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   <div className="flex flex-col gap-3 sm:flex-row">
                     <Input

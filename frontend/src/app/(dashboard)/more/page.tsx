@@ -16,9 +16,10 @@ import {
   LogOut,
   ChevronRight,
   User,
+  Users,
   ClipboardList,
 } from "lucide-react";
-import { useAuthStore } from "@/lib/auth-store";
+import { useAuthStore, canViewFinancials } from "@/lib/auth-store";
 import { useLocaleStore } from "@/lib/i18n";
 import { PwaDownloadBanner } from "@/components/pwa/pwa-install";
 
@@ -26,6 +27,7 @@ export default function MorePage() {
   const isTr = useLocaleStore((s) => s.locale) === "tr";
   const { user, organizations, activeOrgId, logout } = useAuthStore();
   const activeOrg = organizations.find((o) => o.id === activeOrgId) || organizations[0];
+  const isManager = canViewFinancials(activeOrg?.role);
 
   const sections = [
     {
@@ -50,6 +52,9 @@ export default function MorePage() {
     {
       title: isTr ? "Sistem & Hesap" : "System & Account",
       items: [
+        ...(isManager
+          ? [{ href: "/team", icon: Users, label: isTr ? "Ekip & Depocu Yetkileri" : "Team & Staff Roles", color: "bg-indigo-100 text-indigo-700" }]
+          : []),
         { href: "/notifications", icon: Bell, label: isTr ? "Bildirimler & Alarmlar" : "Notifications & Alerts", color: "bg-orange-100 text-orange-700" },
         { href: "/integrations", icon: Plug, label: isTr ? "ERP & Pazaryeri Entegrasyonu" : "ERP & Marketplace Sync", color: "bg-cyan-100 text-cyan-700" },
         { href: "/settings", icon: Settings, label: isTr ? "Ayarlar & Sektör Paketleri" : "Settings & Industry Packs", color: "bg-slate-200 text-slate-700" },

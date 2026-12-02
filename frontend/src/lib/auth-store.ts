@@ -17,6 +17,20 @@ export interface Organization {
   timezone: string;
 }
 
+const RESTRICTED_OPERATOR_ROLES = new Set([
+  "warehouse_operator",
+  "operator",
+  "picker",
+  "packer",
+  "viewer",
+]);
+
+/** Returns false for warehouse floor operators so financial stock values stay hidden. */
+export function canViewFinancials(role?: string | null): boolean {
+  if (!role) return true;
+  return !RESTRICTED_OPERATOR_ROLES.has(role.toLowerCase());
+}
+
 interface AuthState {
   user: User | null;
   organizations: Organization[];

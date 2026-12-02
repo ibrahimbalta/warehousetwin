@@ -67,39 +67,73 @@ export default function TeamPage() {
       <Card>
         <CardContent className="p-0">
           {isLoading ? <p className="p-8 text-center text-slate-500">{tr("Yükleniyor...", "Loading...")}</p> : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{tr("Ad Soyad", "Name")}</TableHead>
-                  <TableHead>{tr("E-posta", "Email")}</TableHead>
-                  <TableHead>{tr("Rol", "Role")}</TableHead>
-                  <TableHead>{tr("Durum", "Status")}</TableHead>
-                  <TableHead>{tr("Son giriş", "Last login")}</TableHead>
-                  <TableHead className="text-right">{tr("İşlemler", "Actions")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <>
+              {/* Mobile Staff Cards */}
+              <div className="divide-y divide-slate-100 md:hidden">
                 {members.map((m) => (
-                  <TableRow key={m.membership_id}>
-                    <TableCell className="font-medium text-slate-900">{m.full_name}</TableCell>
-                    <TableCell>{m.email}</TableCell>
-                    <TableCell>
-                      <Select value={m.role} onValueChange={(v) => update.mutate({ id: m.membership_id, body: { role: v } })}>
-                        <SelectTrigger className="h-8 w-48"><SelectValue /></SelectTrigger>
-                        <SelectContent>{roles.map((r) => <SelectItem key={r.role} value={r.role}>{r.role}</SelectItem>)}</SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell><Badge variant={m.is_active ? "success" : "outline"}>{m.is_active ? tr("aktif", "active") : tr("devre dışı", "disabled")}</Badge></TableCell>
-                    <TableCell className="text-xs text-slate-500">{m.last_login_at ? formatDate(m.last_login_at) : tr("hiç", "never")}</TableCell>
-                    <TableCell className="text-right">
-                      <Button size="sm" variant="outline" onClick={() => update.mutate({ id: m.membership_id, body: { is_active: !m.is_active } })}>
-                        {m.is_active ? tr("Devre Dışı Bırak", "Disable") : tr("Etkinleştir", "Enable")}
+                  <div key={m.membership_id} className="space-y-2.5 p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-slate-900">{m.full_name}</p>
+                        <p className="truncate text-xs text-slate-500">{m.email}</p>
+                      </div>
+                      <Badge variant={m.is_active ? "success" : "outline"}>
+                        {m.is_active ? tr("aktif", "active") : tr("devre dışı", "disabled")}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <select
+                        value={m.role}
+                        onChange={(e) => update.mutate({ id: m.membership_id, body: { role: e.target.value } })}
+                        className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800"
+                      >
+                        {roles.map((r) => <option key={r.role} value={r.role}>{r.role}</option>)}
+                      </select>
+                      <Button size="sm" variant="outline" className="h-8 shrink-0 text-xs" onClick={() => update.mutate({ id: m.membership_id, body: { is_active: !m.is_active } })}>
+                        {m.is_active ? tr("Devre Dışı", "Disable") : tr("Etkinleştir", "Enable")}
                       </Button>
-                    </TableCell>
-                  </TableRow>
+                    </div>
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+
+              {/* Desktop Staff Table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{tr("Ad Soyad", "Name")}</TableHead>
+                      <TableHead>{tr("E-posta", "Email")}</TableHead>
+                      <TableHead>{tr("Rol", "Role")}</TableHead>
+                      <TableHead>{tr("Durum", "Status")}</TableHead>
+                      <TableHead>{tr("Son giriş", "Last login")}</TableHead>
+                      <TableHead className="text-right">{tr("İşlemler", "Actions")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {members.map((m) => (
+                      <TableRow key={m.membership_id}>
+                        <TableCell className="font-medium text-slate-900">{m.full_name}</TableCell>
+                        <TableCell>{m.email}</TableCell>
+                        <TableCell>
+                          <Select value={m.role} onValueChange={(v) => update.mutate({ id: m.membership_id, body: { role: v } })}>
+                            <SelectTrigger className="h-8 w-48"><SelectValue /></SelectTrigger>
+                            <SelectContent>{roles.map((r) => <SelectItem key={r.role} value={r.role}>{r.role}</SelectItem>)}</SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell><Badge variant={m.is_active ? "success" : "outline"}>{m.is_active ? tr("aktif", "active") : tr("devre dışı", "disabled")}</Badge></TableCell>
+                        <TableCell className="text-xs text-slate-500">{m.last_login_at ? formatDate(m.last_login_at) : tr("hiç", "never")}</TableCell>
+                        <TableCell className="text-right">
+                          <Button size="sm" variant="outline" onClick={() => update.mutate({ id: m.membership_id, body: { is_active: !m.is_active } })}>
+                            {m.is_active ? tr("Devre Dışı Bırak", "Disable") : tr("Etkinleştir", "Enable")}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

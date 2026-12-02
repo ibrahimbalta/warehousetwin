@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { api } from "@/lib/api";
 import { downloadExport } from "@/lib/download";
 import { useLocaleStore } from "@/lib/i18n";
+import { useAuthStore, canViewFinancials } from "@/lib/auth-store";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/utils";
 
 interface MovementItem {
@@ -30,6 +31,9 @@ interface DeadStockReport { lookback_days: number; dead_stock_count: number; tot
 export default function ReportsPage() {
   const isTr = useLocaleStore((s) => s.locale) === "tr";
   const tr = (trText: string, enText: string) => (isTr ? trText : enText);
+  const { organizations, activeOrgId } = useAuthStore();
+  const activeOrg = organizations.find((o) => o.id === activeOrgId) || organizations[0];
+  const showFinancials = canViewFinancials(activeOrg?.role);
   const [tab, setTab] = useState<"history" | "reports">("history");
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "in" | "out">("all");
@@ -82,12 +86,14 @@ export default function ReportsPage() {
 
       {/* 4 BoxHero Summary KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card>
-          <CardContent className="pt-4">
-            <p className="text-xs text-slate-500">{tr("Toplam Stok Değeri", "Total Stock Value")}</p>
-            <p className="mt-1 text-xl font-bold text-slate-900">{formatCurrency(abc?.total_inventory_value_usd ?? 0)}</p>
-          </CardContent>
-        </Card>
+        {showFinancials && (
+          <Card>
+            <CardContent className="pt-4">
+              <p className="text-xs text-slate-500">{tr("Toplam Stok Değeri", "Total Stock Value")}</p>
+              <p className="mt-1 text-xl font-bold text-slate-900">{formatCurrency(abc?.total_inventory_value_usd ?? 0)}</p>
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardContent className="pt-4">
             <p className="text-xs text-emerald-700">{tr("Son Hareketler: Giriş", "Recent In")}</p>
