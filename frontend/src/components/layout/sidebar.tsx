@@ -15,27 +15,27 @@ import { Button } from "@/components/ui/button";
 import { BayTwinLogo } from "@/components/brand/baytwin-logo";
 
 const NAV_ITEMS = [
-  { key: "nav.overview", href: "/dashboard", icon: LayoutDashboard, essential: true },
-  { key: "nav.digitalTwin", href: "/digital-twin", icon: Box, essential: true },
-  { key: "nav.inventory", href: "/inventory", icon: Package, essential: true },
-  { key: "nav.orders", href: "/orders", icon: ShoppingCart, essential: true },
-  { key: "nav.scanner", href: "/scanner", icon: ScanBarcode, essential: true },
-  { key: "nav.integrations", href: "/integrations", icon: Plug, essential: true },
-  { key: "nav.settings", href: "/settings", icon: Settings, essential: true },
+  { key: "nav.inventory", href: "/inventory", icon: Package, essential: true, simpleTr: "Ürünler & Stok", simpleEn: "Items & Stock" },
+  { key: "nav.inbound", href: "/inbound", icon: ArrowDownToLine, essential: true, simpleTr: "Stok Giriş", simpleEn: "Stock In" },
+  { key: "nav.outbound", href: "/outbound", icon: ArrowUpFromLine, essential: true, simpleTr: "Stok Çıkış", simpleEn: "Stock Out" },
+  { key: "nav.reports", href: "/reports", icon: FileText, essential: true, simpleTr: "Geçmiş & Rapor", simpleEn: "History & Report" },
+  { key: "nav.digitalTwin", href: "/digital-twin", icon: Box, essential: true, simpleTr: "Depo Haritası (3D)", simpleEn: "3D Warehouse Map" },
+  { key: "nav.settings", href: "/settings", icon: Settings, essential: true, simpleTr: "Ayarlar", simpleEn: "Settings" },
+  { key: "nav.overview", href: "/dashboard", icon: LayoutDashboard, essential: false },
+  { key: "nav.scanner", href: "/scanner", icon: ScanBarcode, essential: false },
+  { key: "nav.orders", href: "/orders", icon: ShoppingCart, essential: false },
+  { key: "nav.integrations", href: "/integrations", icon: Plug, essential: false },
   { key: "nav.products", href: "/products", icon: Boxes, essential: false },
   { key: "nav.warehouses", href: "/warehouses", icon: Warehouse, essential: false },
   { key: "nav.wmsOps", href: "/wms-operations", icon: ClipboardCheck, essential: false },
   { key: "nav.workOrders", href: "/work-orders", icon: Wrench, essential: false },
   { key: "nav.locations", href: "/locations", icon: MapPin, essential: false },
-  { key: "nav.inbound", href: "/inbound", icon: ArrowDownToLine, essential: false },
-  { key: "nav.outbound", href: "/outbound", icon: ArrowUpFromLine, essential: false },
   { key: "nav.pickPack", href: "/pick-pack", icon: PackageCheck, essential: false },
   { key: "nav.aiAssistant", href: "/ai-assistant", icon: Bot, essential: false },
   { key: "nav.aiIntelligence", href: "/ai-intelligence", icon: Brain, essential: false },
   { key: "nav.simulation", href: "/simulation", icon: FlaskConical, essential: false },
   { key: "nav.analytics", href: "/analytics", icon: BarChart3, essential: false },
   { key: "nav.iot", href: "/iot", icon: Cpu, essential: false },
-  { key: "nav.reports", href: "/reports", icon: FileText, essential: false },
   { key: "nav.team", href: "/team", icon: Users, essential: false },
   { key: "nav.billing", href: "/billing", icon: CreditCard, essential: false },
   { key: "nav.notifications", href: "/notifications", icon: Bell, essential: false },
@@ -131,7 +131,13 @@ export function Sidebar() {
               )}
             >
               <item.icon className={cn("h-4 w-4 shrink-0", isActive ? "text-white" : "text-zinc-400")} />
-              {!collapsed && <span>{t(item.key)}</span>}
+              {!collapsed && (
+                <span>
+                  {workspaceMode === "simple" && "simpleTr" in item && item.simpleTr
+                    ? isTr ? item.simpleTr : item.simpleEn
+                    : t(item.key)}
+                </span>
+              )}
             </Link>
           );
         })}
