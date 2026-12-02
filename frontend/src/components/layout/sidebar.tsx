@@ -44,7 +44,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "fixed left-0 top-0 z-40 flex h-screen flex-col border-r border-zinc-200 bg-white transition-all duration-300",
+        "fixed left-0 top-0 z-40 hidden h-screen flex-col border-r border-zinc-200 bg-white transition-all duration-300 lg:flex",
         collapsed ? "w-16" : "w-60"
       )}
     >
@@ -138,5 +138,62 @@ export function Sidebar() {
         </div>
       )}
     </aside>
+  );
+}
+
+/** Native Mobile App Bottom Navigation Bar (Visible on < lg screens) */
+export function MobileBottomNav() {
+  const pathname = usePathname();
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
+
+  const tabs = [
+    { href: "/digital-twin", icon: Box, label: isTr ? "3D Harita" : "3D Map", center: false },
+    { href: "/inventory", icon: Package, label: isTr ? "Stok" : "Stock", center: false },
+    { href: "/scanner", icon: ScanBarcode, label: isTr ? "Tara" : "Scan", center: true },
+    { href: "/inbound", icon: ArrowDownToLine, label: isTr ? "Giriş" : "In", center: false },
+    { href: "/outbound", icon: ArrowUpFromLine, label: isTr ? "Çıkış" : "Out", center: false },
+  ];
+
+  return (
+    <nav
+      aria-label="Mobile Navigation"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-zinc-200/90 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur-md lg:hidden"
+    >
+      <div className="mx-auto grid max-w-md grid-cols-5 items-end py-1.5">
+        {tabs.map((tab) => {
+          const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+          if (tab.center) {
+            return (
+              <Link key={tab.href} href={tab.href} className="flex flex-col items-center justify-center -mt-5">
+                <span
+                  className={cn(
+                    "flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg transition active:scale-95",
+                    active ? "bg-blue-600 text-white shadow-blue-600/35" : "bg-zinc-950 text-white shadow-zinc-950/25"
+                  )}
+                >
+                  <tab.icon className="h-5 w-5" />
+                </span>
+                <span className={cn("mt-1 text-[10px] font-bold", active ? "text-blue-600" : "text-zinc-700")}>
+                  {tab.label}
+                </span>
+              </Link>
+            );
+          }
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              className={cn(
+                "flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold transition active:scale-95",
+                active ? "text-blue-600" : "text-zinc-500"
+              )}
+            >
+              <tab.icon className={cn("h-5 w-5", active ? "text-blue-600" : "text-zinc-400")} />
+              <span>{tab.label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
