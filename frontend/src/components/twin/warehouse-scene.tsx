@@ -267,6 +267,79 @@ function AisleOverheadSigns({ aisles }: { aisles?: TwinAisle[] }) {
   );
 }
 
+export interface PlacementToolSpec {
+  id: string;
+  kind: "rack" | "object";
+  objectType?: string;
+  label: string;
+  length_m: number;
+  depth_m: number;
+  height_m: number;
+  color: string;
+}
+
+/** Interactive 1m-grid-snapped 3D Floor Build Plane with glowing Ghost Preview (Sims / SimCity style!) */
+function FloorBuildPlane({
+  length,
+  width,
+  tool,
+  onPlace,
+}: {
+  length: number;
+  width: number;
+  tool: PlacementToolSpec;
+  onPlace: (x: number, y: number) => void;
+}) {
+  const [hoverPos, setHoverPos] = React.useState<[number, number] | null>(null);
+
+  const snap = (pt: THREE.Vector3): [number, number] => {
+    const sx = Math.min(Math.max(1, Math.round(pt.x - tool.length_m / 2)), Math.max(1, Math.floor(length - tool.length_m - 0.5)));
+    const sz = Math.min(Math.max(1, Math.round(pt.z - tool.depth_m / 2)), Math.max(1, Math.floor(width - tool.depth_m - 0.5)));
+    return [sx, sz];
+  };
+
+  return (
+    <group>
+      <mesh
+        position={[length / 2, 0.04, width / 2]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        onPointerMove={(e: ThreeEvent<PointerEvent>) => {
+          e.stopPropagation();
+          setHoverPos(snap(e.point));
+        }}
+        onPointerOut={() => setHoverPos(null)}
+        onClick={(e: ThreeEvent<MouseEvent>) => {
+          e.stopPropagation();
+          const [sx, sz] = snap(e.point);
+          onPlace(sx, sz);
+        }}
+      >
+        <planeGeometry args={[length, width]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {hoverPos && (
+        <group position={[hoverPos[0] + tool.length_m / 2, tool.height_m / 2, hoverPos[1] + tool.depth_m / 2]}>
+          <mesh>
+            <boxGeometry args={[tool.length_m, tool.height_m, tool.depth_m]} />
+            <meshStandardMaterial
+              color={tool.color}
+              emissive={tool.color}
+              emissiveIntensity={0.65}
+              transparent
+              opacity={0.42}
+              depthWrite={false}
+            />
+          </mesh>
+          <mesh position={[0, -tool.height_m / 2 + 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[tool.length_m + 0.25, tool.depth_m + 0.25]} />
+            <meshBasicMaterial color="#22c55e" transparent opacity={0.45} side={THREE.DoubleSide} />
+          </mesh>
+        </group>
+      )}
+    </group>
+  );
+}
+
 const ZONE_COLORS: Record<string, string> = {
   storage: "#3b82f6",
   receiving: "#22d3ee",
@@ -1241,6 +1314,8 @@ export function WarehouseScene({
   blueprintUrl = null,
   selectedZoneId = null,
   onSelectZone,
+  placementTool = null,
+  onFloorPlace,
 }: {
   data: TwinData;
   selectedRackId: string | null;
@@ -1269,6 +1344,8 @@ export function WarehouseScene({
   blueprintUrl?: string | null;
   selectedZoneId?: string | null;
   onSelectZone?: (zone: TwinZone) => void;
+  placementTool?: PlacementToolSpec | null;
+  onFloorPlace?: (x: number, y: number) => void;
 }) {
   const wh = data.warehouse;
   const center: [number, number, number] = [wh.length_m / 2, 0, wh.width_m / 2];
@@ -1397,6 +1474,9 @@ export function WarehouseScene({
             </>
           )}
           {routePath && routePath.length > 1 && <PickingRouteOverlay path={routePath} />}
+          {placementTool && onFloorPlace && (
+            <FloorBuildPlane length={wh.length_m} width={wh.width_m} tool={placementTool} onPlace={onFloorPlace} />
+          )}
         </>
       )}
 

@@ -1355,3 +1355,230 @@ def apply_floorplan(
         "objects_created": objects_created,
         "removed_empty_racks": removed_racks,
     }
+
+
+# ========= INTERACTIVE 3D WAREHOUSE BUILDER: RACK CREATE / MOVE / ROTATE / DELETE =========
+class QuickRackCreate(BaseModel):
+    x: float = Field(ge=0)
+    y: float = Field(ge=0)
+    length_m: float = Field(default=3.0, gt=0.5, le=20.0)
+    depth_m: float = Field(default=1.2, gt=0.4, le=10.0)
+    height_m: float = Field(default=4.5, gt=1.0, le=18.0)
+    shelf_count: int = Field(default=4, ge=1, le=8)
+    code: str | None = Field(default=None, max_length=40)
+
+
+class QuickRackUpdate(BaseModel):
+    x: float | None = Field(default=None, ge=0)
+    y: float | None = Field(default=None, ge=0)
+    rotate_90: bool = False
+
+
+@router.post("/{warehouse_id}/racks", status_code=status.HTTP_201_CREATED)
+def quick_create_rack(
+    warehouse_id: str,
+    payload: QuickRackCreate,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    """Game-like 1-click 3D Rack placement: creates persisted Rack + Shelves + Addressable Bins at (x, y)."""
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+
+    # Ensure a storage zone & aisle exist
+    aisle = db.scalar(select(Aisle).where(Aisle.warehouse_id == wh.id))
+    if aisle is None:
+        zone = db.scalar(select(Zone).where(Zone.warehouse_id == wh.id))
+        if zone is None:
+            zone = Zone(
+                organization_id=ctx.org_id,
+                warehouse_id=wh.id,
+                code="Z-BUILD",
+                name="Interactive Storage Zone",
+                zone_type="storage",
+                x=1.0,
+                y=1.0,
+                length_m=max(10.0, wh.length_m - 2.0),
+                width_m=max(10.0, wh.width_m - 2.0),
+            )
+            db.add(zone)
+            db.flush()
+        aisle = Aisle(
+            organization_id=ctx.org_id,
+            warehouse_id=wh.id,
+            zone_id=zone.id,
+            code="A-01",
+            x=max(2.0, payload.x),
+            y_start=1.0,
+            y_end=max(10.0, wh.width_m - 2.0),
+            width_m=3.0,
+        )
+        db.add(aisle)
+        db.flush()
+
+    existing_codes = set(db.scalars(select(Rack.code).where(Rack.warehouse_id == wh.id)).all())
+    code = (payload.code or "").strip().upper()
+    if not code or code in existing_codes:
+        idx = len(existing_codes) + 1
+        while f"R-{idx:03d}" in existing_codes:
+            idx += 1
+        code = f"R-{idx:03d}"
+
+    clamped_x = round(min(max(0.5, payload.x), max(1.0, wh.length_m - payload.length_m - 0.5)), 2)
+    clamped_y = round(min(max(0.5, payload.y), max(1.0, wh.width_m - payload.depth_m - 0.5)), 2)
+
+    rack = Rack(
+        organization_id=ctx.org_id,
+        warehouse_id=wh.id,
+        aisle_id=aisle.id,
+        code=code,
+        side="L",
+        x=clamped_x,
+        y=clamped_y,
+        length_m=payload.length_m,
+        depth_m=payload.depth_m,
+        height_m=payload.height_m,
+    )
+    db.add(rack)
+    db.flush()
+
+    existing_bin_codes = set(db.scalars(select(Bin.code).where(Bin.warehouse_id == wh.id)).all())
+    bins_created = 0
+    for lv in range(1, payload.shelf_count + 1):
+        z_h = round((lv - 1) * (payload.height_m / payload.shelf_count) + 0.2, 2)
+        shelf = Shelf(
+            organization_id=ctx.org_id,
+            warehouse_id=wh.id,
+            rack_id=rack.id,
+            level=lv,
+            z=z_h,
+        )
+        db.add(shelf)
+        db.flush()
+        for pos in (1, 2):
+            bcode = f"{code}-S{lv}-B{pos}"
+            if bcode in existing_bin_codes:
+                bcode = f"{bcode}-{rack.id[:4].upper()}"
+            existing_bin_codes.add(bcode)
+            db.add(
+                Bin(
+                    organization_id=ctx.org_id,
+                    warehouse_id=wh.id,
+                    zone_id=aisle.zone_id,
+                    shelf_id=shelf.id,
+                    code=bcode,
+                    position=pos,
+                    x=round(clamped_x + (pos - 0.5) * (payload.length_m / 2), 2),
+                    y=round(clamped_y + payload.depth_m / 2, 2),
+                    z=z_h,
+                    max_capacity_units=100.0,
+                )
+            )
+            bins_created += 1
+
+    record_audit(
+        db,
+        action="digital_twin.rack_created",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="rack",
+        entity_id=rack.id,
+        details={"code": rack.code, "x": clamped_x, "y": clamped_y, "bins": bins_created},
+    )
+    db.commit()
+    return {
+        "id": rack.id,
+        "code": rack.code,
+        "x": rack.x,
+        "y": rack.y,
+        "length_m": rack.length_m,
+        "depth_m": rack.depth_m,
+        "height_m": rack.height_m,
+        "bins_created": bins_created,
+    }
+
+
+@router.patch("/{warehouse_id}/racks/{rack_id}")
+def quick_update_rack(
+    warehouse_id: str,
+    rack_id: str,
+    payload: QuickRackUpdate,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    """Move or rotate a 3D rack in real time and keep all child Bin coordinates synchronized."""
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    rack = db.scalar(select(Rack).where(Rack.id == rack_id, Rack.warehouse_id == wh.id, Rack.organization_id == ctx.org_id))
+    if not rack:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Rack not found")
+
+    if payload.rotate_90:
+        rack.length_m, rack.depth_m = rack.depth_m, rack.length_m
+    if payload.x is not None:
+        rack.x = round(min(max(0.5, payload.x), max(1.0, wh.length_m - rack.length_m - 0.5)), 2)
+    if payload.y is not None:
+        rack.y = round(min(max(0.5, payload.y), max(1.0, wh.width_m - rack.depth_m - 0.5)), 2)
+
+    shelves = db.scalars(select(Shelf).where(Shelf.rack_id == rack.id)).all()
+    shelf_ids = [s.id for s in shelves]
+    if shelf_ids:
+        child_bins = db.scalars(select(Bin).where(Bin.shelf_id.in_(shelf_ids))).all()
+        for b in child_bins:
+            b.x = round(rack.x + (b.position - 0.5) * (rack.length_m / 2), 2)
+            b.y = round(rack.y + rack.depth_m / 2, 2)
+
+    record_audit(
+        db,
+        action="digital_twin.rack_moved",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="rack",
+        entity_id=rack.id,
+        details={"code": rack.code, "x": rack.x, "y": rack.y, "rotate_90": payload.rotate_90},
+    )
+    db.commit()
+    return {"id": rack.id, "code": rack.code, "x": rack.x, "y": rack.y, "length_m": rack.length_m, "depth_m": rack.depth_m}
+
+
+@router.delete("/{warehouse_id}/racks/{rack_id}")
+def quick_delete_rack(
+    warehouse_id: str,
+    rack_id: str,
+    ctx: TenantContext = Depends(require("warehouse:write")),
+    db: Session = Depends(get_db),
+):
+    """Safely delete an empty 3D rack (blocked with 409 if rack still contains live inventory)."""
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    rack = db.scalar(select(Rack).where(Rack.id == rack_id, Rack.warehouse_id == wh.id, Rack.organization_id == ctx.org_id))
+    if not rack:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Rack not found")
+
+    shelves = db.scalars(select(Shelf).where(Shelf.rack_id == rack.id)).all()
+    shelf_ids = [s.id for s in shelves]
+    if shelf_ids:
+        bin_ids = list(db.scalars(select(Bin.id).where(Bin.shelf_id.in_(shelf_ids))).all())
+        if bin_ids:
+            live_qty = db.scalar(
+                select(func.coalesce(func.sum(InventoryBalance.quantity_on_hand), 0.0)).where(
+                    InventoryBalance.bin_id.in_(bin_ids),
+                    InventoryBalance.quantity_on_hand > 0,
+                )
+            )
+            if live_qty and float(live_qty) > 0:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    f"Rack {rack.code} still contains {round(float(live_qty), 2)} units of live stock. Empty it before deleting.",
+                )
+
+    rack_code = rack.code
+    db.delete(rack)
+    record_audit(
+        db,
+        action="digital_twin.rack_deleted",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="rack",
+        entity_id=rack_id,
+        details={"code": rack_code},
+    )
+    db.commit()
+    return {"deleted": True, "id": rack_id, "code": rack_code}

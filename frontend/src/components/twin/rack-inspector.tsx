@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Package, Plus, Minus, RefreshCw } from "lucide-react";
+import { Package, Plus, Minus, RefreshCw, Trash2, RotateCw, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,9 +38,11 @@ interface MovementRow {
 export function RackInspector({
   rack,
   warehouseId,
+  onRackDeleted,
 }: {
   rack: TwinRack | null;
   warehouseId?: string | null;
+  onRackDeleted?: () => void;
 }) {
   const qc = useQueryClient();
   const isTr = useLocaleStore((s) => s.locale) === "tr";
@@ -132,6 +134,27 @@ export function RackInspector({
     },
   });
 
+  const moveRack = useMutation({
+    mutationFn: (body: { x?: number; y?: number; rotate_90?: boolean }) =>
+      api.patch(`/digital-twin/${warehouseId}/racks/${rack?.id}`, body),
+    onSuccess: () => {
+      setErr("");
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+    },
+    onError: (e: unknown) => setErr(e instanceof ApiError ? e.message : tr("Raf taşınamadı.", "Failed to move rack.")),
+  });
+
+  const deleteRack = useMutation({
+    mutationFn: () => api.del(`/digital-twin/${warehouseId}/racks/${rack?.id}`),
+    onSuccess: () => {
+      setErr("");
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+      qc.invalidateQueries({ queryKey: ["warehouse-bins", warehouseId] });
+      onRackDeleted?.();
+    },
+    onError: (e: unknown) => setErr(e instanceof ApiError ? e.message : tr("Raf silinemedi.", "Failed to delete rack.")),
+  });
+
   const statusLabel = (s: string) => {
     if (!isTr) return s;
     const map: Record<string, string> = {
@@ -198,6 +221,48 @@ export function RackInspector({
         <p className="text-right text-xs text-slate-500">
           {isTr ? `%${rack.utilization_pct} dolu` : `${rack.utilization_pct}% utilized`}
         </p>
+
+        {/* Game-Like 1-Click Rack Move / Rotate / Delete Controls */}
+        {warehouseId && (
+          <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                {tr("Rafı Taşı / Döndür / Sil", "Move / Rotate / Delete Rack")}
+              </span>
+              <span className="font-mono text-[10px] text-slate-400">
+                X:{rack.x.toFixed(1)} · Y:{rack.y.toFixed(1)}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              <Button type="button" size="sm" variant="outline" className="h-7 px-2 bg-white" disabled={moveRack.isPending} onClick={() => moveRack.mutate({ x: Math.max(0.5, rack.x - 1) })} title="X -1m">
+                <ArrowLeft className="h-3.5 w-3.5" />
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 px-2 bg-white" disabled={moveRack.isPending} onClick={() => moveRack.mutate({ y: Math.max(0.5, rack.y - 1) })} title="Y -1m">
+                <ArrowUp className="h-3.5 w-3.5" />
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 px-2 bg-white" disabled={moveRack.isPending} onClick={() => moveRack.mutate({ y: rack.y + 1 })} title="Y +1m">
+                <ArrowDown className="h-3.5 w-3.5" />
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 px-2 bg-white" disabled={moveRack.isPending} onClick={() => moveRack.mutate({ x: rack.x + 1 })} title="X +1m">
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 px-2 bg-white text-[11px]" disabled={moveRack.isPending} onClick={() => moveRack.mutate({ rotate_90: true })}>
+                <RotateCw className="mr-1 h-3 w-3" />90°
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="ml-auto h-7 border-red-200 bg-white px-2 text-[11px] text-red-700 hover:bg-red-50"
+                disabled={deleteRack.isPending}
+                onClick={() => deleteRack.mutate()}
+                title={tr("Boş rafı sil", "Delete empty rack")}
+              >
+                <Trash2 className="mr-1 h-3 w-3" />{tr("Sil", "Delete")}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {/* Direct 3D Rack Stock In / Stock Out */}
         {warehouseId && products.length > 0 && rackBins.length > 0 && (

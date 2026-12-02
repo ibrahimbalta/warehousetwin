@@ -6,7 +6,7 @@ import {
   Search, Route, Map as MapIcon, Box, ShieldAlert, Wrench, Bot, Play, Pause,
   SkipBack, SkipForward, RotateCcw, Compass, Eye, Building2, Send, X, ArrowUpRight,
   Cpu, Layers, Sun, Moon, FlaskConical, Activity, Radio, Upload,
-  PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronUp, Maximize2, Minimize2, RefreshCw,
+  PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronUp, Maximize2, Minimize2, RefreshCw, Hammer, RotateCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ import {
   type SceneLayerToggles,
   type SimFleetRobot,
   type DigitalObjectItem,
+  type PlacementToolSpec,
 } from "@/components/twin/warehouse-scene";
 import { JOURNEY_STAGES, stageWorldPos, type JourneyStage } from "@/components/twin/journey-stages";
 import { FallbackMap2D } from "@/components/twin/fallback-map-2d";
@@ -68,14 +69,42 @@ export default function DigitalTwinPage() {
   const [bottomBarExpanded, setBottomBarExpanded] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [erpSyncNotice, setErpSyncNotice] = useState("");
+  const [buildMode, setBuildMode] = useState(false);
+  const [buildRotated, setBuildRotated] = useState(false);
+
+  const BUILD_CATALOG: PlacementToolSpec[] = [
+    { id: "rack_4", kind: "rack", label: isTr ? "📦 Palet Rafı (4 Kat)" : "📦 Pallet Rack (4L)", length_m: 3.0, depth_m: 1.2, height_m: 4.5, color: "#ea580c" },
+    { id: "forklift", kind: "object", objectType: "forklift", label: isTr ? "🚜 Forklift" : "🚜 Forklift", length_m: 2.2, depth_m: 1.2, height_m: 2.1, color: "#f59e0b" },
+    { id: "conveyor", kind: "object", objectType: "conveyor", label: isTr ? "⚙️ Konveyör" : "⚙️ Conveyor", length_m: 6.0, depth_m: 1.0, height_m: 1.1, color: "#0ea5e9" },
+    { id: "workstation", kind: "object", objectType: "workstation", label: isTr ? "📋 Paketleme Masası" : "📋 Packing Station", length_m: 2.4, depth_m: 1.4, height_m: 1.0, color: "#10b981" },
+    { id: "dock", kind: "object", objectType: "dock_door", label: isTr ? "🚪 Yükleme Kapısı" : "🚪 Loading Dock", length_m: 3.2, depth_m: 1.0, height_m: 3.6, color: "#6366f1" },
+    { id: "cold", kind: "object", objectType: "sensor", label: isTr ? "❄️ Soğuk Ünite / Sensör" : "❄️ Cold Unit / Sensor", length_m: 1.2, depth_m: 1.2, height_m: 2.2, color: "#06b6d4" },
+    { id: "charger", kind: "object", objectType: "charging_station", label: isTr ? "⚡ Şarj İstasyonu" : "⚡ Charger", length_m: 1.4, depth_m: 1.0, height_m: 1.8, color: "#eab308" },
+    { id: "wall", kind: "object", objectType: "wall", label: isTr ? "🧱 Duvar / Bariyer" : "🧱 Wall / Barrier", length_m: 4.0, depth_m: 0.4, height_m: 2.8, color: "#64748b" },
+  ];
+  const [selectedBuildId, setSelectedBuildId] = useState<string>("rack_4");
+  const baseTool = BUILD_CATALOG.find((b) => b.id === selectedBuildId) || BUILD_CATALOG[0];
+  const activeBuildTool: PlacementToolSpec | null = buildMode
+    ? {
+        ...baseTool,
+        length_m: buildRotated ? baseTool.depth_m : baseTool.length_m,
+        depth_m: buildRotated ? baseTool.length_m : baseTool.depth_m,
+      }
+    : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isFullscreen) setIsFullscreen(false);
+      if (e.key === "Escape") {
+        if (buildMode) setBuildMode(false);
+        else if (isFullscreen) setIsFullscreen(false);
+      }
+      if ((e.key === "r" || e.key === "R") && buildMode && document.activeElement?.tagName !== "INPUT") {
+        setBuildRotated((v) => !v);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isFullscreen]);
+  }, [isFullscreen, buildMode]);
   const [visibleLayers, setVisibleLayers] = useState<SceneLayerToggles>({
     zones: true,
     racks: true,
@@ -143,6 +172,46 @@ export default function DigitalTwinPage() {
     },
   });
   const whId = selectedWarehouseId || warehouses[0]?.id || null;
+
+  const placeBuildItem = useMutation({
+    mutationFn: ({ x, y, tool }: { x: number; y: number; tool: PlacementToolSpec }) => {
+      if (!whId) throw new Error("No warehouse");
+      if (tool.kind === "rack") {
+        return api.post(`/digital-twin/${whId}/racks`, {
+          x,
+          y,
+          length_m: tool.length_m,
+          depth_m: tool.depth_m,
+          height_m: tool.height_m,
+          shelf_count: 4,
+        });
+      }
+      const code = `${(tool.objectType || "OBJ").slice(0, 3).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+      return api.post(`/digital-twin/${whId}/objects`, {
+        code,
+        name: tool.label.replace(/^[^\w\u00C0-\u024F]+\s*/, ""),
+        object_type: tool.objectType || "workstation",
+        sector_id: sectorId,
+        x,
+        y,
+        z: 0,
+        rotation_deg: 0,
+        length_m: tool.length_m,
+        width_m: tool.depth_m,
+        height_m: tool.height_m,
+      });
+    },
+    onSuccess: (_res, vars) => {
+      setErpSyncNotice(
+        isTr
+          ? `${vars.tool.label} yerleştirildi (X:${vars.x}m, Y:${vars.y}m)`
+          : `${vars.tool.label} placed at (${vars.x}m, ${vars.y}m)`
+      );
+      setTimeout(() => setErpSyncNotice(""), 3000);
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+      qc.invalidateQueries({ queryKey: ["warehouse-bins", whId] });
+    },
+  });
 
   const { data: twinData, isLoading } = useQuery<TwinData>({
     queryKey: ["digital-twin", whId, searchQuery],
@@ -421,6 +490,23 @@ export default function DigitalTwinPage() {
               <Eye className="mr-1 h-3.5 w-3.5" />{t("twin.int")}
             </button>
           </div>
+          <Button
+            size="sm"
+            variant={buildMode ? "default" : "outline"}
+            className={`h-7 px-2.5 text-xs font-semibold ${buildMode ? "bg-emerald-600 text-white hover:bg-emerald-700" : ctrlBtnCls}`}
+            disabled={!whId}
+            onClick={() => {
+              const next = !buildMode;
+              setBuildMode(next);
+              if (next) {
+                setViewScope("interior");
+                setViewMode("3d");
+              }
+            }}
+          >
+            <Hammer className="mr-1 h-3.5 w-3.5" />
+            {isTr ? (buildMode ? "İnşa Modu Açık" : "İnşa Et") : (buildMode ? "Build Mode ON" : "Build 3D")}
+          </Button>
           <Button size="sm" variant={rightPanel === "floorplan" ? "default" : "outline"} className={`h-7 px-2.5 text-xs ${rightPanel !== "floorplan" ? ctrlBtnCls : ""}`} disabled={!whId} onClick={() => { setViewScope("interior"); setRightPanel(rightPanel === "floorplan" ? "none" : "floorplan"); }}>
             <Upload className="mr-1 h-3.5 w-3.5 text-emerald-600" />{locale === "tr" ? "Plan→3D" : "Plan→3D"}
           </Button>
@@ -539,6 +625,45 @@ export default function DigitalTwinPage() {
         );
       })()}
 
+      {/* GAME-LIKE 1-CLICK 3D WAREHOUSE BUILD PALETTE (Zero Overlap!) */}
+      {twinData && buildMode && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-emerald-200 bg-emerald-50/95 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-bold text-emerald-900">
+              {isTr ? "1) Nesne seç → 2) Zemine tıkla yerleştir:" : "1) Pick item → 2) Click floor to place:"}
+            </span>
+            {BUILD_CATALOG.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSelectedBuildId(item.id)}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  selectedBuildId === item.id
+                    ? "border-emerald-700 bg-emerald-600 text-white shadow-sm"
+                    : "border-emerald-200 bg-white text-slate-800 hover:border-emerald-400"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 border-emerald-300 bg-white px-2.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+              onClick={() => setBuildRotated((v) => !v)}
+            >
+              <RotateCw className="mr-1 h-3.5 w-3.5" />
+              {isTr ? "90° Döndür (R)" : "Rotate 90° (R)"}
+            </Button>
+            <Button size="sm" variant="default" className="h-7 bg-zinc-950 px-2.5 text-[11px]" onClick={() => setBuildMode(false)}>
+              {isTr ? "✓ İnşayı Bitir" : "✓ Done"}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* STUDIO VIEWPORT AREA (Docked Flex Layout — Zero Overlap Over 3D/2D Canvas) */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* CENTER UNOBSTRUCTED 3D / 2D CANVAS */}
@@ -626,6 +751,12 @@ export default function DigitalTwinPage() {
                     setViewScope("interior");
                     setRightPanel("draft");
                     setFocusTarget([obj.x + obj.length_m / 2, obj.height_m / 2, obj.y + obj.width_m / 2]);
+                  }}
+                  placementTool={activeBuildTool}
+                  onFloorPlace={(x, y) => {
+                    if (activeBuildTool && !placeBuildItem.isPending) {
+                      placeBuildItem.mutate({ x, y, tool: activeBuildTool });
+                    }
                   }}
                 />
               </Suspense>
@@ -924,6 +1055,10 @@ export default function DigitalTwinPage() {
               <RackInspector
                 rack={selectedRack ? twinData?.racks.find((r) => r.id === selectedRack.id) ?? selectedRack : null}
                 warehouseId={whId}
+                onRackDeleted={() => {
+                  setSelectedRack(null);
+                  setRightPanel("none");
+                }}
               />
             )}
 
