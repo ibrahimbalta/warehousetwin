@@ -318,7 +318,11 @@ export default function SettingsPage() {
                     : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
                 }`}
               >
-                {cat === "ALL" ? tr("Hepsi (18)", "All (18)") : cat}
+                {cat === "ALL"
+                  ? tr("Hepsi (18)", "All (18)")
+                  : isTr
+                    ? ({ Distribution: "Dağıtım", Commerce: "Ticaret", Industrial: "Sanayi", Regulated: "Gıda & İlaç", Logistics: "Lojistik" }[cat] ?? cat)
+                    : cat}
               </button>
             ))}
           </div>

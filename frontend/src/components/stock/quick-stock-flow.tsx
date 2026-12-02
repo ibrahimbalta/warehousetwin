@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, ApiError } from "@/lib/api";
 import { useLocaleStore } from "@/lib/i18n";
+import { useActivePacks } from "@/lib/use-active-packs";
 import { formatNumber } from "@/lib/utils";
 
 interface WarehouseItem {
@@ -58,6 +59,7 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
   const isTr = useLocaleStore((s) => s.locale) === "tr";
   const tr = (trText: string, enText: string) => (isTr ? trText : enText);
   const isIn = mode === "in";
+  const { hasFefoExpiry, hasAutomotiveOem, hasEcommerceWave } = useActivePacks();
 
   const [selectedWhId, setSelectedWhId] = useState("");
   const [selectedBinId, setSelectedBinId] = useState("");
@@ -233,6 +235,40 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
         </div>
       </div>
 
+      {/* Active Industry Pack Live Rule Banner */}
+      {(hasFefoExpiry || hasAutomotiveOem || hasEcommerceWave) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2 text-xs text-blue-900">
+          <div className="flex flex-wrap items-center gap-2 font-medium">
+            {hasFefoExpiry && (
+              <Badge variant="success" className="text-[10px]">
+                {tr("SKT & FEFO Kilidi Devrede", "Expiry & FEFO Lock Active")}
+              </Badge>
+            )}
+            {hasAutomotiveOem && (
+              <Badge variant="outline" className="border-blue-300 bg-white text-[10px] text-blue-800">
+                {tr("Otomotiv OEM / Muadil Modu", "Automotive OEM Mode")}
+              </Badge>
+            )}
+            {hasEcommerceWave && (
+              <Badge variant="outline" className="border-purple-300 bg-white text-[10px] text-purple-800">
+                {tr("E-Ticaret & RMA Modu", "E-Commerce & RMA Mode")}
+              </Badge>
+            )}
+          </div>
+          {hasEcommerceWave && isIn && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 bg-white text-[11px]"
+              onClick={() => setNote(tr("Müşteri İadesi (RMA)", "Customer Return (RMA)"))}
+            >
+              {tr("↩️ İade (RMA) Olarak İşaretle", "↩️ Mark as Return (RMA)")}
+            </Button>
+          )}
+        </div>
+      )}
+
       {successMsg && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
@@ -384,17 +420,31 @@ export function QuickStockFlow({ mode }: { mode: "in" | "out" }) {
                         </Button>
                       </div>
                       {isIn && (
-                        <Input
-                          type="date"
-                          value={row.expiresOn}
-                          onChange={(e) =>
-                            setCart((prev) =>
-                              prev.map((r) => (r.product.id === row.product.id ? { ...r, expiresOn: e.target.value } : r))
-                            )
-                          }
-                          title={tr("Opsiyonel SKT", "Optional Expiry Date")}
-                          className="h-8 w-36 bg-white text-xs"
-                        />
+                        <div className="flex items-center gap-1.5">
+                          {hasFefoExpiry && (
+                            <Input
+                              value={row.batchNumber}
+                              onChange={(e) =>
+                                setCart((prev) =>
+                                  prev.map((r) => (r.product.id === row.product.id ? { ...r, batchNumber: e.target.value } : r))
+                                )
+                              }
+                              placeholder={tr("Parti No", "Batch No")}
+                              className="h-8 w-24 bg-white font-mono text-xs"
+                            />
+                          )}
+                          <Input
+                            type="date"
+                            value={row.expiresOn}
+                            onChange={(e) =>
+                              setCart((prev) =>
+                                prev.map((r) => (r.product.id === row.product.id ? { ...r, expiresOn: e.target.value } : r))
+                              )
+                            }
+                            title={tr("SKT Tarihi", "Expiry Date")}
+                            className={`h-8 w-36 bg-white text-xs ${hasFefoExpiry ? "border-emerald-400 ring-1 ring-emerald-200" : ""}`}
+                          />
+                        </div>
                       )}
                     </div>
                   </div>

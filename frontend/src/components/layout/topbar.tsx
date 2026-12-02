@@ -6,6 +6,7 @@ import { Bell, Globe, Search } from "lucide-react";
 import { useAuthStore } from "@/lib/auth-store";
 import { useLocaleStore, useT, LOCALE_LABELS, type Locale } from "@/lib/i18n";
 import { useConnectionStore } from "@/lib/use-websocket";
+import { useActivePacks } from "@/lib/use-active-packs";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ export function Topbar() {
   const wsStatus = useConnectionStore((s) => s.status);
   const t = useT();
   const activeOrg = organizations.find((o) => o.id === activeOrgId);
+  const { activePacks } = useActivePacks();
 
   const wsBadge: Record<string, { label: string; dot: string; cls: string }> = {
     connected: { label: locale === "tr" ? "Bağlı" : "Connected", dot: "bg-emerald-500", cls: "border-emerald-200 bg-emerald-50 text-emerald-700" },
@@ -53,6 +55,17 @@ export function Topbar() {
               <span className={`h-1.5 w-1.5 rounded-full ${connUi.dot}`} />
               {connUi.label}
             </span>
+            {activePacks.slice(0, 2).map((pk) => (
+              <Link
+                key={pk.id}
+                href="/settings"
+                className="hidden items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 transition hover:bg-blue-100 lg:inline-flex"
+                title={locale === "tr" ? "Aktif sektör paketi — değiştirmek için tıklayın" : "Active industry pack — click to manage"}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
+                {locale === "tr" ? pk.name_tr : pk.name_en}
+              </Link>
+            ))}
           </div>
         )}
       </div>

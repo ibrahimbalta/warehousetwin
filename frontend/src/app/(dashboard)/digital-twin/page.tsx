@@ -39,6 +39,7 @@ import { ObjectModelingPanel } from "@/components/twin/object-modeling-panel";
 import { FloorplanImportPanel } from "@/components/twin/floorplan-import-panel";
 import { ExecutiveReportDialog, type ExecutiveReportData } from "@/components/twin/executive-report-dialog";
 import { useLocaleStore } from "@/lib/i18n";
+import { useActivePacks } from "@/lib/use-active-packs";
 
 interface WarehouseItem { id: string; code: string; name: string }
 interface OrderItem { id: string; order_number: string; order_type: string; status: string; lines: { sku: string; quantity: number }[] }
@@ -56,6 +57,7 @@ export default function DigitalTwinPage() {
   const t = useT();
   const locale = useLocaleStore((s) => s.locale);
   const isTr = locale === "tr";
+  const { hasFefoExpiry, hasAutomotiveOem, hasEcommerceWave } = useActivePacks();
   const [blueprintUrl, setBlueprintUrl] = useState<string | null>(null);
   const [selectedZone, setSelectedZone] = useState<TwinZone | null>(null);
   const [selectedAisleId, setSelectedAisleId] = useState<string | null>(null);
@@ -124,6 +126,12 @@ export default function DigitalTwinPage() {
   const [qualityTier, setQualityTier] = useState<QualityTier>("medium");
   const [layerMode, setLayerMode] = useState<SceneLayerMode>("capacity");
   const [autoOrbit, setAutoOrbit] = useState(false);
+
+  useEffect(() => {
+    if (hasFefoExpiry) {
+      setLayerMode("expiry");
+    }
+  }, [hasFefoExpiry]);
   const [resetNonce, setResetNonce] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -485,16 +493,34 @@ export default function DigitalTwinPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Quick SKU / Product Search */}
+            {/* Quick SKU / Product Search (Adapts to Automotive OEM Pack) */}
             <form onSubmit={handleSearchSubmit} className="relative w-44 sm:w-56">
               <Search className={`absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${mutedTextCls}`} />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={isTr ? "Ürün veya SKU bul..." : "Find product or SKU..."}
+                placeholder={
+                  hasAutomotiveOem
+                    ? isTr ? "OEM / muadil kod veya parça ara..." : "Search OEM / part code..."
+                    : isTr ? "Ürün veya SKU bul..." : "Find product or SKU..."
+                }
                 className={`h-8 pl-8 text-xs ${lightMode ? "border-zinc-200 bg-zinc-50 text-zinc-900" : ""}`}
               />
             </form>
+
+            {hasFefoExpiry && (
+              <Badge variant="success" className="hidden text-[10px] sm:inline-flex">
+                {isTr ? "FEFO & SKT Aktif" : "FEFO Active"}
+              </Badge>
+            )}
+            {hasEcommerceWave && (
+              <Link
+                href="/wms-operations"
+                className="hidden h-8 items-center rounded-md border border-purple-200 bg-purple-50 px-2.5 text-[11px] font-semibold text-purple-700 hover:bg-purple-100 sm:inline-flex"
+              >
+                {isTr ? "Dalga Toplama" : "Wave Pick"}
+              </Link>
+            )}
 
             {/* Live Warehouse Movements Drawer Button */}
             <Button
