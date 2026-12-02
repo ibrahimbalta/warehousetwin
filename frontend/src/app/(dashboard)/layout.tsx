@@ -48,7 +48,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (!isAuthenticated) return null;
 
   return (
-    <div className="baytwin-light-shell min-h-screen bg-[#f8fafc] text-zinc-900">
+    <div className="baytwin-light-shell min-h-screen overflow-x-hidden bg-[#f8fafc] text-zinc-900">
       <Sidebar />
       <div className="min-w-0 lg:pl-60">
         <Topbar />
