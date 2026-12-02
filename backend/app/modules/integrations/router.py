@@ -50,6 +50,7 @@ class ConnectionUpdate(BaseModel):
     config: dict | None = None
     secrets: dict | None = None
     sync_policy: dict | None = None
+    target_warehouse_id: str | None = None
     is_enabled: bool | None = None
 
 

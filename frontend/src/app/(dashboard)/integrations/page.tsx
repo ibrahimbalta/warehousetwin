@@ -39,6 +39,8 @@ interface Conn {
   secrets_masked?: Record<string, string>;
   status: string;
   health?: string | null;
+  target_warehouse_id?: string | null;
+  sync_policy?: { schedule_minutes?: number; max_retries?: number; overwrite_fields?: string[] };
   last_successful_sync_at?: string | null;
   last_error?: string | null;
 }
@@ -119,6 +121,7 @@ const INITIAL_FORM = {
   sku_field: "sku",
   qty_field: "quantity",
   location_field: "bin_code",
+  schedule_minutes: "15",
 };
 
 export default function IntegrationsPage() {
@@ -209,13 +212,23 @@ export default function IntegrationsPage() {
       if (form.api_key.trim()) secrets.api_key = form.api_key.trim();
       if (form.webhook_secret.trim()) secrets.webhook_secret = form.webhook_secret.trim();
 
+      const effectiveTargetWh =
+        form.target_warehouse_id === "__AUTO__"
+          ? null
+          : form.target_warehouse_id || warehouses[0]?.id || null;
+
       return api.post("/integrations", {
         name: form.name,
         connector_type: form.connector_type,
         variant: form.variant || null,
         mode: form.mode,
         access_mode: form.access_mode,
-        target_warehouse_id: form.target_warehouse_id || null,
+        target_warehouse_id: effectiveTargetWh,
+        sync_policy: {
+          schedule_minutes: Number(form.schedule_minutes) || 0,
+          max_retries: 2,
+          overwrite_fields: [],
+        },
         config,
         secrets,
       });
@@ -237,6 +250,15 @@ export default function IntegrationsPage() {
       setCreateError(m);
       setMsg(m);
     },
+  });
+
+  const updateConn = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api.patch(`/integrations/${id}`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["integrations"] });
+      setMsg(tr("Bağlantı ayarları güncellendi.", "Connection settings updated."));
+    },
+    onError: fail,
   });
 
   const test = useMutation({
@@ -368,18 +390,43 @@ export default function IntegrationsPage() {
                 </Select>
               </div>
 
-              <Select value={form.target_warehouse_id} onValueChange={(v) => setForm({ ...form, target_warehouse_id: v })}>
-                <SelectTrigger>
-                  <SelectValue placeholder={tr("Hedef depo (isteğe bağlı)", "Target warehouse (optional)")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {warehouses.map((w) => (
-                    <SelectItem key={w.id} value={w.id}>
-                      {w.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[11px] font-medium text-slate-600">{tr("Hedef Depo", "Target Warehouse")}</label>
+                  <Select
+                    value={form.target_warehouse_id || warehouses[0]?.id || "__AUTO__"}
+                    onValueChange={(v) => setForm({ ...form, target_warehouse_id: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder={tr("Hedef depo seçin", "Select target warehouse")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {warehouses.map((w) => (
+                        <SelectItem key={w.id} value={w.id}>
+                          {w.name}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="__AUTO__">
+                        {tr("+ ERP'den yeni depo otomatik oluştur", "+ Auto-create new warehouse from ERP")}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-slate-600">{tr("Otomatik Eşitleme", "Auto-Sync Schedule")}</label>
+                  <Select value={form.schedule_minutes} onValueChange={(v) => setForm({ ...form, schedule_minutes: v })}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">{tr("Manuel (Sadece Yenile deyince)", "Manual only")}</SelectItem>
+                      <SelectItem value="5">{tr("Otomatik · Her 5 dk", "Auto · Every 5 min")}</SelectItem>
+                      <SelectItem value="15">{tr("Otomatik · Her 15 dk", "Auto · Every 15 min")}</SelectItem>
+                      <SelectItem value="60">{tr("Otomatik · Her 60 dk", "Auto · Every 60 min")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
 
               {showAdvanced && (
                 <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
@@ -522,6 +569,63 @@ export default function IntegrationsPage() {
                   {c.last_successful_sync_at && (
                     <span className="text-xs text-slate-500">{tr("Son eşitleme:", "Last sync")} {formatDate(c.last_successful_sync_at)}</span>
                   )}
+                </div>
+
+                {/* Inline Target Warehouse & Auto-Sync Controls (Change anytime without recreating connection!) */}
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-slate-500">{tr("Hedef Depo:", "Target Warehouse:")}</span>
+                    <Select
+                      value={c.target_warehouse_id || "__AUTO__"}
+                      onValueChange={(v) =>
+                        updateConn.mutate({
+                          id: c.id,
+                          body: { target_warehouse_id: v === "__AUTO__" ? null : v },
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-7 w-52 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {warehouses.map((w) => (
+                          <SelectItem key={w.id} value={w.id}>
+                            {w.name}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value="__AUTO__">
+                          {tr("+ ERP'den otomatik oluştur", "+ Auto-create from ERP")}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-slate-500">{tr("Otomatik Eşitleme:", "Auto-Sync:")}</span>
+                    <Select
+                      value={String(c.sync_policy?.schedule_minutes ?? 0)}
+                      onValueChange={(v) =>
+                        updateConn.mutate({
+                          id: c.id,
+                          body: {
+                            sync_policy: {
+                              ...(c.sync_policy || {}),
+                              schedule_minutes: Number(v),
+                            },
+                          },
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-7 w-40 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="0">{tr("Manuel", "Manual only")}</SelectItem>
+                        <SelectItem value="5">{tr("Her 5 dk", "Every 5 min")}</SelectItem>
+                        <SelectItem value="15">{tr("Her 15 dk", "Every 15 min")}</SelectItem>
+                        <SelectItem value="60">{tr("Her 60 dk", "Every 60 min")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
                 {(c.config?.base_url || c.config?.webhook_url || maskedEntries.length > 0 || mapping) && (

@@ -1,9 +1,12 @@
+import asyncio
 import json
 import logging
+import sys
 import time
 import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, status
@@ -39,11 +42,52 @@ from app.ws.manager import ws_manager
 settings = get_settings()
 logger = logging.getLogger("baytwin.api")
 
+async def _auto_sync_loop():
+    """Lightweight background scheduler for enabled ERP/E-Commerce connections with schedule_minutes > 0."""
+    from app.modules.integrations.models import IntegrationConnection
+    from app.modules.integrations.sync_engine import run_connection_sync
+
+    while True:
+        await asyncio.sleep(60)
+        try:
+            with SessionLocal() as db:
+                conns = db.scalars(
+                    select(IntegrationConnection).where(
+                        IntegrationConnection.is_enabled.is_(True),
+                        IntegrationConnection.mode == "live",
+                    )
+                ).all()
+                now = datetime.now(UTC)
+                for conn in conns:
+                    mins = int((conn.sync_policy or {}).get("schedule_minutes") or 0)
+                    if mins <= 0:
+                        continue
+                    last_at = conn.last_successful_sync_at
+                    if last_at is not None:
+                        if last_at.tzinfo is None:
+                            last_at = last_at.replace(tzinfo=UTC)
+                        if now - last_at < timedelta(minutes=mins):
+                            continue
+                    try:
+                        run_connection_sync(db, conn=conn, trigger="scheduled", sync_type="incremental")
+                    except Exception as exc:
+                        logger.warning("Scheduled sync failed for %s: %s", conn.id, exc)
+        except Exception as exc:
+            logger.warning("Auto-sync loop error: %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.validate_production_secrets()
     Base.metadata.create_all(bind=engine)
-    yield
+    task = None
+    if "pytest" not in sys.modules:
+        task = asyncio.create_task(_auto_sync_loop())
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
 
 
 app = FastAPI(
