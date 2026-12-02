@@ -1,18 +1,59 @@
 {
-  "name": "BayTwin — Warehouse Operating System",
+  "id": "/",
+  "name": "BayTwin — 3D Depo & Stok Yönetimi",
   "short_name": "BayTwin",
-  "description": "AI-Powered Warehouse Operating System, 3D Digital Twin & Mobile Barcode Scanner",
-  "start_url": "/scanner/",
+  "description": "3D Dijital Depo İkizi, Barkod Terminali ve Gerçek Zamanlı WMS Platformu",
+  "start_url": "/dashboard/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#f8fafc",
-  "theme_color": "#09090b",
+  "theme_color": "#2563eb",
   "orientation": "portrait-primary",
+  "categories": ["business", "productivity", "utilities"],
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "3D Depo Haritası",
+      "short_name": "3D Harita",
+      "url": "/digital-twin/",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Barkod Tara",
+      "short_name": "Tara",
+      "url": "/scanner/",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Stok Giriş",
+      "short_name": "Giriş",
+      "url": "/inbound/",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

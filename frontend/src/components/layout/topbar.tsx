@@ -24,6 +24,7 @@ import { useAuthStore } from "@/lib/auth-store";
 import { useLocaleStore, useT, LOCALE_LABELS, type Locale } from "@/lib/i18n";
 import { useConnectionStore } from "@/lib/use-websocket";
 import { useActivePacks } from "@/lib/use-active-packs";
+import { PwaDownloadBanner } from "@/components/pwa/pwa-install";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -186,8 +187,9 @@ export function Topbar() {
                 );
               })}
             </nav>
-            {user && (
-              <div className="border-t border-zinc-200 p-3">
+            <div className="border-t border-zinc-200 p-3 space-y-3">
+              <PwaDownloadBanner compact />
+              {user && (
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-zinc-900">{user.full_name}</p>
@@ -206,8 +208,8 @@ export function Topbar() {
                     {isTr ? "Çıkış" : "Logout"}
                   </Button>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}

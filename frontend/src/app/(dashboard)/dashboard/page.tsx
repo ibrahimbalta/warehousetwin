@@ -14,6 +14,7 @@ import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
 import { useT, useLocaleStore } from "@/lib/i18n";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
+import { PwaDownloadBanner } from "@/components/pwa/pwa-install";
 
 interface DashboardData {
   kpis: Record<string, number | null>;
@@ -214,6 +215,9 @@ export default function DashboardPage() {
             ))}
           </div>
         </div>
+
+        {/* PWA & Android APK Download Card */}
+        <PwaDownloadBanner />
 
         {/* Key Live Attention Metrics */}
         <div className="grid grid-cols-3 gap-2">

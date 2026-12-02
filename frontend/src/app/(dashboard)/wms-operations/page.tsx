@@ -930,7 +930,7 @@ export default function WmsOperationsPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-end gap-3">
-              <div className="w-64">
+              <div className="w-full sm:w-64">
                 <label className="mb-1 block text-xs font-medium text-slate-600">{t("Depo Seç", "Select Warehouse")}</label>
                 <Select value={waveWhId || warehouses[0]?.id || ""} onValueChange={setWaveWhId}>
                   <SelectTrigger><SelectValue placeholder={t("Depo seçin", "Choose warehouse")} /></SelectTrigger>

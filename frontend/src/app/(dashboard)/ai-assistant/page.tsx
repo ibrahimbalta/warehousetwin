@@ -97,8 +97,8 @@ export default function AIAssistantPage() {
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      <Card className="h-[calc(100vh-9rem)] overflow-y-auto">
+    <div className="grid gap-3 lg:grid-cols-[260px_1fr] lg:gap-4">
+      <Card className="max-h-44 overflow-y-auto lg:h-[calc(100vh-9rem)] lg:max-h-none">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">{tr("Sohbetler", "Conversations")}</CardTitle>
           <Button size="sm" variant="outline" onClick={() => { setConvId(null); setMessages([]); }}>
@@ -119,7 +119,7 @@ export default function AIAssistantPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-9rem)] flex-col">
+      <Card className="flex h-[calc(100dvh-16rem)] flex-col lg:h-[calc(100vh-9rem)]">
         <CardHeader className="border-b border-slate-200">
           <CardTitle className="flex items-center gap-2 text-slate-900">
             <Bot className="h-5 w-5 text-blue-600" />

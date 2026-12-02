@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuthStore } from "@/lib/auth-store";
 import { useLocaleStore } from "@/lib/i18n";
+import { PwaRegistrar } from "@/components/pwa/pwa-install";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,6 +26,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
+        <PwaRegistrar />
         <AuthHydrator>{children}</AuthHydrator>
       </TooltipProvider>
     </QueryClientProvider>
