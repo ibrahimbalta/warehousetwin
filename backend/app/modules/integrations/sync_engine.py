@@ -216,26 +216,55 @@ def run_connection_sync(
                         link.last_synced_at = started
                     updated += 1
 
-        # Sync inventory balances via immutable movement ledger (delta-based idempotency)
+        # Sync inventory balances via immutable movement ledger (delta-based idempotency + 3D rack fill & auto-empty)
         if target_wh is not None:
-            fallback_bin = db.scalar(select(Bin).where(Bin.warehouse_id == target_wh.id))
+            rack_bins = db.scalars(
+                select(Bin)
+                .where(Bin.warehouse_id == target_wh.id, Bin.shelf_id.is_not(None), Bin.is_active.is_(True))
+                .order_by(Bin.code)
+            ).all()
+            fallback_bin = rack_bins[0] if rack_bins else db.scalar(select(Bin).where(Bin.warehouse_id == target_wh.id))
+            seen_erp_skus: set[str] = set()
+            bin_rr_idx = 0
+
+            # Aggregate ERP inventory rows per (sku, bin_code) so duplicate quant rows combine cleanly
+            agg_inv: dict[tuple[str, str], float] = {}
             for inv in bundle["inventory"].records:
-                processed += 1
                 sku = str(inv["sku"]).upper()
+                bcode = str(inv.get("bin_code", "")).upper()
+                agg_inv[(sku, bcode)] = round(agg_inv.get((sku, bcode), 0.0) + float(inv["quantity"]), 6)
+
+            for (sku, bin_code), target_qty in agg_inv.items():
+                processed += 1
+                seen_erp_skus.add(sku)
                 prod = db.scalar(select(Product).where(Product.organization_id == conn.organization_id, Product.sku == sku))
                 if not prod:
                     failed += 1
                     errors.append({"entity": "inventory", "sku": sku, "error": "Product not found"})
                     continue
-                bin_code = str(inv.get("bin_code", "")).upper()
-                target_bin = (
-                    db.scalar(select(Bin).where(Bin.warehouse_id == target_wh.id, Bin.code == bin_code))
-                    if bin_code
-                    else fallback_bin
-                ) or fallback_bin
+
+                target_bin = None
+                if bin_code:
+                    target_bin = db.scalar(select(Bin).where(Bin.warehouse_id == target_wh.id, Bin.code == bin_code))
+                if target_bin is None:
+                    existing_bal = db.scalar(
+                        select(InventoryBalance).where(
+                            InventoryBalance.warehouse_id == target_wh.id,
+                            InventoryBalance.product_id == prod.id,
+                            InventoryBalance.batch_key == "-",
+                        )
+                    )
+                    if existing_bal:
+                        target_bin = db.get(Bin, existing_bal.bin_id)
+                if target_bin is None and rack_bins:
+                    target_bin = rack_bins[bin_rr_idx % len(rack_bins)]
+                    bin_rr_idx += 1
+                if target_bin is None:
+                    target_bin = fallback_bin
                 if not target_bin:
                     failed += 1
                     continue
+
                 current_bal = db.scalar(
                     select(InventoryBalance).where(
                         InventoryBalance.product_id == prod.id,
@@ -244,7 +273,7 @@ def run_connection_sync(
                     )
                 )
                 current_qty = current_bal.quantity_on_hand if current_bal else 0.0
-                delta = round(float(inv["quantity"]) - current_qty, 6)
+                delta = round(target_qty - current_qty, 6)
                 if abs(delta) > 1e-6:
                     apply_stock_movement(
                         db,
@@ -256,13 +285,47 @@ def run_connection_sync(
                         quantity_delta=delta,
                         reference_type="erp_sync",
                         reference_id=job.id,
-                        reason=f"Synced from {conn.connector_type} ({conn.mode})",
+                        reason=(
+                            f"ERP entry (+{delta:g}) from {conn.connector_type} ({conn.mode})"
+                            if delta > 0
+                            else f"ERP exit ({delta:g}) from {conn.connector_type} ({conn.mode})"
+                        ),
                         idempotency_key=f"sync:{job.id}:{prod.id}:{target_bin.id}",
                         source_system=conn.connector_type,
                     )
                     updated += 1
                 else:
                     skipped += 1
+
+            # Auto-empty 3D racks for ERP-owned products that exited to 0 in ERP
+            if bundle["inventory"].records or sync_type == "full":
+                erp_balances = db.execute(
+                    select(InventoryBalance, Product)
+                    .join(Product, Product.id == InventoryBalance.product_id)
+                    .where(
+                        InventoryBalance.organization_id == conn.organization_id,
+                        InventoryBalance.warehouse_id == target_wh.id,
+                        InventoryBalance.quantity_on_hand > 0,
+                        Product.source_system == conn.connector_type,
+                    )
+                ).all()
+                for bal, prod in erp_balances:
+                    if prod.sku.upper() not in seen_erp_skus:
+                        apply_stock_movement(
+                            db,
+                            org_id=conn.organization_id,
+                            warehouse_id=target_wh.id,
+                            product_id=prod.id,
+                            bin_id=bal.bin_id,
+                            movement_type="sync",
+                            quantity_delta=-bal.quantity_on_hand,
+                            reference_type="erp_sync_exit",
+                            reference_id=job.id,
+                            reason=f"ERP stock exited to 0 ({conn.connector_type}) — 3D rack emptied",
+                            idempotency_key=f"sync-exit:{job.id}:{prod.id}:{bal.bin_id}",
+                            source_system=conn.connector_type,
+                        )
+                        updated += 1
 
         finished = utc_now()
         job.status = "completed_with_conflicts" if conflicts else "completed"

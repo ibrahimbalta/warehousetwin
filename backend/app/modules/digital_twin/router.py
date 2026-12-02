@@ -160,6 +160,7 @@ def get_digital_twin_scene(
             "quantity_on_hand": bal.quantity_on_hand,
             "quantity_reserved": bal.quantity_reserved,
             "quantity_available": bal.quantity_available,
+            "min_stock": prod.min_stock,
             "last_movement_at": bal.last_movement_at,
         }
         bin_items.setdefault(bal.bin_id, []).append(item)
@@ -237,6 +238,7 @@ def get_digital_twin_scene(
 
     expiry_priority = {"blocked": 5, "expired": 4, "exp_0_30d": 3, "exp_31_90d": 2, "exp_90_plus": 1, "no_expiry": 0}
     rack_payload = []
+    twin_alerts = []
     for r in racks:
         agg = rack_agg[r.id]
         util_pct = round((agg["on_hand"] / agg["capacity"] * 100.0) if agg["capacity"] > 0 else 0.0, 1)
@@ -249,6 +251,35 @@ def get_digital_twin_scene(
                 (it.get("expiry_status", "no_expiry") for it in agg["items"]),
                 key=lambda s: expiry_priority.get(s, 0),
             )
+        has_low_stock = any(
+            float(it.get("min_stock") or 0) > 0 and float(it.get("quantity_available") or 0) < float(it.get("min_stock") or 0)
+            for it in agg["items"]
+        )
+        alarm_type: str | None = None
+        if rack_expiry == "expired":
+            alarm_type = "expired"
+        elif rack_expiry == "blocked":
+            alarm_type = "blocked"
+        elif rack_expiry == "exp_0_30d":
+            alarm_type = "exp_soon"
+        elif util_pct >= 90.0:
+            alarm_type = "overcapacity"
+        elif has_low_stock:
+            alarm_type = "low_stock"
+
+        if alarm_type:
+            twin_alerts.append(
+                {
+                    "rack_id": r.id,
+                    "rack_code": r.code,
+                    "alarm_type": alarm_type,
+                    "x": r.x,
+                    "y": r.y,
+                    "height_m": r.height_m,
+                    "utilization_pct": util_pct,
+                }
+            )
+
         aisle_obj = aisle_map.get(r.aisle_id)
         rack_payload.append(
             {
@@ -269,6 +300,7 @@ def get_digital_twin_scene(
                 "utilization_pct": util_pct,
                 "status": status_label,
                 "expiry_status": rack_expiry,
+                "alarm_type": alarm_type,
                 "color": color,
                 "highlighted": agg["matched"],
                 "items": agg["items"],
@@ -343,6 +375,7 @@ def get_digital_twin_scene(
         "forklifts": forklifts,
         "digital_objects": [_serialize_digital_object(o) for o in digital_objects],
         "expiry_summary": expiry_summary,
+        "alerts": twin_alerts,
         "matched_bin_ids": sorted(matching_bin_ids),
     }
 

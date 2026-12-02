@@ -422,6 +422,45 @@ export default function DigitalTwinPage() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* CENTER UNOBSTRUCTED 3D / 2D CANVAS */}
         <div className="relative order-2 min-w-0 flex-1 overflow-hidden">
+          {/* Live 3D Pulsing Alarm Banner (only appears when expired SKT / blocked / low stock / >=90% alerts exist) */}
+          {twinData && twinData.alerts && twinData.alerts.length > 0 && (
+            <div className="pointer-events-auto absolute left-3 top-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1.5 rounded-lg border border-red-200 bg-white/95 px-2.5 py-1.5 text-[11px] shadow-md backdrop-blur-sm">
+              <span className="flex items-center gap-1 font-bold text-red-700">
+                <span className="h-2 w-2 animate-ping rounded-full bg-red-600" />
+                {isTr ? `Canlı 3D Alarm (${twinData.alerts.length}):` : `Live 3D Alerts (${twinData.alerts.length}):`}
+              </span>
+              {twinData.alerts.slice(0, 5).map((al) => {
+                const lbl =
+                  al.alarm_type === "expired"
+                    ? isTr ? "SKT Geçmiş" : "Expired"
+                    : al.alarm_type === "blocked"
+                      ? isTr ? "Bloke" : "Blocked"
+                      : al.alarm_type === "exp_soon"
+                        ? isTr ? "SKT 0-30g" : "Exp <30d"
+                        : al.alarm_type === "overcapacity"
+                          ? `${al.utilization_pct}%`
+                          : isTr ? "Kritik Stok" : "Low Stock";
+                return (
+                  <button
+                    key={al.rack_id}
+                    type="button"
+                    onClick={() => {
+                      const rk = twinData.racks.find((r) => r.id === al.rack_id);
+                      setViewScope("interior");
+                      if (al.alarm_type === "expired" || al.alarm_type === "blocked" || al.alarm_type === "exp_soon") {
+                        setLayerMode("expiry");
+                      }
+                      if (rk) handleSelectRack(rk);
+                      setFocusTarget([al.x, al.height_m / 2, al.y]);
+                    }}
+                    className="rounded border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-red-800 transition hover:bg-red-100"
+                  >
+                    {al.rack_code} · {lbl}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {warehousesLoading || isLoading ? (
             <div className="flex h-full items-center justify-center"><div className="h-9 w-9 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" /></div>
           ) : twinData ? (

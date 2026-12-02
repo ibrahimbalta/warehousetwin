@@ -64,6 +64,7 @@ export interface TwinRack {
   utilization_pct: number;
   status: string;
   expiry_status?: string;
+  alarm_type?: "expired" | "blocked" | "exp_soon" | "overcapacity" | "low_stock" | null;
   color: string;
   highlighted: boolean;
   items: TwinItem[];
@@ -127,6 +128,16 @@ export interface DigitalObjectItem {
   updated_at?: string | null;
 }
 
+export interface TwinAlert {
+  rack_id: string;
+  rack_code: string;
+  alarm_type: "expired" | "blocked" | "exp_soon" | "overcapacity" | "low_stock";
+  x: number;
+  y: number;
+  height_m: number;
+  utilization_pct: number;
+}
+
 export interface TwinData {
   warehouse: {
     id: string;
@@ -144,7 +155,82 @@ export interface TwinData {
   forklifts: { id: string; name: string; x: number; y: number; status: string }[];
   digital_objects?: DigitalObjectItem[];
   expiry_summary?: ExpirySummary;
+  alerts?: TwinAlert[];
   matched_bin_ids: string[];
+}
+
+const ALARM_COLORS: Record<string, string> = {
+  expired: "#ef4444",
+  blocked: "#a855f7",
+  exp_soon: "#f97316",
+  overcapacity: "#f97316",
+  low_stock: "#eab308",
+};
+
+/** 3D Pulsing Alarm Beacons for racks with expired SKT, QC block, low stock, or >=90% overcapacity */
+function PulsingAlarmBeacons({
+  racks,
+  onSelectRack,
+}: {
+  racks: TwinRack[];
+  onSelectRack: (r: TwinRack) => void;
+}) {
+  const alarmed = useMemo(() => racks.filter((r) => Boolean(r.alarm_type)), [racks]);
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame(({ clock }) => {
+    if (!groupRef.current) return;
+    const pulse = 0.5 + 0.5 * Math.sin(clock.getElapsedTime() * 5.0);
+    groupRef.current.children.forEach((child) => {
+      const shell = child.getObjectByName("alarm-shell") as THREE.Mesh | undefined;
+      if (shell && shell.material instanceof THREE.MeshStandardMaterial) {
+        shell.material.opacity = 0.14 + pulse * 0.34;
+        shell.material.emissiveIntensity = 0.4 + pulse * 1.4;
+      }
+      const orb = child.getObjectByName("alarm-orb") as THREE.Mesh | undefined;
+      if (orb) {
+        const s = 0.85 + pulse * 0.45;
+        orb.scale.set(s, s, s);
+      }
+    });
+  });
+
+  if (alarmed.length === 0) return null;
+
+  return (
+    <group ref={groupRef}>
+      {alarmed.map((r) => {
+        const col = ALARM_COLORS[r.alarm_type || "expired"] || "#ef4444";
+        const cx = r.x + r.length_m / 2;
+        const cz = r.y + r.depth_m / 2;
+        return (
+          <group
+            key={r.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectRack(r);
+            }}
+          >
+            <mesh name="alarm-shell" position={[cx, r.height_m / 2, cz]}>
+              <boxGeometry args={[r.length_m + 0.16, r.height_m + 0.12, r.depth_m + 0.16]} />
+              <meshStandardMaterial
+                color={col}
+                emissive={col}
+                emissiveIntensity={1.0}
+                transparent
+                opacity={0.3}
+                depthWrite={false}
+              />
+            </mesh>
+            <mesh name="alarm-orb" position={[cx, r.height_m + 0.85, cz]}>
+              <sphereGeometry args={[0.38, 12, 12]} />
+              <meshStandardMaterial color={col} emissive={col} emissiveIntensity={1.6} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
 }
 
 const ZONE_COLORS: Record<string, string> = {
@@ -1198,13 +1284,16 @@ export function WarehouseScene({
             <ZoneOverlays zones={data.zones} selectedZoneId={selectedZoneId} onSelectZone={onSelectZone} />
           )}
           {visibleLayers.racks && (
-            <InstancedRacks
-              racks={data.racks}
-              selectedId={selectedRackId}
-              highlightedRackIds={highlightedRackIds}
-              onSelectRack={onSelectRack}
-              layerMode={layerMode}
-            />
+            <>
+              <InstancedRacks
+                racks={data.racks}
+                selectedId={selectedRackId}
+                highlightedRackIds={highlightedRackIds}
+                onSelectRack={onSelectRack}
+                layerMode={layerMode}
+              />
+              <PulsingAlarmBeacons racks={data.racks} onSelectRack={onSelectRack} />
+            </>
           )}
           {visibleLayers.stations && (
             <>
