@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Package, Plus, Minus, RefreshCw, Trash2, RotateCw, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from "lucide-react";
+import { Package, Plus, Minus, RefreshCw, Trash2, RotateCw, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Copy, ArrowLeftRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,8 @@ export function RackInspector({
   const [productId, setProductId] = useState("");
   const [binId, setBinId] = useState("");
   const [qty, setQty] = useState("50");
+  const [transferMode, setTransferMode] = useState(false);
+  const [targetBinId, setTargetBinId] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
@@ -155,6 +157,48 @@ export function RackInspector({
     onError: (e: unknown) => setErr(e instanceof ApiError ? e.message : tr("Raf silinemedi.", "Failed to delete rack.")),
   });
 
+  const duplicateRack = useMutation({
+    mutationFn: () =>
+      api.post(`/digital-twin/${warehouseId}/racks`, {
+        x: Number(( (rack?.x ?? 2) + (rack?.length_m ?? 3) + 0.35 ).toFixed(2)),
+        y: rack?.y ?? 2,
+        length_m: rack?.length_m ?? 3.0,
+        depth_m: rack?.depth_m ?? 1.2,
+        height_m: rack?.height_m ?? 4.5,
+        shelf_count: 4,
+      }),
+    onSuccess: () => {
+      setErr("");
+      setMsg(tr("Raf yanına çoğaltıldı (3D güncellendi).", "Rack duplicated beside current rack."));
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+      qc.invalidateQueries({ queryKey: ["warehouse-bins", warehouseId] });
+    },
+    onError: (e: unknown) => setErr(e instanceof ApiError ? e.message : tr("Raf çoğaltılamadı.", "Failed to duplicate rack.")),
+  });
+
+  const transferStock = useMutation({
+    mutationFn: () =>
+      api.post("/inventory/transfer", {
+        product_id: productId,
+        from_warehouse_id: warehouseId,
+        from_bin_id: binId,
+        to_warehouse_id: warehouseId,
+        to_bin_id: targetBinId,
+        quantity: Math.max(1, Number(qty) || 1),
+        reason: `3D Map Transfer from ${rack?.code}`,
+      }),
+    onSuccess: () => {
+      setErr("");
+      setTransferMode(false);
+      setMsg(tr(`${qty} adet hedef rafa taşındı.`, `Transferred ${qty} units to target bin.`));
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+      qc.invalidateQueries({ queryKey: ["executive-report"] });
+      qc.invalidateQueries({ queryKey: ["inventory-balances"] });
+      qc.invalidateQueries({ queryKey: ["rack-movements", warehouseId] });
+    },
+    onError: (e: unknown) => setErr(e instanceof ApiError ? e.message : tr("Transfer başarısız.", "Transfer failed.")),
+  });
+
   const statusLabel = (s: string) => {
     if (!isTr) return s;
     const map: Record<string, string> = {
@@ -253,6 +297,17 @@ export function RackInspector({
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-7 border-blue-200 bg-white px-2 text-[11px] text-blue-700 hover:bg-blue-50"
+                disabled={duplicateRack.isPending}
+                onClick={() => duplicateRack.mutate()}
+                title={tr("Aynı rafı yanına kopyala", "Duplicate rack beside this one")}
+              >
+                <Copy className="mr-1 h-3 w-3" />{tr("Çoğalt", "Duplicate")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
                 className="ml-auto h-7 border-red-200 bg-white px-2 text-[11px] text-red-700 hover:bg-red-50"
                 disabled={deleteRack.isPending}
                 onClick={() => deleteRack.mutate()}
@@ -330,6 +385,47 @@ export function RackInspector({
                 {tr("Çıkar", "Remove")}
               </Button>
             </div>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 w-full bg-white text-[11px] text-slate-700"
+              disabled={rack.on_hand <= 0}
+              onClick={() => setTransferMode((v) => !v)}
+            >
+              <ArrowLeftRight className="mr-1.5 h-3 w-3 text-blue-600" />
+              {tr("Başka Rafa Taşı (Transfer)", "Move to Another Bin")}
+            </Button>
+
+            {transferMode && (
+              <div className="space-y-1.5 rounded-md border border-blue-200 bg-white p-2">
+                <Select value={targetBinId} onValueChange={setTargetBinId}>
+                  <SelectTrigger className="h-7 text-xs">
+                    <SelectValue placeholder={tr("Hedef raf gözü seçin...", "Select target bin...")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allBins
+                      .filter((b) => b.id !== binId)
+                      .slice(0, 60)
+                      .map((b) => (
+                        <SelectItem key={b.id} value={b.id}>
+                          {b.code}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 w-full text-xs"
+                  disabled={transferStock.isPending || !targetBinId || !productId || !binId}
+                  onClick={() => transferStock.mutate()}
+                >
+                  {transferStock.isPending ? tr("Taşınıyor...", "Moving...") : tr("Transferi Onayla", "Confirm Transfer")}
+                </Button>
+              </div>
+            )}
 
             {msg && <p className="rounded bg-emerald-100 px-2 py-1 text-[11px] text-emerald-800">{msg}</p>}
             {err && <p className="rounded bg-red-100 px-2 py-1 text-[11px] text-red-700">{err}</p>}

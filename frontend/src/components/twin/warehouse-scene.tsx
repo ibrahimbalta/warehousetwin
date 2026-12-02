@@ -377,117 +377,51 @@ function WarehouseExterior({
 
   return (
     <group>
-      {/* Surrounding campus ground */}
+      {/* Clean DexoryView / SKUSavvy Studio Backdrop Ground */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.06, cz]} receiveShadow>
-        <planeGeometry args={[length + 46, width + 46]} />
-        <meshStandardMaterial color={groundColor} roughness={0.95} />
+        <planeGeometry args={[length + 60, width + 60]} />
+        <meshStandardMaterial color={lightMode ? "#f1f5f9" : "#060a14"} roughness={0.95} />
       </mesh>
 
-      {/* Asphalt road & truck yard in front of docks */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.04, -9]} receiveShadow>
-        <planeGeometry args={[length + 28, 14]} />
-        <meshStandardMaterial color={asphaltColor} roughness={0.85} />
-      </mesh>
-      {/* Parking lot on right side */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[length + 10, -0.04, cz]} receiveShadow>
-        <planeGeometry args={[14, width + 4]} />
-        <meshStandardMaterial color={parkingColor} roughness={0.85} />
-      </mesh>
-      {/* Parking lane markings */}
-      {[0, 1, 2, 3, 4].map((i) => (
-        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[length + 10, -0.02, 5 + i * 5]}>
-          <planeGeometry args={[8, 0.18]} />
-          <meshStandardMaterial color={laneColor} />
-        </mesh>
-      ))}
-
-      {/* Minimalist Architectural Landscaping Trees (Daylight Campus Feel) */}
-      {[-6, length + 19].map((tx, ti) =>
-        [-10, width * 0.25, width * 0.65, width + 4].map((tz, tzi) => (
-          <group key={`tree-${ti}-${tzi}`} position={[tx, 0, tz]}>
-            <mesh position={[0, 0.9, 0]} castShadow>
-              <cylinderGeometry args={[0.18, 0.24, 1.8, 8]} />
-              <meshStandardMaterial color={lightMode ? "#78716c" : "#334155"} roughness={0.9} />
-            </mesh>
-            <mesh position={[0, 2.7, 0]} castShadow>
-              <coneGeometry args={[1.3, 3.0, 10]} />
-              <meshStandardMaterial color={lightMode ? "#65a30d" : "#1e3a2f"} roughness={0.85} />
-            </mesh>
-          </group>
-        ))
-      )}
-
-      {/* Warehouse interior concrete floor */}
+      {/* Crisp Architectural Warehouse Concrete Floor Slab */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.01, cz]} receiveShadow>
-        <planeGeometry args={[length + 1, width + 1]} />
-        <meshStandardMaterial color={floorColor} roughness={0.75} />
+        <planeGeometry args={[length + 0.6, width + 0.6]} />
+        <meshStandardMaterial color={floorColor} roughness={0.82} />
       </mesh>
 
-      {/* 3 Loading Dock Bays & Parked Freight Trucks */}
-      {[0.16, 0.48, 0.82].map((frac, idx) => {
+      {/* Clean Minimal Dock Gate Floor Markers (No Toy Trucks, No Cartoon Trees) */}
+      {[0.2, 0.5, 0.8].map((frac, idx) => {
         const tx = frac * length;
         return (
-          <group key={idx} position={[tx, 0, -0.2]}>
-            {/* Dock door frame */}
-            <mesh position={[0, 2.2, 0]}>
-              <boxGeometry args={[3.6, 4.4, 0.4]} />
-              <meshStandardMaterial color="#0f172a" />
+          <group key={idx} position={[tx, 0.01, -0.15]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[3.4, 0.7]} />
+              <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.7} />
             </mesh>
-            {/* Dock safety yellow stripe */}
-            <mesh position={[0, 0.15, -0.4]}>
-              <boxGeometry args={[4.0, 0.3, 0.6]} />
-              <meshStandardMaterial color="#eab308" />
+            <mesh position={[0, 0.02, -0.35]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[3.4, 0.12]} />
+              <meshStandardMaterial color="#3b82f6" />
             </mesh>
-            {/* Freight Truck (Trailer + Cab) */}
-            <group position={[0, 0, -5.8]}>
-              <mesh position={[0, 2.1, 0]} castShadow receiveShadow>
-                <boxGeometry args={[2.6, 3.0, 7.6]} />
-                <meshStandardMaterial color={idx === 1 ? "#e2e8f0" : "#cbd5e1"} roughness={0.5} />
-              </mesh>
-              <mesh position={[0, 1.5, -5.1]} castShadow>
-                <boxGeometry args={[2.4, 2.3, 2.4]} />
-                <meshStandardMaterial color={idx === 0 ? "#2563eb" : idx === 1 ? "#0ea5e9" : "#334155"} roughness={0.4} metalness={0.3} />
-              </mesh>
-              {/* Wheels */}
-              {[-2.5, 2.2, -5.0].map((wz, wi) => (
-                <mesh key={wi} position={[0, 0.55, wz]} rotation={[0, 0, Math.PI / 2]}>
-                  <cylinderGeometry args={[0.55, 0.55, 2.8, 12]} />
-                  <meshStandardMaterial color="#0f172a" />
-                </mesh>
-              ))}
-            </group>
           </group>
         );
       })}
 
-      {/* Perimeter Streetlights */}
-      {[-4, length + 4].map((lx, xi) =>
-        [-14, cz, width + 6].map((lz, zi) => (
-          <group key={`${xi}-${zi}`} position={[lx, 0, lz]}>
-            <mesh position={[0, 4.5, 0]}>
-              <cylinderGeometry args={[0.12, 0.18, 9, 8]} />
-              <meshStandardMaterial color="#475569" metalness={0.6} />
-            </mesh>
-            <mesh position={[0, 9.0, 0]}>
-              <sphereGeometry args={[0.35, 10, 10]} />
-              <meshStandardMaterial color="#e0f2fe" emissive="#38bdf8" emissiveIntensity={1.2} />
-            </mesh>
-          </group>
-        ))
-      )}
-
-      {/* Low perimeter curb always visible */}
-      <mesh position={[cx, 0.4, width + 0.3]}>
-        <boxGeometry args={[length + 0.8, 0.8, 0.5]} />
-        <meshStandardMaterial color={wallColor} />
+      {/* Sleek Architectural Low Perimeter Frame */}
+      <mesh position={[cx, 0.16, width + 0.2]}>
+        <boxGeometry args={[length + 0.6, 0.32, 0.22]} />
+        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.6} />
       </mesh>
-      <mesh position={[-0.3, 0.4, cz]}>
-        <boxGeometry args={[0.5, 0.8, width + 0.8]} />
-        <meshStandardMaterial color={wallColor} />
+      <mesh position={[cx, 0.16, -0.2]}>
+        <boxGeometry args={[length + 0.6, 0.32, 0.22]} />
+        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.6} />
       </mesh>
-      <mesh position={[length + 0.3, 0.4, cz]}>
-        <boxGeometry args={[0.5, 0.8, width + 0.8]} />
-        <meshStandardMaterial color={wallColor} />
+      <mesh position={[-0.2, 0.16, cz]}>
+        <boxGeometry args={[0.22, 0.32, width + 0.6]} />
+        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.6} />
+      </mesh>
+      <mesh position={[length + 0.2, 0.16, cz]}>
+        <boxGeometry args={[0.22, 0.32, width + 0.6]} />
+        <meshStandardMaterial color={lightMode ? "#cbd5e1" : "#334155"} roughness={0.6} />
       </mesh>
 
       {/* Full Architectural Building Shell & Brand Signboard (Exterior Mode) */}
@@ -1407,26 +1341,7 @@ export function WarehouseScene({
               <PulsingAlarmBeacons racks={data.racks} onSelectRack={onSelectRack} />
             </>
           )}
-          {visibleLayers.stations && (
-            <>
-              <OperationalStations
-                length={wh.length_m}
-                width={wh.width_m}
-                activeStageIndex={journeyStageIndex}
-                onSelectStage={(s) => onSelectStage?.(s)}
-                lightMode={lightMode}
-              />
-              <PackageJourneyParcel
-                length={wh.length_m}
-                width={wh.width_m}
-                stageIndex={journeyStageIndex}
-                playing={journeyPlaying}
-                speed={journeySpeed}
-                onAdvanceStage={(n) => onAdvanceStage?.(n)}
-                parcelPosRef={parcelPosRef}
-              />
-            </>
-          )}
+          {/* Clean DexoryView / SKUSavvy mode: no fake neon stage rings or spinning demo parcels */}
           {visibleLayers.equipment && (
             <>
               <Forklifts items={data.forklifts || []} />

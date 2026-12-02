@@ -17,33 +17,33 @@ import { BayTwinLogo } from "@/components/brand/baytwin-logo";
 const NAV_ITEMS = [
   { key: "nav.overview", href: "/dashboard", icon: LayoutDashboard, essential: true },
   { key: "nav.digitalTwin", href: "/digital-twin", icon: Box, essential: true },
+  { key: "nav.inventory", href: "/inventory", icon: Package, essential: true },
+  { key: "nav.orders", href: "/orders", icon: ShoppingCart, essential: true },
   { key: "nav.scanner", href: "/scanner", icon: ScanBarcode, essential: true },
+  { key: "nav.integrations", href: "/integrations", icon: Plug, essential: true },
+  { key: "nav.settings", href: "/settings", icon: Settings, essential: true },
+  { key: "nav.products", href: "/products", icon: Boxes, essential: false },
+  { key: "nav.warehouses", href: "/warehouses", icon: Warehouse, essential: false },
   { key: "nav.wmsOps", href: "/wms-operations", icon: ClipboardCheck, essential: false },
   { key: "nav.workOrders", href: "/work-orders", icon: Wrench, essential: false },
-  { key: "nav.warehouses", href: "/warehouses", icon: Warehouse, essential: true },
-  { key: "nav.inventory", href: "/inventory", icon: Package, essential: true },
-  { key: "nav.products", href: "/products", icon: Boxes, essential: true },
   { key: "nav.locations", href: "/locations", icon: MapPin, essential: false },
-  { key: "nav.orders", href: "/orders", icon: ShoppingCart, essential: true },
   { key: "nav.inbound", href: "/inbound", icon: ArrowDownToLine, essential: false },
   { key: "nav.outbound", href: "/outbound", icon: ArrowUpFromLine, essential: false },
   { key: "nav.pickPack", href: "/pick-pack", icon: PackageCheck, essential: false },
-  { key: "nav.aiAssistant", href: "/ai-assistant", icon: Bot, essential: true },
+  { key: "nav.aiAssistant", href: "/ai-assistant", icon: Bot, essential: false },
   { key: "nav.aiIntelligence", href: "/ai-intelligence", icon: Brain, essential: false },
   { key: "nav.simulation", href: "/simulation", icon: FlaskConical, essential: false },
   { key: "nav.analytics", href: "/analytics", icon: BarChart3, essential: false },
-  { key: "nav.integrations", href: "/integrations", icon: Plug, essential: false },
   { key: "nav.iot", href: "/iot", icon: Cpu, essential: false },
   { key: "nav.reports", href: "/reports", icon: FileText, essential: false },
   { key: "nav.team", href: "/team", icon: Users, essential: false },
   { key: "nav.billing", href: "/billing", icon: CreditCard, essential: false },
   { key: "nav.notifications", href: "/notifications", icon: Bell, essential: false },
-  { key: "nav.settings", href: "/settings", icon: Settings, essential: true },
 ];
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
-  const [workspaceMode, setWorkspaceMode] = useState<"simple" | "pro">("pro");
+  const [workspaceMode, setWorkspaceMode] = useState<"simple" | "pro">("simple");
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
   const t = useT();
@@ -51,7 +51,7 @@ export function Sidebar() {
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("baytwin_workspace_mode");
+      const saved = window.localStorage.getItem("baytwin_sidebar_v2");
       if (saved === "simple" || saved === "pro") setWorkspaceMode(saved);
     } catch {
       // ignore storage errors
@@ -61,7 +61,7 @@ export function Sidebar() {
   const handleModeChange = (mode: "simple" | "pro") => {
     setWorkspaceMode(mode);
     try {
-      window.localStorage.setItem("baytwin_workspace_mode", mode);
+      window.localStorage.setItem("baytwin_sidebar_v2", mode);
     } catch {
       // ignore storage errors
     }
@@ -97,9 +97,9 @@ export function Sidebar() {
                 "rounded-md py-1 transition",
                 workspaceMode === "simple" ? "bg-zinc-950 text-white shadow-sm" : "text-zinc-600 hover:text-zinc-950"
               )}
-              title={isTr ? "Küçük ve orta ölçekli depolar için sade 9 modül" : "Clean 9-module mode for small & medium warehouses"}
+              title={isTr ? "Sade ve hızlı kullanım için 7 temel ekran" : "Clean 7-module mode"}
             >
-              {isTr ? "Kolay (KOBİ)" : "Simple (SMB)"}
+              {isTr ? "Sade" : "Simple"}
             </button>
             <button
               type="button"
@@ -108,9 +108,9 @@ export function Sidebar() {
                 "rounded-md py-1 transition",
                 workspaceMode === "pro" ? "bg-zinc-950 text-white shadow-sm" : "text-zinc-600 hover:text-zinc-950"
               )}
-              title={isTr ? "Büyük depolar ve 3PL için tüm 24 kurumsal modül" : "All 24 enterprise modules for large & 3PL warehouses"}
+              title={isTr ? "Tüm kurumsal WMS ve analitik modülleri" : "All enterprise WMS & analytics modules"}
             >
-              {isTr ? "Kurumsal (Pro)" : "Enterprise"}
+              {isTr ? "Tümü (Pro)" : "All (Pro)"}
             </button>
           </div>
         </div>
