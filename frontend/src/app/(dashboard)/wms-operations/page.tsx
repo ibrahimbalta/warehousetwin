@@ -12,6 +12,8 @@ import {
   XCircle,
   AlertTriangle,
   PackageCheck,
+  Route,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,7 +26,7 @@ import { api, ApiError } from "@/lib/api";
 import { useLocaleStore } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
 
-type TabKey = "cycle-counts" | "fefo" | "transfers" | "approvals";
+type TabKey = "cycle-counts" | "fefo" | "transfers" | "approvals" | "wave" | "ewaybill";
 
 interface WarehouseOpt { id: string; name: string; code: string }
 interface ProductOpt { id: string; sku: string; name: string }
@@ -89,6 +91,65 @@ export default function WmsOperationsPage() {
   const [tab, setTab] = useState<TabKey>("cycle-counts");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  // Wave Picking state
+  const [waveWhId, setWaveWhId] = useState("");
+  const [waveResult, setWaveResult] = useState<{
+    wave_number: string;
+    orders_included: string[];
+    total_units: number;
+    stops: { sequence: number; bin_code: string; sku: string; product_name: string; pick_qty: number; batch_number?: string | null; expires_on?: string | null; orders: string[] }[];
+  } | null>(null);
+
+  // e-Waybill (e-İrsaliye) Fast Receive state
+  const [ewbWhId, setEwbWhId] = useState("");
+  const [ewbNo, setEwbNo] = useState("IRS2026000001");
+  const [ewbSupplier, setEwbSupplier] = useState("");
+  const [ewbLinesText, setEwbLinesText] = useState("BOTTLE500, 20");
+  const [ewbResult, setEwbResult] = useState<{
+    waybill_no: string;
+    received_count: number;
+    unmatched_skus: string[];
+    putaway_plan: { sku: string; product_name: string; quantity: number; suggested_bin_code: string }[];
+  } | null>(null);
+
+  const runWavePick = useMutation({
+    mutationFn: (whId: string) => api.post<NonNullable<typeof waveResult>>("/wms/wave-pick", { warehouse_id: whId }),
+    onSuccess: (res) => {
+      setWaveResult(res);
+      setError("");
+      setNotice(t(`${res.wave_number} dalgası oluşturuldu (${res.stops.length} durak)`, `Wave ${res.wave_number} generated (${res.stops.length} stops)`));
+    },
+    onError: (e) => setError(e instanceof ApiError ? e.message : "Wave pick failed"),
+  });
+
+  const runEWaybill = useMutation({
+    mutationFn: () => {
+      const parsedLines = ewbLinesText
+        .split("\n")
+        .map((r) => r.trim())
+        .filter(Boolean)
+        .map((r) => {
+          const [sku, qtyStr, batch] = r.split(/[,;\t]+/).map((s) => s.trim());
+          return { sku, quantity: Number(qtyStr) || 1, batch_number: batch || undefined };
+        });
+      return api.post<NonNullable<typeof ewbResult>>("/wms/e-waybill-receive", {
+        warehouse_id: ewbWhId || warehouses[0]?.id || "",
+        waybill_no: ewbNo,
+        supplier_name: ewbSupplier || undefined,
+        lines: parsedLines,
+        auto_receive: true,
+      });
+    },
+    onSuccess: (res) => {
+      setEwbResult(res);
+      setError("");
+      setNotice(t(`e-İrsaliye ${res.waybill_no} kabul edildi (${res.received_count} satır rafa işlendi)`, `e-Waybill ${res.waybill_no} received (${res.received_count} lines)`));
+      qc.invalidateQueries({ queryKey: ["digital-twin"] });
+      qc.invalidateQueries({ queryKey: ["inventory-balances"] });
+    },
+    onError: (e) => setError(e instanceof ApiError ? e.message : "e-Waybill receive failed"),
+  });
 
   const ccStatusLabel = (s: string) => {
     if (!isTr) return s;
@@ -382,6 +443,8 @@ export default function WmsOperationsPage() {
           [
             ["cycle-counts", t("Periyodik Sayımlar", "Cycle Counts"), ClipboardCheck],
             ["fefo", t("FEFO ve SKT Partileri", "FEFO & Expiry Batches"), CalendarClock],
+            ["wave", t("Dalga Toplama (E-Ticaret)", "Wave Picking"), Route],
+            ["ewaybill", t("e-İrsaliye Hızlı Kabul", "e-Waybill Receive"), FileSpreadsheet],
             ["transfers", t("Yoldaki Transferler", "In-Transit Transfers"), Truck],
             ["approvals", t("Onay Kuyruğu", "Approval Queue"), ShieldCheck],
           ] as const
@@ -854,6 +917,143 @@ export default function WmsOperationsPage() {
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {/* TAB 5: E-COMMERCE WAVE PICKING */}
+      {tab === "wave" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Route className="h-4 w-4 text-blue-600" />
+              {t("Toplu Dalga Toplama (Wave Picking — Koridor & FEFO Sıralı)", "Batch Wave Picking (Corridor & FEFO Sorted)")}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-64">
+                <label className="mb-1 block text-xs font-medium text-slate-600">{t("Depo Seç", "Select Warehouse")}</label>
+                <Select value={waveWhId || warehouses[0]?.id || ""} onValueChange={setWaveWhId}>
+                  <SelectTrigger><SelectValue placeholder={t("Depo seçin", "Choose warehouse")} /></SelectTrigger>
+                  <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <Button
+                disabled={runWavePick.isPending || (!waveWhId && !warehouses[0]?.id)}
+                onClick={() => runWavePick.mutate(waveWhId || warehouses[0]?.id || "")}
+              >
+                <Route className="mr-2 h-4 w-4" />
+                {runWavePick.isPending ? t("Hesaplanıyor...", "Generating...") : t("Açık Siparişlerden Dalga Oluştur", "Generate Wave from Open Orders")}
+              </Button>
+            </div>
+            {waveResult && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Badge>{waveResult.wave_number}</Badge>
+                  <Badge variant="outline">{waveResult.orders_included.length} {t("sipariş", "orders")}</Badge>
+                  <Badge variant="success">{waveResult.total_units} {t("toplam adet", "total units")}</Badge>
+                </div>
+                {waveResult.stops.length === 0 ? (
+                  <p className="text-sm text-slate-500">{t("Bu depoda toplanacak açık çıkış siparişi bulunamadı.", "No open outbound orders to pick in this warehouse.")}</p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>#</TableHead>
+                        <TableHead>{t("Raf / Göz", "Bin")}</TableHead>
+                        <TableHead>SKU</TableHead>
+                        <TableHead>{t("Ürün", "Product")}</TableHead>
+                        <TableHead>{t("Toplanacak", "Pick Qty")}</TableHead>
+                        <TableHead>{t("Parti / SKT", "Batch / Expiry")}</TableHead>
+                        <TableHead>{t("Siparişler", "Orders")}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {waveResult.stops.map((st) => (
+                        <TableRow key={`${st.sequence}-${st.bin_code}`}>
+                          <TableCell className="font-bold">{st.sequence}</TableCell>
+                          <TableCell className="font-mono font-semibold text-blue-700">{st.bin_code}</TableCell>
+                          <TableCell className="font-mono">{st.sku}</TableCell>
+                          <TableCell>{st.product_name}</TableCell>
+                          <TableCell className="font-bold">{st.pick_qty}</TableCell>
+                          <TableCell className="text-xs">{st.batch_number || "—"} {st.expires_on ? `(${st.expires_on})` : ""}</TableCell>
+                          <TableCell className="text-xs">{st.orders.join(", ")}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* TAB 6: GİB e-İRSALİYE FAST RECEIVING */}
+      {tab === "ewaybill" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+              {t("GİB e-İrsaliye Hızlı Mal Kabul & Otomatik Raf Önerisi", "e-Waybill Fast Receiving & Auto Putaway")}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">{t("Hedef Depo", "Target Warehouse")}</label>
+                <Select value={ewbWhId || warehouses[0]?.id || ""} onValueChange={setEwbWhId}>
+                  <SelectTrigger><SelectValue placeholder={t("Depo seçin", "Select warehouse")} /></SelectTrigger>
+                  <SelectContent>{warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">{t("e-İrsaliye No", "Waybill No")}</label>
+                <Input value={ewbNo} onChange={(e) => setEwbNo(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">{t("Tedarikçi (Opsiyonel)", "Supplier (Optional)")}</label>
+                <Input value={ewbSupplier} onChange={(e) => setEwbSupplier(e.target.value)} placeholder="Anadolu Tedarik A.Ş." />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                {t("İrsaliye Satırları (Her satır: SKU, Miktar, Opsiyonel Parti)", "Waybill Lines (Each line: SKU, Qty, Optional Batch)")}
+              </label>
+              <textarea
+                rows={4}
+                value={ewbLinesText}
+                onChange={(e) => setEwbLinesText(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 p-2.5 font-mono text-xs"
+              />
+            </div>
+            <Button
+              disabled={runEWaybill.isPending || (!ewbWhId && !warehouses[0]?.id)}
+              onClick={() => {
+                if (!ewbWhId && warehouses[0]?.id) setEwbWhId(warehouses[0].id);
+                runEWaybill.mutate();
+              }}
+            >
+              <PackageCheck className="mr-2 h-4 w-4" />
+              {runEWaybill.isPending ? t("Kabul Ediliyor...", "Receiving...") : t("Mal Kabulü Yap ve Raflara Yerleştir", "Receive & Auto-Putaway")}
+            </Button>
+            {ewbResult && (
+              <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs">
+                <p className="font-semibold text-emerald-900">
+                  {t(`İrsaliye ${ewbResult.waybill_no}: ${ewbResult.received_count} satır stoğa ve 3D raflara işlendi.`, `Waybill ${ewbResult.waybill_no}: ${ewbResult.received_count} lines received.`)}
+                </p>
+                {ewbResult.unmatched_skus.length > 0 && (
+                  <p className="text-amber-700">{t("Eşleşmeyen SKU:", "Unmatched SKUs:")} {ewbResult.unmatched_skus.join(", ")}</p>
+                )}
+                {ewbResult.putaway_plan.map((p, i) => (
+                  <div key={i} className="flex items-center justify-between rounded bg-white px-2.5 py-1.5">
+                    <span><b className="font-mono">{p.sku}</b> — {p.product_name} (+{p.quantity})</span>
+                    <Badge variant="outline" className="font-mono">→ {p.suggested_bin_code}</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
     </div>
   );

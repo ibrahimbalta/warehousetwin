@@ -1,9 +1,10 @@
 "use client";
-import React from "react";
-import { Printer, Download, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Clock, CheckCircle2, FileText } from "lucide-react";
+import React, { useState } from "react";
+import { Printer, Download, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Clock, CheckCircle2, FileText, MessageCircle, Copy, Mail, Check, Share2, Calculator } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { api } from "@/lib/api";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/utils";
 
 export interface ExecutiveReportData {
@@ -47,7 +48,57 @@ export function ExecutiveReportDialog({
   report: ExecutiveReportData | null | undefined;
   isTr: boolean;
 }) {
+  const [copied, setCopied] = useState(false);
+  const [shareMsg, setShareMsg] = useState("");
+  const [billing, setBilling] = useState<{ occupied_pallets: number; total_pallet_days: number; total_billable_amount: number; currency: string } | null>(null);
   if (!report) return null;
+
+  const generateShareLink = async () => {
+    try {
+      const res = await api.post<{ token: string; api_path: string; expires_at: string }>(`/digital-twin/${report.warehouse.id}/share-link?expires_in_hours=72`);
+      const fullUrl = `${process.env.NEXT_PUBLIC_API_URL || window.location.origin}${res.api_path}`;
+      await navigator.clipboard.writeText(fullUrl);
+      setShareMsg(isTr ? "72 saatlik salt okunur müşteri linki kopyalandı!" : "72h read-only customer link copied!");
+      setTimeout(() => setShareMsg(""), 4000);
+    } catch {
+      setShareMsg(isTr ? "Paylaşım linki oluşturulamadı." : "Could not generate share link.");
+    }
+  };
+
+  const loadStorageBilling = async () => {
+    try {
+      const res = await api.get<{ occupied_pallets: number; total_pallet_days: number; total_billable_amount: number; currency: string }>(
+        `/digital-twin/${report.warehouse.id}/storage-billing?days=30&daily_pallet_rate=120`
+      );
+      setBilling(res);
+    } catch {
+      /* noop */
+    }
+  };
+
+  const buildBriefText = () =>
+    isTr
+      ? `📦 BayTwin Günlük Depo Özeti — ${report.warehouse.name}\n• Doluluk: %${report.warehouse.utilization_pct} (${formatNumber(report.warehouse.total_on_hand)} adet / ${report.warehouse.total_racks} raf)\n• Stok Değeri: ${formatCurrency(report.warehouse.total_stock_value)}\n• Son 7 Gün: +${formatNumber(report.summary.inbound_7d_qty)} giren / -${formatNumber(report.summary.outbound_7d_qty)} çıkan\n• Kritik Azalan: ${report.summary.low_stock_count} ürün\n• SKT Riski: ${report.summary.expiry_risk_count} parti\n• Uzun Süredir Duran (30g+): ${report.summary.slow_moving_count} ürün`
+      : `📦 BayTwin Daily Warehouse Brief — ${report.warehouse.name}\n• Occupancy: ${report.warehouse.utilization_pct}% (${formatNumber(report.warehouse.total_on_hand)} units / ${report.warehouse.total_racks} racks)\n• Stock Value: ${formatCurrency(report.warehouse.total_stock_value)}\n• Last 7d: +${formatNumber(report.summary.inbound_7d_qty)} in / -${formatNumber(report.summary.outbound_7d_qty)} out\n• Low Stock: ${report.summary.low_stock_count} SKUs\n• Expiry Risk: ${report.summary.expiry_risk_count} batches\n• Slow-Moving (30d+): ${report.summary.slow_moving_count} SKUs`;
+
+  const shareWhatsApp = () => {
+    window.open(`https://wa.me/?text=${encodeURIComponent(buildBriefText())}`, "_blank", "noopener,noreferrer");
+  };
+
+  const shareEmail = () => {
+    const subj = isTr ? `BayTwin Depo Özeti — ${report.warehouse.name}` : `BayTwin Warehouse Brief — ${report.warehouse.name}`;
+    window.location.href = `mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(buildBriefText())}`;
+  };
+
+  const copyBrief = async () => {
+    try {
+      await navigator.clipboard.writeText(buildBriefText());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      /* noop */
+    }
+  };
 
   const exportCsv = () => {
     const lines = [
@@ -133,10 +184,22 @@ export function ExecutiveReportDialog({
                 {report.warehouse.name} ({report.warehouse.code}) · {formatDate(report.generated_at)}
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              <Button size="sm" variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" onClick={shareWhatsApp}>
+                <MessageCircle className="mr-1.5 h-3.5 w-3.5" />
+                {isTr ? "WhatsApp Özeti" : "WhatsApp"}
+              </Button>
+              <Button size="sm" variant="outline" onClick={copyBrief}>
+                {copied ? <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-600" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />}
+                {copied ? (isTr ? "Kopyalandı" : "Copied") : (isTr ? "Kopyala" : "Copy")}
+              </Button>
+              <Button size="sm" variant="outline" onClick={shareEmail}>
+                <Mail className="mr-1.5 h-3.5 w-3.5" />
+                {isTr ? "E-Posta" : "Email"}
+              </Button>
               <Button size="sm" variant="outline" onClick={exportCsv}>
                 <Download className="mr-1.5 h-3.5 w-3.5" />
-                {isTr ? "Excel / CSV İndir" : "Export CSV"}
+                {isTr ? "Excel / CSV" : "Export CSV"}
               </Button>
               <Button size="sm" onClick={printReport}>
                 <Printer className="mr-1.5 h-3.5 w-3.5" />
@@ -241,6 +304,36 @@ export function ExecutiveReportDialog({
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+          {/* 3PL Storage Billing & Customer Read-Only Share Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
+            <div className="space-y-0.5">
+              <p className="font-bold text-indigo-950">
+                {isTr ? "3PL Palet/Gün Hakediş & Müşteri Paylaşımı" : "3PL Pallet-Day Billing & Customer Share"}
+              </p>
+              {billing ? (
+                <p className="text-[11px] text-indigo-800">
+                  {isTr
+                    ? `30 gün · ${billing.occupied_pallets} dolu palet gözü (${billing.total_pallet_days} palet/gün) = `
+                    : `30d · ${billing.occupied_pallets} occupied pallets (${billing.total_pallet_days} pallet-days) = `}
+                  <b>{formatCurrency(billing.total_billable_amount)}</b>
+                </p>
+              ) : (
+                <p className="text-[11px] text-indigo-700">
+                  {shareMsg || (isTr ? "Müşterinize 72 saatlik salt okunur depo durumu linki veya 30 günlük palet hakedişi oluşturun." : "Create a 72h read-only customer status link or 30-day pallet billing summary.")}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Button size="sm" variant="outline" className="h-7 bg-white text-[11px]" onClick={loadStorageBilling}>
+                <Calculator className="mr-1 h-3.5 w-3.5 text-indigo-600" />
+                {isTr ? "30g Palet Hakedişi" : "30d Pallet Billing"}
+              </Button>
+              <Button size="sm" variant="outline" className="h-7 bg-white text-[11px]" onClick={generateShareLink}>
+                <Share2 className="mr-1 h-3.5 w-3.5 text-indigo-600" />
+                {isTr ? "Müşteri Linki Kopyala" : "Copy Read-Only Link"}
+              </Button>
             </div>
           </div>
         </div>

@@ -4,7 +4,7 @@ Unified Approval Queue, ABC Analysis, and Dead Stock Report."""
 from __future__ import annotations
 
 import secrets
-from datetime import timedelta
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -466,3 +466,229 @@ def get_dead_stock_report(
                 }
             )
     return {"lookback_days": days, "dead_stock_count": len(dead), "total_tied_capital_usd": round(sum(d["tied_capital_usd"] for d in dead), 2), "items": dead}
+
+
+# ========= E-COMMERCE WAVE PICKING (DALGA TOPLAMA) =========
+class WavePickRequest(BaseModel):
+    warehouse_id: str
+    order_ids: list[str] = Field(default_factory=list)
+
+
+@router.post("/wave-pick")
+def generate_wave_pick_plan(
+    payload: WavePickRequest,
+    ctx: TenantContext = Depends(require("orders:read")),
+    db: Session = Depends(get_db),
+):
+    """Batch multiple outbound orders into a single FEFO-aware, corridor-sorted picking wave."""
+    ensure_warehouse_access(db, ctx.org_id, payload.warehouse_id, ctx.warehouse_scope)
+    stmt = select(Order).where(
+        Order.organization_id == ctx.org_id,
+        Order.warehouse_id == payload.warehouse_id,
+        Order.order_type == "outbound",
+        Order.status.in_(["open", "confirmed", "picking"]),
+    )
+    if payload.order_ids:
+        stmt = stmt.where(Order.id.in_(payload.order_ids))
+    orders = db.scalars(stmt.order_by(Order.created_at.asc()).limit(50)).all()
+    if not orders:
+        return {
+            "wave_number": f"WAVE-{secrets.token_hex(2).upper()}",
+            "warehouse_id": payload.warehouse_id,
+            "orders_included": [],
+            "total_units": 0.0,
+            "stops": [],
+        }
+
+    order_map = {o.id: o.order_number for o in orders}
+    lines = db.scalars(
+        select(OrderLine).where(OrderLine.organization_id == ctx.org_id, OrderLine.order_id.in_(list(order_map.keys())))
+    ).all()
+
+    demand_by_prod: dict[str, dict] = {}
+    for ln in lines:
+        rem = max(0.0, float(ln.quantity) - float(getattr(ln, "picked_quantity", 0.0) or 0.0))
+        if rem <= 0:
+            continue
+        entry = demand_by_prod.setdefault(ln.product_id, {"qty": 0.0, "orders": set()})
+        entry["qty"] += rem
+        entry["orders"].add(order_map[ln.order_id])
+
+    prod_ids = list(demand_by_prod.keys())
+    prods = {p.id: p for p in db.scalars(select(Product).where(Product.id.in_(prod_ids))).all()} if prod_ids else {}
+
+    stops: list[dict] = []
+    for pid, info in demand_by_prod.items():
+        prod = prods.get(pid)
+        if not prod:
+            continue
+        needed = info["qty"]
+        bal_rows = db.execute(
+            select(InventoryBalance, Bin, Batch)
+            .join(Bin, Bin.id == InventoryBalance.bin_id)
+            .outerjoin(Batch, Batch.id == InventoryBalance.batch_id)
+            .where(
+                InventoryBalance.organization_id == ctx.org_id,
+                InventoryBalance.warehouse_id == payload.warehouse_id,
+                InventoryBalance.product_id == pid,
+                InventoryBalance.quantity_on_hand > 0,
+            )
+            .order_by(Batch.expires_on.asc().nullslast(), Bin.code.asc())
+        ).all()
+        for bal, b, batch in bal_rows:
+            if needed <= 0:
+                break
+            if batch and getattr(batch, "quality_status", None) == "blocked":
+                continue
+            avail = float(bal.quantity_available)
+            if avail <= 0:
+                continue
+            take = min(needed, avail)
+            needed -= take
+            stops.append(
+                {
+                    "bin_id": b.id,
+                    "bin_code": b.code,
+                    "product_id": pid,
+                    "sku": prod.sku,
+                    "product_name": prod.name,
+                    "pick_qty": round(take, 2),
+                    "batch_number": batch.batch_number if batch else None,
+                    "expires_on": batch.expires_on.isoformat() if batch and batch.expires_on else None,
+                    "orders": sorted(info["orders"]),
+                }
+            )
+
+    # Sort stops by bin code so picker walks aisles in linear order
+    stops.sort(key=lambda s: s["bin_code"])
+    for idx, st in enumerate(stops, start=1):
+        st["sequence"] = idx
+
+    return {
+        "wave_number": f"WAVE-{secrets.token_hex(3).upper()}",
+        "warehouse_id": payload.warehouse_id,
+        "orders_included": list(order_map.values()),
+        "total_units": round(sum(s["pick_qty"] for s in stops), 2),
+        "stops": stops,
+    }
+
+
+# ========= TURKEY GIB E-WAYBILL (e-İRSALİYE) FAST RECEIVING =========
+class EWaybillLine(BaseModel):
+    sku: str = Field(min_length=1, max_length=120)
+    quantity: float = Field(gt=0)
+    batch_number: str | None = None
+    expires_on: date | None = None
+
+
+class EWaybillReceiveRequest(BaseModel):
+    warehouse_id: str
+    waybill_no: str = Field(min_length=2, max_length=80)
+    supplier_name: str | None = None
+    lines: list[EWaybillLine] = Field(min_length=1, max_length=200)
+    auto_receive: bool = True
+
+
+@router.post("/e-waybill-receive", status_code=status.HTTP_201_CREATED)
+def receive_e_waybill(
+    payload: EWaybillReceiveRequest,
+    ctx: TenantContext = Depends(require("inventory:write")),
+    db: Session = Depends(get_db),
+):
+    """Fast receiving from Turkish GİB e-İrsaliye lines with automatic putaway bin suggestion."""
+    ensure_warehouse_access(db, ctx.org_id, payload.warehouse_id, ctx.warehouse_scope)
+    all_bins = db.scalars(
+        select(Bin).where(Bin.organization_id == ctx.org_id, Bin.warehouse_id == payload.warehouse_id, Bin.is_active.is_(True)).order_by(Bin.code.asc())
+    ).all()
+    if not all_bins:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Warehouse has no active bins for putaway")
+
+    used_bin_ids = set(
+        db.scalars(
+            select(InventoryBalance.bin_id).where(
+                InventoryBalance.organization_id == ctx.org_id,
+                InventoryBalance.warehouse_id == payload.warehouse_id,
+                InventoryBalance.quantity_on_hand > 0,
+            )
+        ).all()
+    )
+    empty_bins = [b for b in all_bins if b.id not in used_bin_ids]
+
+    putaway_plan: list[dict] = []
+    unmatched_skus: list[str] = []
+    received_count = 0
+
+    for idx, ln in enumerate(payload.lines):
+        code_q = ln.sku.strip()
+        prod = db.scalar(
+            select(Product).where(
+                Product.organization_id == ctx.org_id,
+                (Product.sku == code_q) | (Product.barcode == code_q),
+            )
+        )
+        if not prod:
+            unmatched_skus.append(code_q)
+            continue
+
+        # Prefer an existing bin holding the same product, otherwise an empty bin, otherwise first bin
+        same_bin_id = db.scalar(
+            select(InventoryBalance.bin_id).where(
+                InventoryBalance.organization_id == ctx.org_id,
+                InventoryBalance.warehouse_id == payload.warehouse_id,
+                InventoryBalance.product_id == prod.id,
+            )
+        )
+        target_bin = next((b for b in all_bins if b.id == same_bin_id), None)
+        if not target_bin:
+            target_bin = empty_bins.pop(0) if empty_bins else all_bins[0]
+
+        mv_id = None
+        if payload.auto_receive:
+            mv = apply_stock_movement(
+                db,
+                org_id=ctx.org_id,
+                warehouse_id=payload.warehouse_id,
+                product_id=prod.id,
+                bin_id=target_bin.id,
+                movement_type="receipt",
+                quantity_delta=ln.quantity,
+                batch_number=ln.batch_number,
+                expires_on=ln.expires_on,
+                reference_type="e_waybill",
+                reason=f"e-İrsaliye {payload.waybill_no}" + (f" ({payload.supplier_name})" if payload.supplier_name else ""),
+                user_id=ctx.user.id,
+                idempotency_key=f"ewb:{payload.waybill_no}:{idx}:{prod.sku}",
+            )
+            mv_id = mv.id
+            received_count += 1
+
+        putaway_plan.append(
+            {
+                "sku": prod.sku,
+                "product_name": prod.name,
+                "quantity": ln.quantity,
+                "suggested_bin_id": target_bin.id,
+                "suggested_bin_code": target_bin.code,
+                "batch_number": ln.batch_number,
+                "movement_id": mv_id,
+            }
+        )
+
+    record_audit(
+        db,
+        action="wms.e_waybill_received",
+        organization_id=ctx.org_id,
+        user_id=ctx.user.id,
+        entity_type="warehouse",
+        entity_id=payload.warehouse_id,
+        details={"waybill_no": payload.waybill_no, "received_count": received_count},
+    )
+    db.commit()
+    return {
+        "waybill_no": payload.waybill_no,
+        "supplier_name": payload.supplier_name,
+        "warehouse_id": payload.warehouse_id,
+        "received_count": received_count,
+        "unmatched_skus": unmatched_skus,
+        "putaway_plan": putaway_plan,
+    }

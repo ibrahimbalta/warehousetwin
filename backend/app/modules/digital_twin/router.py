@@ -1,5 +1,5 @@
 import secrets
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
@@ -1819,4 +1819,200 @@ def get_warehouse_executive_report(
         "slow_moving_items": slow_moving_items,
         "expiry_risk_items": expiry_risk_items,
         "recommendations": recommendations,
+    }
+
+
+@router.get("/{warehouse_id}/daily-brief")
+def get_daily_owner_brief(
+    warehouse_id: str,
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    """Ready-to-send morning executive summary for WhatsApp / Email / SMS."""
+    report = get_warehouse_executive_report(warehouse_id=warehouse_id, slow_days=30, ctx=ctx, db=db)
+    wh = report["warehouse"]
+    s = report["summary"]
+    brief_tr = (
+        f"📦 *BayTwin Günlük Depo Özeti — {wh['name']}*\n"
+        f"• Doluluk: %{wh['utilization_pct']} ({wh['total_on_hand']:g} adet / {wh['total_racks']} raf)\n"
+        f"• Toplam Stok Değeri: {wh['total_stock_value']:,.2f}\n"
+        f"• Son 7 Gün: +{s['inbound_7d_qty']:g} giren / -{s['outbound_7d_qty']:g} çıkan\n"
+        f"• Kritik Azalan Ürün: {s['low_stock_count']} SKU\n"
+        f"• SKT Riskli Parti: {s['expiry_risk_count']} parti\n"
+        f"• Uzun Süredir Duran (30g+): {s['slow_moving_count']} SKU"
+    )
+    brief_en = (
+        f"📦 *BayTwin Daily Warehouse Brief — {wh['name']}*\n"
+        f"• Occupancy: {wh['utilization_pct']}% ({wh['total_on_hand']:g} units / {wh['total_racks']} racks)\n"
+        f"• Total Stock Value: {wh['total_stock_value']:,.2f}\n"
+        f"• Last 7d: +{s['inbound_7d_qty']:g} inbound / -{s['outbound_7d_qty']:g} outbound\n"
+        f"• Critical Low Stock: {s['low_stock_count']} SKUs\n"
+        f"• Expiry Risk Batches: {s['expiry_risk_count']}\n"
+        f"• Slow-Moving (30d+): {s['slow_moving_count']} SKUs"
+    )
+    from urllib.parse import quote
+
+    return {
+        "warehouse_id": wh["id"],
+        "warehouse_name": wh["name"],
+        "generated_at": report["generated_at"],
+        "brief_tr": brief_tr,
+        "brief_en": brief_en,
+        "whatsapp_url_tr": f"https://wa.me/?text={quote(brief_tr)}",
+        "whatsapp_url_en": f"https://wa.me/?text={quote(brief_en)}",
+        "summary": s,
+    }
+
+
+@router.get("/{warehouse_id}/storage-billing")
+def get_3pl_storage_billing(
+    warehouse_id: str,
+    days: int = Query(default=30, ge=1, le=365),
+    daily_pallet_rate: float = Query(default=120.0, gt=0, le=100000),
+    currency: str = Query(default="TRY", min_length=3, max_length=6),
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    """3PL Pallet-Day Storage Billing (Palet/Gün Hakediş Raporu) grouped by zone."""
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    zones = {z.id: z for z in db.scalars(select(Zone).where(Zone.warehouse_id == wh.id)).all()}
+    bins = db.scalars(select(Bin).where(Bin.warehouse_id == wh.id)).all()
+    bin_zone = {b.id: b.zone_id for b in bins}
+    balances = db.scalars(
+        select(InventoryBalance).where(
+            InventoryBalance.organization_id == ctx.org_id,
+            InventoryBalance.warehouse_id == wh.id,
+            InventoryBalance.quantity_on_hand > 0,
+        )
+    ).all()
+
+    occupied_bins_by_zone: dict[str, set[str]] = {}
+    units_by_zone: dict[str, float] = {}
+    for bal in balances:
+        zid = bin_zone.get(bal.bin_id) or "unassigned"
+        occupied_bins_by_zone.setdefault(zid, set()).add(bal.bin_id)
+        units_by_zone[zid] = units_by_zone.get(zid, 0.0) + float(bal.quantity_on_hand)
+
+    breakdown = []
+    total_pallets = 0
+    for zid, bset in occupied_bins_by_zone.items():
+        z = zones.get(zid)
+        pallets = len(bset)
+        total_pallets += pallets
+        pallet_days = pallets * days
+        amount = round(pallet_days * daily_pallet_rate, 2)
+        breakdown.append(
+            {
+                "zone_id": zid,
+                "zone_name": z.name if z else "Genel Depo Alanı",
+                "occupied_pallets": pallets,
+                "total_units": round(units_by_zone.get(zid, 0.0), 2),
+                "pallet_days": pallet_days,
+                "billable_amount": amount,
+            }
+        )
+
+    total_pallet_days = total_pallets * days
+    total_amount = round(total_pallet_days * daily_pallet_rate, 2)
+    return {
+        "warehouse_id": wh.id,
+        "warehouse_name": wh.name,
+        "billing_days": days,
+        "daily_pallet_rate": daily_pallet_rate,
+        "currency": currency.upper(),
+        "occupied_pallets": total_pallets,
+        "total_pallet_days": total_pallet_days,
+        "total_billable_amount": total_amount,
+        "by_zone": breakdown,
+    }
+
+
+def _sign_share_payload(org_id: str, warehouse_id: str, exp_ts: int) -> str:
+    import base64
+    import hashlib
+    import hmac
+
+    from app.core.config import get_settings
+
+    settings = get_settings()
+
+    raw = f"{org_id}:{warehouse_id}:{exp_ts}"
+    sig = hmac.new(settings.SECRET_KEY.encode(), raw.encode(), hashlib.sha256).hexdigest()[:24]
+    token_raw = f"{raw}:{sig}".encode()
+    return base64.urlsafe_b64encode(token_raw).decode().rstrip("=")
+
+
+@router.post("/{warehouse_id}/share-link")
+def create_readonly_share_link(
+    warehouse_id: str,
+    expires_in_hours: int = Query(default=72, ge=1, le=720),
+    ctx: TenantContext = Depends(require("twin:read")),
+    db: Session = Depends(get_db),
+):
+    """Create a time-limited, read-only 3PL customer share token for a warehouse."""
+    wh = ensure_warehouse_access(db, ctx.org_id, warehouse_id, ctx.warehouse_scope)
+    exp_dt = utc_now() + timedelta(hours=expires_in_hours)
+    exp_ts = int(exp_dt.timestamp())
+    token = _sign_share_payload(ctx.org_id, wh.id, exp_ts)
+    return {
+        "warehouse_id": wh.id,
+        "warehouse_name": wh.name,
+        "token": token,
+        "expires_at": exp_dt.isoformat(),
+        "api_path": f"/api/v1/digital-twin/shared/{token}",
+    }
+
+
+@router.get("/shared/{token}")
+def get_shared_readonly_snapshot(token: str, db: Session = Depends(get_db)):
+    """Public read-only warehouse snapshot validated via HMAC token (no private costs exposed)."""
+    import base64
+    import hashlib
+    import hmac
+
+    from app.core.config import get_settings
+
+    settings = get_settings()
+
+    try:
+        padded = token + "=" * (-len(token) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode()).decode()
+        org_id, wh_id, exp_str, sig = decoded.split(":")
+        exp_ts = int(exp_str)
+    except Exception as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid share token") from exc
+
+    expected = hmac.new(settings.SECRET_KEY.encode(), f"{org_id}:{wh_id}:{exp_ts}".encode(), hashlib.sha256).hexdigest()[:24]
+    if not hmac.compare_digest(sig, expected):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Share token signature invalid")
+    if int(utc_now().timestamp()) > exp_ts:
+        raise HTTPException(status.HTTP_410_GONE, "Share link has expired")
+
+    wh = db.scalar(select(Warehouse).where(Warehouse.id == wh_id, Warehouse.organization_id == org_id))
+    if not wh:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Warehouse not found")
+
+    bins = db.scalars(select(Bin).where(Bin.warehouse_id == wh.id)).all()
+    total_cap = sum(float(b.max_capacity_units or 0.0) for b in bins)
+    balances = db.scalars(
+        select(InventoryBalance).where(
+            InventoryBalance.organization_id == org_id,
+            InventoryBalance.warehouse_id == wh.id,
+            InventoryBalance.quantity_on_hand > 0,
+        )
+    ).all()
+    total_on_hand = sum(float(b.quantity_on_hand) for b in balances)
+    util_pct = round((total_on_hand / total_cap * 100.0) if total_cap > 0 else 0.0, 1)
+    return {
+        "read_only": True,
+        "warehouse": {
+            "id": wh.id,
+            "code": wh.code,
+            "name": wh.name,
+            "total_bins": len(bins),
+            "occupied_bins": len({b.bin_id for b in balances}),
+            "total_on_hand": round(total_on_hand, 2),
+            "utilization_pct": util_pct,
+        },
+        "expires_at": datetime.fromtimestamp(exp_ts, tz=UTC).isoformat(),
     }

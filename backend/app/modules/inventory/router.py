@@ -90,6 +90,7 @@ class StockAdjustmentRequest(BaseModel):
     expires_on: date | None = None
     reason: str | None = None
     idempotency_key: str | None = None
+    override_fefo: bool = False
 
 
 class StockTransferRequest(BaseModel):
@@ -349,6 +350,43 @@ def adjust_inventory(
         delta = -payload.quantity_delta
     else:
         delta = payload.quantity_delta
+
+    # FEFO (First-Expired, First-Out) dispatch lock for food/pharma/cold-chain batches
+    if payload.movement_type == "issue" and payload.batch_number and not payload.override_fefo:
+        target_batch = db.scalar(
+            select(Batch).where(
+                Batch.organization_id == ctx.org_id,
+                Batch.product_id == payload.product_id,
+                Batch.batch_number == payload.batch_number,
+            )
+        )
+        if target_batch and target_batch.expires_on:
+            earlier = db.execute(
+                select(InventoryBalance, Batch, Bin)
+                .join(Batch, Batch.id == InventoryBalance.batch_id)
+                .join(Bin, Bin.id == InventoryBalance.bin_id)
+                .where(
+                    InventoryBalance.organization_id == ctx.org_id,
+                    InventoryBalance.warehouse_id == payload.warehouse_id,
+                    InventoryBalance.product_id == payload.product_id,
+                    InventoryBalance.quantity_on_hand > 0,
+                    Batch.expires_on.is_not(None),
+                    Batch.expires_on < target_batch.expires_on,
+                )
+                .order_by(Batch.expires_on.asc())
+                .limit(1)
+            ).first()
+            if earlier:
+                _bal, ear_batch, ear_bin = earlier
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    (
+                        f"FEFO Kilidi: Daha yakın SKT'li parti mevcut! "
+                        f"Önce {ear_bin.code} rafındaki {ear_batch.batch_number} partisini "
+                        f"(SKT: {ear_batch.expires_on.isoformat()}) sevk edin. "
+                        f"(override_fefo=true ile yetkili geçiş yapılabilir)"
+                    ),
+                )
     mv = apply_stock_movement(
         db,
         org_id=ctx.org_id,
