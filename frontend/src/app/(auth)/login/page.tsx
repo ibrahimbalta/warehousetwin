@@ -2,12 +2,13 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { BayTwinLogo } from "@/components/brand/baytwin-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useAuthStore, type User, type Organization } from "@/lib/auth-store";
+import { useLocaleStore } from "@/lib/i18n";
 import { api, ApiError } from "@/lib/api";
 
 interface AuthResponse {
@@ -21,6 +22,7 @@ interface AuthResponse {
 export default function LoginPage() {
   const router = useRouter();
   const setAuth = useAuthStore((s) => s.setAuth);
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -55,35 +57,46 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] p-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-[#f8fafc] p-4">
+      <Link
+        href="/"
+        className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 shadow-xs transition hover:bg-zinc-50 hover:text-zinc-950"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        {isTr ? "Ana Sayfaya Dön" : "Back to Home"}
+      </Link>
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2.5">
           <Link href="/">
             <BayTwinLogo theme="light" size="lg" />
           </Link>
-          <p className="text-sm text-zinc-500">See every bay. Predict every move.</p>
+          <p className="text-sm text-zinc-500">
+            {isTr ? "Her rafı görün, her hareketi kontrol edin." : "See every bay. Predict every move."}
+          </p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Sign In</CardTitle>
-            <CardDescription>Enter your credentials to access the platform</CardDescription>
+            <CardTitle>{isTr ? "Giriş Yap" : "Sign In"}</CardTitle>
+            <CardDescription>
+              {isTr ? "Deponuza erişmek için hesap bilgilerinizi girin" : "Enter your credentials to access the platform"}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
-              {error && <div className="rounded-lg bg-red-600/10 p-3 text-sm text-red-400">{error}</div>}
+              {error && <div className="rounded-lg bg-red-600/10 p-3 text-sm text-red-600">{error}</div>}
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">Email</label>
+                <label className="text-sm font-medium text-zinc-700">{isTr ? "E-posta" : "Email"}</label>
                 <Input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@company.com"
+                  placeholder="ornek@firma.com"
                   required
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-zinc-700">Password</label>
+                <label className="text-sm font-medium text-zinc-700">{isTr ? "Şifre" : "Password"}</label>
                 <Input
                   type="password"
                   value={password}

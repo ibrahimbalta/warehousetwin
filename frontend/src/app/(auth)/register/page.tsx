@@ -2,12 +2,13 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { BayTwinLogo } from "@/components/brand/baytwin-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useAuthStore, type User, type Organization } from "@/lib/auth-store";
+import { useLocaleStore } from "@/lib/i18n";
 import { api, ApiError } from "@/lib/api";
 
 interface AuthResponse {
@@ -21,6 +22,7 @@ interface AuthResponse {
 export default function RegisterPage() {
   const router = useRouter();
   const setAuth = useAuthStore((s) => s.setAuth);
+  const isTr = useLocaleStore((s) => s.locale) === "tr";
   const [form, setForm] = useState({ email: "", full_name: "", password: "", organization_name: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -44,7 +46,14 @@ export default function RegisterPage() {
   const update = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] p-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-[#f8fafc] p-4">
+      <Link
+        href="/"
+        className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 shadow-xs transition hover:bg-zinc-50 hover:text-zinc-950"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        {isTr ? "Ana Sayfaya Dön" : "Back to Home"}
+      </Link>
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2.5">
           <Link href="/">
