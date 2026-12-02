@@ -55,9 +55,6 @@ export default function MorePage() {
     {
       title: isTr ? "Sistem & Hesap" : "System & Account",
       items: [
-        ...(user?.is_platform_admin
-          ? [{ href: "/admin", icon: ShieldCheck, label: isTr ? "SaaS Platform Yönetimi (Super Admin)" : "SaaS Platform Admin", color: "bg-indigo-600 text-white" }]
-          : []),
         ...(isManager
           ? [{ href: "/team", icon: Users, label: isTr ? "Ekip & Depocu Yetkileri" : "Team & Staff Roles", color: "bg-indigo-100 text-indigo-700" }]
           : []),

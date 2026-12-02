@@ -77,10 +77,40 @@ async def _auto_sync_loop():
             logger.warning("Auto-sync loop error: %s", exc)
 
 
+def _bootstrap_platform_admin() -> None:
+    """Ensure a dedicated platform Super Admin exists and demo user never holds Super Admin rights."""
+    from app.core.security import hash_password
+    from app.modules.tenants.models import User
+
+    with SessionLocal() as db:
+        # Guarantee public demo account NEVER has platform admin privileges
+        demo_user = db.scalar(select(User).where(User.email == "demo@warehousetwin.ai"))
+        if demo_user is not None and demo_user.is_platform_admin:
+            demo_user.is_platform_admin = False
+
+        admin_email = settings.SUPER_ADMIN_EMAIL.strip().lower()
+        if admin_email and settings.SUPER_ADMIN_PASSWORD:
+            admin = db.scalar(select(User).where(User.email == admin_email))
+            if admin is None:
+                admin = User(
+                    email=admin_email,
+                    full_name="BayTwin Platform Admin",
+                    password_hash=hash_password(settings.SUPER_ADMIN_PASSWORD),
+                    locale="tr",
+                    is_active=True,
+                    is_platform_admin=True,
+                )
+                db.add(admin)
+            elif not admin.is_platform_admin:
+                admin.is_platform_admin = True
+        db.commit()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.validate_production_secrets()
     Base.metadata.create_all(bind=engine)
+    _bootstrap_platform_admin()
     task = None
     if "pytest" not in sys.modules:
         task = asyncio.create_task(_auto_sync_loop())

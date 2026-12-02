@@ -25,8 +25,8 @@ def seed_demo_workspace(db: Session) -> dict:
     existing_org = db.scalar(select(Organization).where(Organization.slug == "global-demo-logistics"))
     if existing_org:
         demo_user = db.scalar(select(User).where(User.email == DEMO_EMAIL))
-        if demo_user is not None and not demo_user.is_platform_admin:
-            demo_user.is_platform_admin = True
+        if demo_user is not None and demo_user.is_platform_admin:
+            demo_user.is_platform_admin = False
             db.commit()
         return {"organization_id": existing_org.id, "demo_email": DEMO_EMAIL, "seeded": False}
 
@@ -37,7 +37,7 @@ def seed_demo_workspace(db: Session) -> dict:
             full_name="Alex Mercer (Demo Director)",
             password_hash=hash_password(DEMO_PASSWORD),
             locale="en",
-            is_platform_admin=True,
+            is_platform_admin=False,
         )
         db.add(user)
         db.flush()

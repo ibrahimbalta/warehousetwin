@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # Rate limiting
     RATE_LIMIT_PER_MINUTE: int = 240
 
+    # Dedicated SaaS Platform Super Admin (completely separate from demo workspace)
+    SUPER_ADMIN_EMAIL: str = "admin@baytwin.ai"
+    SUPER_ADMIN_PASSWORD: str = "BayTwinAdmin2026!"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
